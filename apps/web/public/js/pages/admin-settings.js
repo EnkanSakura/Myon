@@ -743,11 +743,17 @@
     return ok;
   }
 
+  function isAccessAuth() {
+    return !!(document.body && document.body.getAttribute("data-auth-mode") === "access");
+  }
+
   /* ---------------- 接口请求 ---------------- */
   function request(method, body) {
     if (!API_URL) return Promise.reject(new Error("页面缺少设置接口地址"));
-    var headers = { accept: "application/json", "x-admin-token": readStore(TOKEN_KEY) || "" };
-    var init = { method: method, headers: headers, cache: "no-store" };
+    var headers = { accept: "application/json" };
+    var token = (readStore(TOKEN_KEY) || "").trim();
+    if (token) headers["x-admin-token"] = token;
+    var init = { method: method, headers: headers, credentials: "same-origin", cache: "no-store" };
     if (body !== undefined) {
       headers["content-type"] = "application/json";
       init.body = JSON.stringify(body);
@@ -766,7 +772,7 @@
     setEditable(false);
     hideBanner();
 
-    if (!token) {
+    if (!token && !isAccessAuth()) {
       setStatus("未连接 · 需要管理令牌", true);
       showBanner("info", "尚未连接后台", "点右上角「管理令牌」填入令牌后保存，页面会自动刷新并读取站点设置。");
       showTokenButton(true);

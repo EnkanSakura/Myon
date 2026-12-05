@@ -5,7 +5,11 @@ import {
   renderMaintenancePage,
   shouldServeMaintenance,
 } from '@myon/back/site';
-import { recordPageView, shouldTrackRequest } from '@myon/back/traffic';
+import {
+  pruneTraffic,
+  recordPageView,
+  shouldTrackRequest,
+} from '@myon/back/traffic';
 import type { AppBindings } from '@myon/back/types';
 import { toPublicSiteSettings } from '@myon/shared';
 
@@ -24,6 +28,20 @@ function isAdminPath(pathname: string): boolean {
     pathname.startsWith('/admin/') ||
     pathname === '/api/v1/admin' ||
     pathname.startsWith('/api/v1/admin/')
+  );
+}
+
+/**
+ * apex 直连放行的接口与媒体路径：后台页运行在 myon.top，页面里会同源请求
+ * /api/v1/stats、/api/v1/about、/api/v1/bangumi、/api/v1/link-preview 与 /media/*，
+ * 若把这些路径 301 到 www.myon.top 会触发浏览器跨源重定向与 CORS 拦截。
+ */
+function isApexDirectAssetOrApi(pathname: string): boolean {
+  return (
+    pathname === '/api' ||
+    pathname.startsWith('/api/') ||
+    pathname === '/media' ||
+    pathname.startsWith('/media/')
   );
 }
 
@@ -87,11 +105,12 @@ export default {
     const host = url.hostname.toLowerCase();
     const pathname = url.pathname;
 
-    // www 是规范域名；apex 只保留后台页面、后台接口与健康检查，其余 301 到 www。
+    // www 是规范域名；apex 保留后台、API 与媒体同源出口（后台页面需同源读取公开 API 与图片），
+    // 其余前台页面请求 301 到 www。
     if (
       host === APEX_HOST &&
-      pathname !== '/api/health' &&
-      !isAdminPath(pathname)
+      !isAdminPath(pathname) &&
+      !isApexDirectAssetOrApi(pathname)
     ) {
       return redirectToHost(request, url, CANONICAL_HOST);
     }
@@ -126,15 +145,14 @@ export default {
       }
     }
 
-    if (shouldTrackRequest(request)) {
+    const response = await handle(request, env, ctx);
+    if (response.status === 200 && shouldTrackRequest(request)) {
       ctx.waitUntil(
         recordPageView(env.DB, request).catch((error) => {
           console.error('page view record failed', error);
         }),
       );
     }
-
-    const response = await handle(request, env, ctx);
     return withHtmlCacheHeader(request, pathname, response);
   },
   async scheduled(
@@ -143,13 +161,24 @@ export default {
     ctx: { waitUntil(promise: Promise<unknown>): void },
   ) {
     ctx.waitUntil(
-      syncBangumi(env as unknown as AppBindings)
-        .then((result) => {
-          console.log('bangumi sync', JSON.stringify(result));
-        })
-        .catch((error) => {
-          console.error('bangumi sync failed', error);
-        }),
+      Promise.all([
+        syncBangumi(env as unknown as AppBindings)
+          .then((result) => {
+            console.log('bangumi sync', JSON.stringify(result));
+          })
+          .catch((error) => {
+            console.error('bangumi sync failed', error);
+          }),
+        pruneTraffic(env.DB)
+          .then((deleted) => {
+            if (deleted > 0) {
+              console.log('traffic pruned', JSON.stringify({ deleted }));
+            }
+          })
+          .catch((error) => {
+            console.error('traffic prune failed', error);
+          }),
+      ]),
     );
   },
 };

@@ -106,10 +106,21 @@ const CAMEL_ATTRIBUTES: Record<string, string> = {
   maskcontentunits: 'maskContentUnits',
 };
 
-/** 过滤 Iconify 返回的 SVG；不是合法 svg 时返回 null。 */
-export function sanitizeIconSvg(value: string): string | null {
+export interface SanitizeSvgOptions {
+  /** Iconify 图标必须带 viewBox；上传的通用 SVG 允许仅声明 width/height。 */
+  requireViewBox?: boolean;
+  maxLength?: number;
+}
+
+/** 过滤 SVG 文本，移除脚本、外部引用与非白名单标签；不是合法 svg 时返回 null。 */
+export function sanitizeSvg(
+  value: string,
+  options: SanitizeSvgOptions = {},
+): string | null {
+  const maxLength = options.maxLength ?? MAX_SVG_LENGTH;
+  const requireViewBox = options.requireViewBox ?? true;
   const text = typeof value === 'string' ? value.trim() : '';
-  if (!text || text.length > MAX_SVG_LENGTH) return null;
+  if (!text || text.length > maxLength) return null;
 
   let cleaned = sanitizeHtml(text, {
     allowedTags,
@@ -126,9 +137,17 @@ export function sanitizeIconSvg(value: string): string | null {
   // href 只允许页面内 #id 引用；协议相对地址（//host）也一并去掉
   cleaned = cleaned.replace(/\s(?:xlink:)?href="(?!#)[^"]*"/g, '');
 
-  // 必须真的是一个带 viewBox 的 svg，避免把残缺片段渲染进页面
-  if (!/^<svg[\s>]/i.test(cleaned) || !/viewBox=/.test(cleaned)) return null;
+  if (!/^<svg[\s>]/i.test(cleaned)) return null;
+  if (requireViewBox && !/viewBox=/.test(cleaned)) return null;
   return cleaned;
+}
+
+/** 过滤 Iconify 返回的 SVG；不是合法 svg 时返回 null。 */
+export function sanitizeIconSvg(value: string): string | null {
+  return sanitizeSvg(value, {
+    requireViewBox: true,
+    maxLength: MAX_SVG_LENGTH,
+  });
 }
 
 interface CacheEntry {

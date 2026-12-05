@@ -10,9 +10,9 @@
   var rows = Array.prototype.slice.call(document.querySelectorAll('#list .r'));
   var years = Array.prototype.slice.call(document.querySelectorAll('.year'));
 
-  // 默认选中最近的一年（与设计稿一致）；点“清除筛选”回到全部年份。
+  // 默认展示本页全部年份（与首屏 SSR 一致）；点左栏年份后再按年筛选。
   var activeTag = '全部';
-  var activeYear = years.length ? years[0].getAttribute('data-year') : 'all';
+  var activeYear = 'all';
 
   function filtered() {
     return activeTag !== '全部' || activeYear !== 'all';

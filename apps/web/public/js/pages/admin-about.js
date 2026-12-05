@@ -184,10 +184,14 @@
       });
   }
 
+  function isAccessAuth() {
+    return !!(document.body && document.body.getAttribute("data-auth-mode") === "access");
+  }
+
   function save() {
     if (!loaded || saving) return;
     var token = (readStore(TOKEN_KEY) || "").trim();
-    if (!token) {
+    if (!token && !isAccessAuth()) {
       setNotice("info", "尚未连接后台", "点右上角「管理令牌」填入令牌后保存，再回来写入关于页。", { token: true });
       toast("需要管理令牌");
       return;
@@ -203,13 +207,15 @@
     setState("保存中…", false);
     hideNotice();
 
+    var headers = {
+      accept: "application/json",
+      "content-type": "application/json"
+    };
+    if (token) headers["x-admin-token"] = token;
     fetch(SAVE_API, {
       method: "PUT",
-      headers: {
-        accept: "application/json",
-        "content-type": "application/json",
-        "x-admin-token": token
-      },
+      headers: headers,
+      credentials: "same-origin",
       cache: "no-store",
       body: JSON.stringify({ markdown: input.value })
     })

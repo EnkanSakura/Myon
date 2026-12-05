@@ -589,6 +589,45 @@ test.describe('后台展柜图片尺寸', () => {
       if (id) await deleteQuietly(request, `/api/v1/admin/gallery/${id}`);
     }
   });
+
+  test('上传 SVG 经清洗且 /media 输出沙箱 CSP 与 nosniff', async ({
+    request,
+  }) => {
+    let mediaId: string | undefined;
+    try {
+      const dirtySvg = Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" onload="alert(1)"><script>alert(2)</script><rect width="16" height="16"/></svg>',
+        'utf-8',
+      );
+      const uploaded = await request.post('/api/v1/admin/media', {
+        headers: ADMIN_HEADERS,
+        multipart: {
+          file: {
+            name: `e2e-${Date.now().toString(36)}.svg`,
+            mimeType: 'image/svg+xml',
+            buffer: dirtySvg,
+          },
+        },
+      });
+      expect(uploaded.status()).toBe(201);
+      const body = (await uploaded.json()) as { item: MediaItem };
+      mediaId = body.item.id;
+      expect(body.item.mime).toBe('image/svg+xml');
+
+      const served = await request.get(`/media/${body.item.key}`);
+      expect(served.status()).toBe(200);
+      expect(served.headers()['x-content-type-options']).toBe('nosniff');
+      expect(served.headers()['content-security-policy']).toContain('sandbox');
+      const text = await served.text();
+      expect(text).not.toContain('<script');
+      expect(text).not.toContain('onload');
+      expect(text).toContain('<rect');
+    } finally {
+      if (mediaId) {
+        await deleteQuietly(request, `/api/v1/admin/media/${mediaId}`);
+      }
+    }
+  });
 });
 
 // 前台分页由另一处实现，断言保持宽松：只确认 ?page= 被接受、页面 200、页头还在。

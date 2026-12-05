@@ -221,6 +221,40 @@ async function readPage(
   }
 }
 
+/**
+ * 读取全部「在追」动画供本周放送表使用。
+ * 不带 sort=recent 时接口默认把 status='watching' 排在最前，只要页尾仍是 watching 就继续翻页，
+ * 避免总动画数超过 100 时丢掉最近未更新的在追番。
+ */
+async function readWatchingAnime(): Promise<BangumiShow[]> {
+  const BATCH_SIZE = 100;
+  const MAX_PAGES = 10;
+  const collected: BangumiShow[] = [];
+
+  for (let pageIndex = 0; pageIndex < MAX_PAGES; pageIndex += 1) {
+    const batchOffset = pageIndex * BATCH_SIZE;
+    const batch = await readPage(
+      `?type=anime&limit=${BATCH_SIZE}&offset=${batchOffset}`,
+    );
+    for (const show of batch.items) {
+      if (show.subjectType === 'anime' && show.status === 'watching') {
+        collected.push(show);
+      }
+    }
+    const last = batch.items[batch.items.length - 1];
+    if (
+      batch.items.length < BATCH_SIZE ||
+      batchOffset + batch.items.length >= batch.total ||
+      !last ||
+      last.status !== 'watching'
+    ) {
+      break;
+    }
+  }
+
+  return collected;
+}
+
 const stats = await readStats();
 const overviewRecent = isOverview
   ? await readPage('?sort=recent&limit=8')
@@ -228,10 +262,7 @@ const overviewRecent = isOverview
 const categoryPage = isOverview
   ? { items: [], total: 0 }
   : await readPage(`?type=${activeType}&limit=${PAGE_SIZE}&offset=${offset}`);
-const animeSchedule =
-  activeType === 'anime'
-    ? await readPage('?type=anime&limit=100&sort=recent')
-    : { items: [], total: 0 };
+const scheduleItems = activeType === 'anime' ? await readWatchingAnime() : [];
 
 const byType = stats?.bangumi.byType;
 const byStatus = stats?.bangumi.byStatus;
@@ -256,9 +287,6 @@ const mondayTime =
   Date.UTC(today.year, today.month - 1, today.day) -
   ((weekdayOf(today) + 6) % 7) * 86_400_000;
 
-const scheduleItems = animeSchedule.items.filter(
-  (show) => show.subjectType === 'anime' && show.status === 'watching',
-);
 const week: DayCell[] = Array.from({ length: 7 }, (_, index) => {
   const day = new Date(mondayTime + index * 86_400_000);
   const parts: DateParts = {

@@ -151,6 +151,10 @@
 
   /* ---------------- 令牌 / 授权 ---------------- */
   function tokenValue() { return (readStore(TOKEN_KEY) || "").trim(); }
+  function isAccessAuth() {
+    return !!(document.body && document.body.getAttribute("data-auth-mode") === "access");
+  }
+  function hasAuth() { return isAccessAuth() || !!tokenValue(); }
   function setNoticeTone(tone) {
     each(NOTICE_TONES, function (name) { authBanner.classList.remove(name); });
     authBanner.classList.add("notice--" + tone);
@@ -170,7 +174,7 @@
     var headers = { accept: "application/json" };
     var token = tokenValue();
     if (token) headers["x-admin-token"] = token;
-    var init = { method: method, headers: headers, cache: cacheMode || "no-store" };
+    var init = { method: method, headers: headers, credentials: "same-origin", cache: cacheMode || "no-store" };
     if (body !== undefined) {
       headers["content-type"] = "application/json";
       init.body = JSON.stringify(body);
@@ -681,7 +685,7 @@
   }
 
   function loadData() {
-    if (!tokenValue()) {
+    if (!hasAuth()) {
       setLoading(false);
       showAuth("info", "尚未连接后台", "媒体库需要管理令牌才能读取。点右上角「管理令牌」填入令牌后保存，页面会自动刷新。");
       authToken.hidden = false;
@@ -791,7 +795,7 @@
   }
 
   function openCatDlg() {
-    if (!tokenValue()) {
+    if (!hasAuth()) {
       toast("需要管理令牌才能管理分类");
       return;
     }

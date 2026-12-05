@@ -97,6 +97,84 @@ describe('storeMedia validation', () => {
       code: 'too_large',
     } satisfies Partial<MediaError>);
   });
+
+  it('rejects spoofed WebP/AVIF bytes and invalid SVG markup', async () => {
+    const env = {} as AppBindings;
+    await expect(
+      storeMedia(
+        env,
+        new File(['not-a-webp'], 'fake.webp', { type: 'image/webp' }),
+      ),
+    ).rejects.toMatchObject({
+      code: 'unsupported_type',
+    } satisfies Partial<MediaError>);
+
+    await expect(
+      storeMedia(
+        env,
+        new File(['not-an-avif-payload'], 'fake.avif', { type: 'image/avif' }),
+      ),
+    ).rejects.toMatchObject({
+      code: 'unsupported_type',
+    } satisfies Partial<MediaError>);
+
+    await expect(
+      storeMedia(
+        env,
+        new File(['<html><body>hi</body></html>'], 'bad.svg', {
+          type: 'image/svg+xml',
+        }),
+      ),
+    ).rejects.toMatchObject({
+      code: 'unsupported_type',
+    } satisfies Partial<MediaError>);
+  });
+
+  it('sanitizes SVG uploads before storing to R2', async () => {
+    let storedBytes: ArrayBuffer | null = null;
+    const bucket = {
+      put: async (_key: string, value: ArrayBuffer) => {
+        storedBytes = value;
+      },
+    };
+    const db = {
+      prepare: () => {
+        const stmt = {
+          bind: () => stmt,
+          run: async () => ({ success: true, meta: {} }),
+          all: async () => ({ results: [], success: true, meta: {} }),
+          raw: async () => [],
+          first: async () => null,
+        };
+        return stmt;
+      },
+    };
+    const settings = {
+      delete: async () => {},
+    };
+    const env = {
+      MEDIA: bucket,
+      DB: db,
+      SETTINGS: settings,
+    } as unknown as AppBindings;
+
+    const dirtySvg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" onload="alert(1)"><script>alert(2)</script><path d="M0 0h24v24H0z" onclick="alert(3)"/></svg>';
+    const record = await storeMedia(
+      env,
+      new File([dirtySvg], 'icon.svg', { type: 'image/svg+xml' }),
+    );
+    expect(record.mime).toBe('image/svg+xml');
+    expect(storedBytes).not.toBeNull();
+    const cleaned = new TextDecoder().decode(
+      storedBytes as unknown as ArrayBuffer,
+    );
+    expect(cleaned).not.toContain('<script');
+    expect(cleaned).not.toContain('onload');
+    expect(cleaned).not.toContain('onclick');
+    expect(cleaned).toContain('<path');
+    expect(record.size).toBe(new TextEncoder().encode(cleaned).byteLength);
+  });
 });
 
 describe('readMediaCount', () => {

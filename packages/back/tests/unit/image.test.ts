@@ -25,6 +25,12 @@ describe('Bangumi cover URL validation', () => {
     ).toBeNull();
     expect(normalizeBangumiCoverUrl('javascript:alert(1)')).toBeNull();
     expect(normalizeBangumiCoverUrl('')).toBeNull();
+    expect(
+      normalizeBangumiCoverUrl('https://user:pass@lain.bgm.tv/pic/a.jpg'),
+    ).toBeNull();
+    expect(
+      normalizeBangumiCoverUrl('https://lain.bgm.tv:8443/pic/a.jpg'),
+    ).toBeNull();
   });
 
   it('matches only exact/subdomain hosts', () => {

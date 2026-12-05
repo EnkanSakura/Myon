@@ -256,6 +256,10 @@
     return err;
   }
 
+  function isAccessAuth() {
+    return !!(document.body && document.body.getAttribute("data-auth-mode") === "access");
+  }
+
   function apiRequest(path, options) {
     var opts = options || {};
     var headers = { accept: "application/json" };
@@ -264,6 +268,7 @@
     var init = {
       method: opts.method || "GET",
       headers: headers,
+      credentials: "same-origin",
       cache: "no-store"
     };
     if (opts.body !== undefined) {
@@ -399,7 +404,7 @@
       return;
     }
     var token = (readStore(TOKEN_KEY) || "").trim();
-    if (!token) {
+    if (!token && !isAccessAuth()) {
       handleNoToken();
       return;
     }

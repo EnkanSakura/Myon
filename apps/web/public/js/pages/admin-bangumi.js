@@ -319,10 +319,14 @@
     });
   }
 
+  function isAccessAuth() {
+    return !!(document.body && document.body.getAttribute("data-auth-mode") === "access");
+  }
+
   function syncBangumi() {
     if (state.syncing) return;
     var token = readToken();
-    if (!token) {
+    if (!token && !isAccessAuth()) {
       toast("同步需要管理令牌：请先点右上角「管理令牌」填写后再试");
       return;
     }
@@ -330,9 +334,12 @@
     if (syncBtn) syncBtn.disabled = true;
     if (syncLabel) syncLabel.textContent = "同步中…";
 
+    var headers = { accept: "application/json" };
+    if (token) headers["x-admin-token"] = token;
     fetch(syncApi, {
       method: "POST",
-      headers: { accept: "application/json", "x-admin-token": token }
+      headers: headers,
+      credentials: "same-origin"
     })
       .then(function (response) {
         return readJson(response).then(function (body) { return { response: response, body: body }; });

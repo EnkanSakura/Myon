@@ -28,6 +28,8 @@ export function normalizeBangumiCoverUrl(
     return null;
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  if (url.username || url.password) return null;
+  if (url.port && url.port !== '80' && url.port !== '443') return null;
   if (!isBangumiCoverHost(url.hostname)) return null;
   return url.toString();
 }

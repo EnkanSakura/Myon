@@ -154,3 +154,24 @@ export async function readTraffic(
     today: list[list.length - 1] ?? { date: siteDayKey(), pv: 0, uv: 0 },
   };
 }
+
+/** 清理超过保留期的明细行，由 Cron 定期执行，避免 page_views 无限膨胀。 */
+export async function pruneTraffic(
+  db: D1Database,
+  keepDays: number = MAX_DAYS,
+): Promise<number> {
+  const span = Math.max(1, Math.min(365, Math.floor(keepDays)));
+  const now = new Date(Date.now() + SITE_OFFSET_MS);
+  const cutoff = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) -
+      (span - 1) * 86_400_000,
+  )
+    .toISOString()
+    .slice(0, 10);
+
+  const result = await db
+    .prepare('DELETE FROM page_views WHERE day < ?')
+    .bind(cutoff)
+    .run();
+  return Number(result.meta?.changes ?? 0);
+}

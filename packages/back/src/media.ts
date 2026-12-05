@@ -13,6 +13,7 @@ import {
 } from 'drizzle-orm';
 import { getDb } from './db/client';
 import { media, mediaAliases, mediaCategories } from './db/schema';
+import { sanitizeSvg } from './icons';
 import type { AppBindings } from './types';
 
 /**
@@ -548,6 +549,60 @@ export async function listMedia(
 // 上传 / 修改 / 删除
 // ---------------------------------------------------------------------------
 
+function asciiSlice(bytes: Uint8Array, start: number, end: number): string {
+  let out = '';
+  for (let i = start; i < end && i < bytes.length; i += 1) {
+    out += String.fromCharCode(bytes[i] ?? 0);
+  }
+  return out;
+}
+
+function isWebpBytes(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 12 &&
+    asciiSlice(bytes, 0, 4) === 'RIFF' &&
+    asciiSlice(bytes, 8, 12) === 'WEBP'
+  );
+}
+
+function isAvifBytes(bytes: Uint8Array): boolean {
+  if (bytes.length < 12 || asciiSlice(bytes, 4, 8) !== 'ftyp') return false;
+  const header = asciiSlice(bytes, 8, Math.min(bytes.length, 64));
+  return /(?:avif|avis|mif1|msf1)/.test(header);
+}
+
+/** 校验上传字节与声明 MIME 是否一致；SVG 会先做白名单清洗后再写 R2。 */
+function validateAndPrepareUploadBytes(
+  mime: string,
+  buffer: ArrayBuffer,
+): Uint8Array {
+  const bytes = new Uint8Array(buffer);
+  if (mime === 'image/webp') {
+    if (!isWebpBytes(bytes)) {
+      throw new MediaError('unsupported_type', '文件内容不是有效的 WebP 图片');
+    }
+    return bytes;
+  }
+  if (mime === 'image/avif') {
+    if (!isAvifBytes(bytes)) {
+      throw new MediaError('unsupported_type', '文件内容不是有效的 AVIF 图片');
+    }
+    return bytes;
+  }
+  if (mime === 'image/svg+xml') {
+    const raw = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+    const cleaned = sanitizeSvg(raw, {
+      requireViewBox: false,
+      maxLength: MAX_UPLOAD_BYTES,
+    });
+    if (!cleaned) {
+      throw new MediaError('unsupported_type', '文件内容不是有效的 SVG 图片');
+    }
+    return new TextEncoder().encode(cleaned);
+  }
+  throw new MediaError('unsupported_type', `不支持的图片类型：${mime}`);
+}
+
 export async function storeMedia(
   env: AppBindings,
   file: File,
@@ -563,6 +618,21 @@ export async function storeMedia(
     );
   }
   if (file.size > MAX_UPLOAD_BYTES) {
+    throw new MediaError('too_large', '图片超过 8MB');
+  }
+
+  const rawBuffer = await file.arrayBuffer();
+  if (rawBuffer.byteLength === 0) {
+    throw new MediaError('empty_file', '文件为空');
+  }
+  if (rawBuffer.byteLength > MAX_UPLOAD_BYTES) {
+    throw new MediaError('too_large', '图片超过 8MB');
+  }
+  const payloadBytes = validateAndPrepareUploadBytes(file.type, rawBuffer);
+  if (payloadBytes.byteLength === 0) {
+    throw new MediaError('empty_file', '文件为空');
+  }
+  if (payloadBytes.byteLength > MAX_UPLOAD_BYTES) {
     throw new MediaError('too_large', '图片超过 8MB');
   }
 
@@ -584,7 +654,7 @@ export async function storeMedia(
 
   const key = keyFor(file.name || 'image');
   const uploadedAt = new Date().toISOString();
-  await env.MEDIA.put(key, await file.arrayBuffer(), {
+  await env.MEDIA.put(key, payloadBytes, {
     httpMetadata: { contentType: file.type },
     customMetadata: {
       [META_FILENAME]: encodeURIComponent(file.name || key),
@@ -598,7 +668,7 @@ export async function storeMedia(
       r2Key: key,
       filename: file.name || key,
       mime: file.type,
-      size: file.size,
+      size: payloadBytes.byteLength,
       width: null,
       height: null,
       categoryId: category,
@@ -618,7 +688,7 @@ export async function storeMedia(
     r2Key: key,
     filename: file.name || key,
     mime: file.type,
-    size: file.size,
+    size: payloadBytes.byteLength,
     width: null,
     height: null,
     uploadedAt,

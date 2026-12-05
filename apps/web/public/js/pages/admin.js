@@ -5,6 +5,8 @@
   var TOKEN_KEY = "myon-admin-token";
   var pageEl = document.querySelector(".page[data-settings-api]");
   var SETTINGS_API = pageEl ? pageEl.getAttribute("data-settings-api") || "" : "";
+  var TRAFFIC_API = pageEl ? pageEl.getAttribute("data-traffic-api") || "" : "";
+  var TRAFFIC_SSR = pageEl ? pageEl.getAttribute("data-traffic-ssr") === "1" : false;
 
   var maintLamp = document.getElementById("maintLamp");
   var maintSwitch = document.getElementById("maintSwitch");
@@ -25,6 +27,10 @@
 
   function readToken() {
     try { return (localStorage.getItem(TOKEN_KEY) || "").trim(); } catch (e) { return ""; }
+  }
+
+  function isAccessAuth() {
+    return document.body.getAttribute("data-auth-mode") === "access";
   }
 
   /** 页面里的开关、侧栏状态都按同一份真实状态绘制。 */
@@ -49,7 +55,7 @@
   function saveMaintenance(next) {
     if (maintBusy) return;
     var token = readToken();
-    if (!token) {
+    if (!token && !isAccessAuth()) {
       toast("需要管理令牌 · 点右上角「管理令牌」");
       return;
     }
@@ -60,13 +66,15 @@
     maintBusy = true;
     if (maintSwitch) maintSwitch.disabled = true;
     if (maintV) maintV.textContent = "切换中…";
+    var headers = {
+      accept: "application/json",
+      "content-type": "application/json"
+    };
+    if (token) headers["x-admin-token"] = token;
     fetch(SETTINGS_API, {
       method: "PUT",
-      headers: {
-        accept: "application/json",
-        "content-type": "application/json",
-        "x-admin-token": token
-      },
+      headers: headers,
+      credentials: "same-origin",
       cache: "no-store",
       body: JSON.stringify({ maintenance_enabled: next ? "true" : "false" })
     })
@@ -83,11 +91,11 @@
           return;
         }
         if (result.status === 401) {
-          toast("切换失败 · 管理令牌无效");
+          toast("切换失败 · " + (isAccessAuth() ? "Access 会话无效" : "管理令牌无效"));
           return;
         }
         if (result.status === 503) {
-          toast("切换失败 · 服务端未配置管理令牌");
+          toast("切换失败 · 服务端未配置管理鉴权");
           return;
         }
         toast("切换失败 · HTTP " + result.status);
@@ -108,17 +116,387 @@
     });
   }
 
-  /* ---------------- 访问曲线：hover 看每天 ---------------- */
+  /* ---------------- 访问曲线：按需补拉 + hover 看每天 ---------------- */
   var chart = document.getElementById("chart");
-  var chartSvg = chart.querySelector(".chart-svg");
+  var chartSvg = chart ? chart.querySelector(".chart-svg") : null;
   var tip = document.getElementById("tip");
   var tipDate = document.getElementById("tipDate");
   var tipPv = document.getElementById("tipPv");
   var tipUv = document.getElementById("tipUv");
   var hGuide = document.getElementById("hGuide");
   var hDot = document.getElementById("hDot");
+  var noticeEl = document.getElementById("overviewNotice");
+  var noticeK = document.getElementById("overviewNoticeK");
+  var noticeTitle = document.getElementById("overviewNoticeTitle");
+  var noticeText = document.getElementById("overviewNoticeText");
+  var noticeTokenBtn = document.getElementById("overviewTokenBtn");
+  var noticeRetryBtn = document.getElementById("overviewRetryBtn");
+  var trafficEmpty = document.getElementById("trafficEmpty");
+  var pdatePv = document.getElementById("pdatePv");
+  var pdateUv = document.getElementById("pdateUv");
+  var chartDesc = document.getElementById("chartDesc");
+  var chartWash = document.getElementById("chartWash");
+  var chartArea = document.getElementById("chartArea");
+  var chartUvLine = document.getElementById("chartUvLine");
+  var chartPvLine = document.getElementById("chartPvLine");
+  var chartTodayGuide = document.getElementById("chartTodayGuide");
+  var chartTodayHalo = document.getElementById("chartTodayHalo");
+  var chartTodayDot = document.getElementById("chartTodayDot");
+  var chartCoShadow = document.getElementById("chartCoShadow");
+  var chartCoCard = document.getElementById("chartCoCard");
+  var chartCoK = document.getElementById("chartCoK");
+  var chartCoV = document.getElementById("chartCoV");
+  var chartCoLead = document.getElementById("chartCoLead");
+  var chartTicks = document.getElementById("chartTicks");
+  var chartXLabels = document.getElementById("chartXLabels");
+  var chartHits = document.getElementById("chartHits");
+  var chartMarkRange = document.getElementById("chartMarkRange");
+  var chartMarkPeak = document.getElementById("chartMarkPeak");
+  var chartMarkToday = document.getElementById("chartMarkToday");
+
   var VIEW_W = 1120;
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var PLOT = { left: 54, right: 1106, top: 12, bottom: 190 };
+  var PLOT_HEIGHT = PLOT.bottom - PLOT.top;
+  var CARD_W = 112;
+  var CARD_H = 46;
+  var CARD_X = PLOT.right - 118;
   var weekdays = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+
+  function setChartState(state) {
+    if (!chart) return;
+    chart.classList.remove("is-loading", "is-error", "is-ok");
+    if (state) chart.classList.add(state);
+    chart.setAttribute("aria-busy", state === "is-loading" ? "true" : "false");
+  }
+
+  function showNotice(tone, k, title, text, opts) {
+    if (!noticeEl) return;
+    opts = opts || {};
+    noticeEl.className = "notice notice--" + tone;
+    noticeEl.setAttribute("role", tone === "error" ? "alert" : "status");
+    if (noticeK) noticeK.textContent = k;
+    if (noticeTitle) noticeTitle.textContent = title;
+    if (noticeText) noticeText.textContent = text;
+    if (noticeTokenBtn) noticeTokenBtn.hidden = !opts.token;
+    if (noticeRetryBtn) noticeRetryBtn.hidden = !opts.retry;
+    noticeEl.hidden = false;
+  }
+
+  function hideNotice() {
+    if (noticeEl) noticeEl.hidden = true;
+  }
+
+  function num(value) {
+    return Number(value || 0).toLocaleString("en-US");
+  }
+
+  function round1(value) {
+    return Math.round(value * 10) / 10;
+  }
+
+  function niceStep(value) {
+    if (!(value > 0)) return 1;
+    var base = Math.pow(10, Math.floor(Math.log10(value)));
+    var unit = value / base;
+    var candidates = [1, 2, 2.5, 5, 10];
+    for (var i = 0; i < candidates.length; i += 1) {
+      if (unit <= candidates[i]) {
+        var step = round1(candidates[i] * base);
+        return step >= 1 && Number.isInteger(step) ? step : Math.max(1, Math.ceil(step));
+      }
+    }
+    return Math.ceil(value);
+  }
+
+  function weekdayOf(date) {
+    var time = Date.parse(date + "T00:00:00Z");
+    if (Number.isNaN(time)) return 0;
+    return (new Date(time).getUTCDay() + 6) % 7;
+  }
+
+  function compactMd(date) {
+    return Number(date.slice(5, 7)) + "." + date.slice(8, 10);
+  }
+
+  function monthDay(date) {
+    return Number(date.slice(5, 7)) + " 月 " + Number(date.slice(8, 10)) + " 日";
+  }
+
+  function svgEl(tag, attrs, text) {
+    var el = document.createElementNS(SVG_NS, tag);
+    for (var key in attrs) {
+      if (Object.prototype.hasOwnProperty.call(attrs, key)) {
+        el.setAttribute(key, String(attrs[key]));
+      }
+    }
+    if (text != null) el.textContent = text;
+    return el;
+  }
+
+  function paintTraffic(track) {
+    if (!chartSvg || !track || !Array.isArray(track.days) || track.days.length === 0) return;
+    var days = track.days;
+    var totals = track.totals || { pv: 0, uv: 0 };
+    var dayCount = days.length;
+    var todayDay = track.today || days[dayCount - 1];
+    var stepX = (PLOT.right - PLOT.left) / Math.max(1, dayCount - 1);
+    var hitWidth = round1(stepX);
+
+    var peakPv = 0;
+    var peakIndex = 0;
+    for (var i = 0; i < dayCount; i += 1) {
+      if (days[i].pv > peakPv) {
+        peakPv = days[i].pv;
+        peakIndex = i;
+      }
+    }
+    var stepY = peakPv > 0 ? niceStep(peakPv / 4) : 5;
+    var yMax = stepY * 4;
+    function toY(value) {
+      return round1(PLOT.bottom - (Math.min(Math.max(value, 0), yMax) / yMax) * PLOT_HEIGHT);
+    }
+
+    var points = days.map(function (day, index) {
+      var x = round1(PLOT.left + index * stepX);
+      return {
+        date: day.date,
+        x: x,
+        pv: day.pv,
+        uv: day.uv,
+        pvY: toY(day.pv),
+        uvY: toY(day.uv),
+        weekday: weekdayOf(day.date),
+        label: day.date.slice(5).replace("-", "."),
+        hitX: round1(x - stepX / 2)
+      };
+    });
+    var lastPoint = points[points.length - 1];
+
+    var pvPath = points.map(function (p, idx) { return (idx === 0 ? "M" : "L") + p.x + "," + p.pvY; }).join(" ");
+    var uvPath = points.map(function (p, idx) { return (idx === 0 ? "M" : "L") + p.x + "," + p.uvY; }).join(" ");
+    var washPath = "M" + PLOT.left + "," + PLOT.bottom + " " +
+      points.map(function (p) { return "L" + p.x + "," + p.pvY; }).join(" ") +
+      " L" + lastPoint.x + "," + PLOT.bottom + " Z";
+
+    var ylabs = chartSvg.querySelectorAll(".ylab");
+    for (var g = 0; g < ylabs.length; g += 1) {
+      ylabs[g].textContent = num(yMax - stepY * g);
+    }
+
+    if (chartWash) chartWash.setAttribute("d", washPath);
+    if (chartArea) chartArea.setAttribute("d", washPath);
+    if (chartUvLine) chartUvLine.setAttribute("d", uvPath);
+    if (chartPvLine) chartPvLine.setAttribute("d", pvPath);
+
+    if (chartTodayGuide) {
+      chartTodayGuide.setAttribute("x1", PLOT.right);
+      chartTodayGuide.setAttribute("y1", lastPoint.pvY);
+      chartTodayGuide.setAttribute("x2", PLOT.right);
+      chartTodayGuide.setAttribute("y2", PLOT.bottom);
+    }
+    if (chartTodayHalo) {
+      chartTodayHalo.setAttribute("cx", lastPoint.x);
+      chartTodayHalo.setAttribute("cy", lastPoint.pvY);
+    }
+    if (chartTodayDot) {
+      chartTodayDot.setAttribute("cx", lastPoint.x);
+      chartTodayDot.setAttribute("cy", lastPoint.pvY);
+    }
+
+    var cardY = lastPoint.pvY - CARD_H - 10 >= PLOT.top ? lastPoint.pvY - CARD_H - 10 : lastPoint.pvY + 10;
+    if (chartCoShadow) chartCoShadow.setAttribute("y", cardY + 4);
+    if (chartCoCard) chartCoCard.setAttribute("y", cardY);
+    if (chartCoK) chartCoK.setAttribute("y", cardY + 18);
+    if (chartCoV) {
+      chartCoV.setAttribute("y", cardY + 37);
+      chartCoV.textContent = num(todayDay.pv) + " PV";
+    }
+    if (chartCoLead) {
+      chartCoLead.setAttribute(
+        "d",
+        "M" + (CARD_X + CARD_W) + "," + round1(cardY + CARD_H * 0.65) +
+        " L" + round1(PLOT.right - 2) + "," + round1(lastPoint.pvY - 3)
+      );
+    }
+
+    if (chartTicks) {
+      chartTicks.replaceChildren();
+      points.forEach(function (point, index) {
+        chartTicks.appendChild(svgEl("line", {
+          "class": "tk",
+          x1: point.x,
+          y1: PLOT.bottom,
+          x2: point.x,
+          y2: index === 0 || index === dayCount - 1 ? 195 : 194
+        }));
+      });
+    }
+
+    if (chartXLabels) {
+      chartXLabels.replaceChildren();
+      var rawIdx = [
+        0,
+        Math.floor((dayCount - 1) / 4),
+        Math.floor((dayCount - 1) / 2),
+        Math.floor(((dayCount - 1) * 3) / 4),
+        dayCount - 1
+      ];
+      var seen = {};
+      var labelIndexes = [];
+      rawIdx.forEach(function (idx) {
+        if (!seen[idx]) {
+          seen[idx] = true;
+          labelIndexes.push(idx);
+        }
+      });
+      labelIndexes.forEach(function (idx, order) {
+        var isLast = order === labelIndexes.length - 1;
+        chartXLabels.appendChild(svgEl("text", {
+          "class": isLast ? "xlab is-today" : "xlab",
+          x: points[idx].x,
+          y: 222,
+          "text-anchor": order === 0 ? "start" : isLast ? "end" : "middle"
+        }, points[idx].label));
+      });
+    }
+
+    if (chartHits) {
+      chartHits.replaceChildren();
+      points.forEach(function (point, index) {
+        chartHits.appendChild(svgEl("rect", {
+          "class": "hit",
+          x: point.hitX,
+          y: PLOT.top,
+          width: hitWidth,
+          height: PLOT_HEIGHT,
+          "data-i": index,
+          "data-d": point.label,
+          "data-pv": point.pv,
+          "data-uv": point.uv,
+          "data-x": point.x,
+          "data-y": point.pvY,
+          "data-w": point.weekday
+        }));
+      });
+    }
+
+    if (pdatePv) pdatePv.textContent = num(totals.pv);
+    if (pdateUv) pdateUv.textContent = num(totals.uv);
+    if (chartDesc) {
+      chartDesc.textContent = monthDay(days[0].date) + " 至 " + monthDay(lastPoint.date) +
+        "，PV 合计 " + num(totals.pv) + "，UV 合计 " + num(totals.uv) +
+        "；今日进行中，累计 " + num(todayDay.pv) + " PV。";
+    }
+    if (chartMarkRange) {
+      chartMarkRange.textContent = compactMd(days[0].date) + " – " + compactMd(lastPoint.date) + " / " + dayCount + " 天";
+    }
+    if (chartMarkPeak) {
+      var peakDay = days[peakIndex];
+      chartMarkPeak.textContent = peakPv > 0
+        ? "峰值 " + num(peakPv) + " · " + peakDay.date.slice(5).replace("-", ".") + " · " + weekdays[weekdayOf(peakDay.date)]
+        : "峰值 0 · 暂无访问";
+    }
+    if (chartMarkToday) {
+      chartMarkToday.textContent = "今日 " + num(todayDay.pv) + " PV · " + num(todayDay.uv) + " UV";
+    }
+    if (trafficEmpty) {
+      trafficEmpty.hidden = Number(totals.pv) > 0;
+    }
+  }
+
+  function loadTraffic() {
+    if (!TRAFFIC_API) return;
+    var token = readToken();
+    if (!token && !isAccessAuth()) {
+      setChartState("");
+      showNotice(
+        "info",
+        "INFO",
+        "访问曲线需要管理令牌",
+        "当前以只读方式打开总览；点右上角「管理令牌」连接后即可加载近 30 天访问曲线并切换维护模式。",
+        { token: true }
+      );
+      return;
+    }
+
+    setChartState("is-loading");
+    hideNotice();
+    var headers = { accept: "application/json" };
+    if (token) headers["x-admin-token"] = token;
+    fetch(TRAFFIC_API, {
+      method: "GET",
+      headers: headers,
+      credentials: "same-origin",
+      cache: "no-store"
+    })
+      .then(function (response) {
+        return response.json().catch(function () { return {}; }).then(function (body) {
+          return { status: response.status, ok: response.ok, body: body };
+        });
+      })
+      .then(function (result) {
+        if (result.ok && result.body && Array.isArray(result.body.days)) {
+          paintTraffic(result.body);
+          hideNotice();
+          setChartState("is-ok");
+          return;
+        }
+        setChartState("is-error");
+        if (result.status === 401) {
+          showNotice(
+            "error",
+            "ERR 401",
+            isAccessAuth() ? "Access 会话无效" : "管理令牌无效",
+            isAccessAuth()
+              ? "未能验证当前 Cloudflare Access 会话，请刷新页面重新登录后重试。"
+              : "服务端拒绝了本机保存的管理令牌，请重新填写后再试。",
+            { token: !isAccessAuth(), retry: isAccessAuth() }
+          );
+          return;
+        }
+        if (result.status === 503) {
+          showNotice(
+            "warn",
+            "READONLY",
+            "服务端未配置管理鉴权",
+            "访问曲线接口已保护，服务端配置好 Access 或管理令牌后才能读取。",
+            { retry: true }
+          );
+          return;
+        }
+        showNotice(
+          "error",
+          "ERR " + result.status,
+          "访问曲线加载失败",
+          "接口返回 HTTP " + result.status + "，请稍后重试。",
+          { retry: true }
+        );
+      })
+      .catch(function () {
+        setChartState("is-error");
+        showNotice(
+          "error",
+          "OFFLINE",
+          "无法连接访问曲线接口",
+          "请检查网络或本地服务状态后重试。",
+          { retry: true }
+        );
+      });
+  }
+
+  if (noticeRetryBtn) {
+    noticeRetryBtn.addEventListener("click", loadTraffic);
+  }
+
+  if (TRAFFIC_SSR) {
+    setChartState("is-ok");
+    if (trafficEmpty && pdatePv) {
+      trafficEmpty.hidden = pdatePv.textContent.trim() !== "0";
+    }
+  } else {
+    loadTraffic();
+  }
 
   function showTip(hit) {
     var x = parseFloat(hit.dataset.x);
@@ -152,9 +530,11 @@
     hGuide.setAttribute("opacity", "0");
     hDot.setAttribute("opacity", "0");
   }
-  chartSvg.addEventListener("pointerover", function (e) {
-    var hit = e.target.closest(".hit");
-    if (hit) showTip(hit);
-  });
-  chartSvg.addEventListener("pointerleave", hideTip);
+  if (chartSvg) {
+    chartSvg.addEventListener("pointerover", function (e) {
+      var hit = e.target.closest(".hit");
+      if (hit) showTip(hit);
+    });
+    chartSvg.addEventListener("pointerleave", hideTip);
+  }
 })();

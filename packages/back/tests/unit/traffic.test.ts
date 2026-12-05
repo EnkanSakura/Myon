@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  pruneTraffic,
   readTraffic,
   recordPageView,
   shouldTrackRequest,
@@ -132,5 +133,27 @@ describe('readTraffic', () => {
     const traffic = await readTraffic(db, 3);
     expect(traffic.days).toHaveLength(3);
     expect(traffic.totals).toEqual({ pv: 0, uv: 0 });
+  });
+});
+
+describe('pruneTraffic', () => {
+  it('deletes page_views rows older than the retention window', async () => {
+    const calls: Array<{ sql: string; args: unknown[] }> = [];
+    const db = {
+      prepare: (sql: string) => ({
+        bind: (...args: unknown[]) => ({
+          run: async () => {
+            calls.push({ sql, args });
+            return { success: true, meta: { changes: 4 } };
+          },
+        }),
+      }),
+    } as unknown as D1Database;
+
+    const removed = await pruneTraffic(db, 30);
+    expect(removed).toBe(4);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.sql).toContain('DELETE FROM page_views WHERE day < ?');
+    expect(calls[0]?.args[0]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });

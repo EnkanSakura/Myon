@@ -465,6 +465,7 @@ test.describe('后台总览 · 维护模式', () => {
     await page.goto('/admin');
     const toggle = page.locator('#maintSwitch');
     await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-label', '站点营业');
 
     // 初始状态来自站点设置；点一下切到相反状态
     const initialOpen = await toggle.getAttribute('aria-checked');

@@ -179,7 +179,7 @@
 .drawer .dn{font-size:14px;font-weight:900;line-height:1.4;margin-top:8px}
 .drawer .dd{font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--ink-62);display:flex;justify-content:space-between;gap:6px;margin-top:12px}
 .drawer.is-open{grid-column:span 2;grid-row:span 2;background:var(--pink)}
-.drawer.is-open .dno{color:var(--paper);-webkit-text-stroke:0;font-family:var(--disp);font-size:64px;line-height:.8;letter-spacing:-.04em;color:transparent;-webkit-text-stroke:2px var(--ink)}
+.drawer.is-open .dno{font-family:var(--disp);font-size:64px;line-height:.8;letter-spacing:-.04em;color:transparent;-webkit-text-stroke:2px var(--ink)}
 .drawer.is-open .dn{font-size:26px;margin-top:auto}
 .drawer.is-open .dd{font-size:11px;color:var(--ink)}
 .drawer.is-open .frame{position:absolute;right:8px;top:8px;width:42%;aspect-ratio:1/1;box-shadow:none;border-width:2px}
@@ -281,7 +281,6 @@
 }
 @media (max-width:760px){
   .panel{padding:calc(var(--topbar-h) + 16px) 18px 74px;overflow-y:auto;justify-content:flex-start}
-  .p1 h1{font-size:52px}
   .p1 .frame{aspect-ratio:1/1}
   .p1 .frame-wrap .sticker{right:0}
   .p1 .chapter{top:-40px;font-size:80px}
@@ -296,7 +295,6 @@
   .p5 .programs{grid-template-columns:1fr}
   .schedule{grid-template-columns:repeat(2,1fr)}
   .p6 .drawers{grid-template-columns:1fr 1fr}
-  .p7 .contacts{gap:8px}
   :root{--bottombar-h:50px}
   .sitebar .hint{display:none}
   .sheet{inset:8px}

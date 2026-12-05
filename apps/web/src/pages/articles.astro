@@ -55,7 +55,8 @@ const years = [...yearGroups.entries()].map(([year, list]) => ({
   year,
   count: list.length,
 }));
-const activeYear = years[0]?.year ?? 'all';
+// 默认展示本页全部年份，与首屏 SSR 计数和列表内容一致；点左侧年份再筛选。
+const activeYear = 'all';
 ---
 
 <SiteLayout

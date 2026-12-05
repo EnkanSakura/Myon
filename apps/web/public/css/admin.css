@@ -185,7 +185,10 @@ body.admin .arrow-link:hover{color:var(--ppk);border-color:var(--ppk)}
 .num-badge{display:inline-block;background:var(--ppk);color:var(--ink);border:2px solid var(--ink);box-shadow:3px 3px 0 color-mix(in srgb, var(--pp) 28%, transparent);font-family:var(--mono);font-size:12px;font-weight:500;letter-spacing:.06em;line-height:1.5;padding:1px 7px 2px}
 
 /* ---------- 访问曲线 ---------- */
-.chart-panel{position:relative;margin-top:12px;background:var(--panel);border:2px solid var(--pline);box-shadow:6px 6px 0 var(--ppk-deep);padding:8px 12px 2px}
+.chart-panel{position:relative;margin-top:12px;background:var(--panel);border:2px solid var(--pline);box-shadow:6px 6px 0 var(--ppk-deep);padding:8px 12px 2px;transition:opacity .18s var(--ease),border-color .18s var(--ease)}
+.chart-panel.is-loading{opacity:.58;pointer-events:none}
+.chart-panel.is-error{border-color:var(--warn-bd)}
+.chart-panel.is-ok{opacity:1}
 .chart-svg{display:block;width:100%;height:auto;overflow:visible}
 .gl{stroke:color-mix(in srgb, var(--pp) 14%, transparent);stroke-width:1}
 .gl--base{stroke:color-mix(in srgb, var(--pp) 32%, transparent)}
@@ -477,6 +480,14 @@ body.admin .arrow-link:hover{color:var(--ppk);border-color:var(--ppk)}
 .notice-btn{flex:none;align-self:center;height:26px;padding:0 9px;border:2px solid var(--pline-2);background:transparent;color:var(--pp-70);font-family:var(--mono);font-size:12px;letter-spacing:.04em;border-radius:0}
 .notice-btn:hover{border-color:var(--ppk);color:var(--ppk)}
 .notice-btn[hidden]{display:none}
+/* 纸色弹层（.dlg）内复用 .notice，仅适配浅底对比度 */
+.dlg .notice{margin-top:0;margin-bottom:12px;padding:9px 11px;background:color-mix(in srgb, var(--pink) 12%, transparent);border-color:var(--pink-deep);box-shadow:3px 3px 0 var(--pink)}
+.dlg .notice--warn{border-color:var(--pink)}
+.dlg .notice--info{border-color:var(--ink)}
+.dlg .notice-k{background:var(--pink-deep);color:var(--on-pink)}
+.dlg .notice-c b{font-size:14px;color:var(--ink)}
+.dlg .notice-c p{margin-top:2px;font-size:11px;color:var(--ink-62)}
+.dlg .notice-issues{margin-top:5px;font-size:11px;line-height:1.8;color:var(--ink-80)}
 
 /* ---------- 共享组件：Markdown 编辑器（编辑 + 预览 + 快捷工具栏） ---------- */
 /* 唯一实现：.md-split 两栏，每栏是 .md-panel（面板头 / 正文 / 面板脚）。

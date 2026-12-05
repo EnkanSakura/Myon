@@ -9,6 +9,11 @@
 
   var TOKEN_KEY = "myon-admin-token";
   var CHECK_URL = document.body.getAttribute("data-token-check") || "";
+  var AUTH_MODE = document.body.getAttribute("data-auth-mode") || "token";
+
+  function isAccessMode() {
+    return AUTH_MODE === "access";
+  }
 
   var openBtn = document.getElementById("adminTokenOpen");
   var lamp = document.getElementById("adminTokenLamp");
@@ -59,26 +64,35 @@
 
   function paint(status) {
     openBtn.setAttribute("data-state", status);
-    if (stateEl) stateEl.textContent = STATUS_TEXT[status] || STATUS_TEXT.idle;
+    var label =
+      isAccessMode() && status === "ok"
+        ? "Access 已连接"
+        : isAccessMode() && status === "bad"
+          ? "Access 未授权"
+          : STATUS_TEXT[status] || STATUS_TEXT.idle;
+    if (stateEl) stateEl.textContent = label;
     if (lamp) lamp.setAttribute("data-on", status === "ok" ? "true" : "false");
-    if (dlgState) dlgState.textContent = STATUS_TEXT[status] || STATUS_TEXT.idle;
+    if (dlgState) dlgState.textContent = label;
   }
 
   function paintMessage(text) {
     if (msg) msg.textContent = text;
   }
 
-  /** 令牌是否存在只说明填没填；有效性问一次后台接口。 */
+  /** 令牌是否存在只说明填没填；有效性问一次后台接口。Access 模式直接用同源 Cookie 探测。 */
   function checkConnection() {
     var token = readToken();
-    if (!token) {
+    if (!token && !isAccessMode()) {
       paint("idle");
       return;
     }
     paint("checking");
+    var headers = { accept: "application/json" };
+    if (token) headers["x-admin-token"] = token;
     fetch(CHECK_URL, {
       method: "GET",
-      headers: { accept: "application/json", "x-admin-token": token },
+      headers: headers,
+      credentials: "same-origin",
       cache: "no-store"
     })
       .then(function (response) {
@@ -105,14 +119,19 @@
 
   function openDialog() {
     input.value = readToken();
-    paintMessage(input.value ? "已填写 · 可重新保存" : "这台浏览器还没有填写令牌");
-    if (readToken()) paint("checking");
-    else paint("idle");
+    if (isAccessMode()) {
+      paintMessage("当前已启用 Cloudflare Access 鉴权，一般无需填写临时令牌");
+      paint("checking");
+    } else {
+      paintMessage(input.value ? "已填写 · 可重新保存" : "这台浏览器还没有填写令牌");
+      if (readToken()) paint("checking");
+      else paint("idle");
+    }
     if (typeof dlg.showModal === "function") {
       if (!dlg.open) dlg.showModal();
     }
     input.focus();
-    if (readToken()) checkConnection();
+    if (readToken() || isAccessMode()) checkConnection();
   }
 
   function closeDialog() {
@@ -162,7 +181,11 @@
   window.MyonAdminToken = {
     open: openDialog,
     read: readToken,
-    check: checkConnection
+    check: checkConnection,
+    isAccessMode: isAccessMode,
+    hasAuth: function () {
+      return isAccessMode() || !!readToken();
+    }
   };
 
   checkConnection();

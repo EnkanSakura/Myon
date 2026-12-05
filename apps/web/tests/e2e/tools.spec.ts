@@ -430,16 +430,25 @@ test.describe('工具页与真实数据', () => {
     await expect(body).not.toContainText('2a1f3c9');
   });
 
-  test('traffic 接口返回真实结构', async ({ request }) => {
-    const trafficRes = await request.get('/api/v1/traffic');
-    expect(trafficRes.status()).toBe(200);
-    const traffic = (await trafficRes.json()) as {
-      days: { date: string; pv: number; uv: number }[];
-      totals: { pv: number; uv: number };
-      today: { date: string; pv: number; uv: number };
-    };
-    expect(traffic.days).toHaveLength(30);
-    expect(traffic.totals.pv).toBeGreaterThanOrEqual(0);
-    expect(traffic.days[29]).toEqual(traffic.today);
+  test('traffic 接口需管理员鉴权并返回真实结构', async ({ request }) => {
+    const adminToken = process.env.ADMIN_TOKEN ?? 'dev-admin-token';
+    // 未鉴权访问流量统计应返回 401
+    expect((await request.get('/api/v1/traffic')).status()).toBe(401);
+    expect((await request.get('/api/v1/admin/traffic')).status()).toBe(401);
+
+    for (const path of ['/api/v1/traffic', '/api/v1/admin/traffic']) {
+      const trafficRes = await request.get(path, {
+        headers: { 'x-admin-token': adminToken },
+      });
+      expect(trafficRes.status()).toBe(200);
+      const traffic = (await trafficRes.json()) as {
+        days: { date: string; pv: number; uv: number }[];
+        totals: { pv: number; uv: number };
+        today: { date: string; pv: number; uv: number };
+      };
+      expect(traffic.days).toHaveLength(30);
+      expect(traffic.totals.pv).toBeGreaterThanOrEqual(0);
+      expect(traffic.days[29]).toEqual(traffic.today);
+    }
   });
 });

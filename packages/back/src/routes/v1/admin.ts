@@ -49,6 +49,7 @@ import {
   resolveMomentMedia,
 } from '../../moments';
 import { readSiteSettings, writeSiteSettings } from '../../site';
+import { readTraffic } from '../../traffic';
 import type { AppBindings } from '../../types';
 
 /** 后台接口：挂在 /api/v1/admin 下，整组需要管理员身份。 */
@@ -102,6 +103,16 @@ function estimateReadingMinutes(markdown: string): number {
   const chars = markdown.replace(/\s/g, '').length;
   return Math.max(1, Math.min(999, Math.ceil(chars / 400)));
 }
+
+// ---------------------------------------------------------------------------
+// 访问统计
+// ---------------------------------------------------------------------------
+
+/** 后台总览用：最近 30 天访问量（需管理员鉴权，整组默认 no-store）。 */
+admin.get('/traffic', async (c) => {
+  const traffic = await readTraffic(c.env.DB);
+  return c.json(traffic);
+});
 
 // ---------------------------------------------------------------------------
 // 设置
@@ -160,7 +171,9 @@ admin.put('/about', async (c) => {
 // ---------------------------------------------------------------------------
 
 admin.get('/posts', async (c) => {
-  const { limit, offset } = paginationSchema.parse(c.req.query());
+  const parsed = paginationSchema.safeParse(c.req.query());
+  if (!parsed.success) return validationError(c, parsed.error);
+  const { limit, offset } = parsed.data;
   const db = getDb(c.env.DB);
   const items = await db
     .select()
@@ -239,6 +252,15 @@ admin.patch('/posts/:id', async (c) => {
   if (!current) return c.json({ error: 'not_found' }, 404);
   if (Object.keys(parsed.data).length === 0) return c.json({ item: current });
 
+  if (parsed.data.slug && parsed.data.slug !== current.slug) {
+    const taken = await db
+      .select({ id: posts.id })
+      .from(posts)
+      .where(eq(posts.slug, parsed.data.slug))
+      .get();
+    if (taken) return c.json({ error: 'slug_taken' }, 409);
+  }
+
   const now = new Date().toISOString();
   const next = { ...current, ...parsed.data, updatedAt: now };
 
@@ -280,7 +302,9 @@ admin.delete('/posts/:id', async (c) => {
 // ---------------------------------------------------------------------------
 
 admin.get('/moments', async (c) => {
-  const { limit, offset } = paginationSchema.parse(c.req.query());
+  const parsed = paginationSchema.safeParse(c.req.query());
+  if (!parsed.success) return validationError(c, parsed.error);
+  const { limit, offset } = parsed.data;
   const db = getDb(c.env.DB);
   const items = await db
     .select()
@@ -404,7 +428,9 @@ admin.delete('/moments/:id', async (c) => {
 // ---------------------------------------------------------------------------
 
 admin.get('/gallery', async (c) => {
-  const { limit, offset } = paginationSchema.parse(c.req.query());
+  const parsed = paginationSchema.safeParse(c.req.query());
+  if (!parsed.success) return validationError(c, parsed.error);
+  const { limit, offset } = parsed.data;
   const db = getDb(c.env.DB);
   const items = await db
     .select()
@@ -468,6 +494,15 @@ admin.patch('/gallery/:id', async (c) => {
     .get();
   if (!current) return c.json({ error: 'not_found' }, 404);
   if (Object.keys(parsed.data).length === 0) return c.json({ item: current });
+
+  if (parsed.data.no && parsed.data.no !== current.no) {
+    const taken = await db
+      .select({ id: galleryItems.id })
+      .from(galleryItems)
+      .where(eq(galleryItems.no, parsed.data.no))
+      .get();
+    if (taken) return c.json({ error: 'no_taken' }, 409);
+  }
 
   const next = { ...current, ...parsed.data };
   await db.update(galleryItems).set(parsed.data).where(eq(galleryItems.id, id));
@@ -645,7 +680,9 @@ admin.delete('/media/categories/:id', async (c) => {
 const MEDIA_LIST_CACHE_SECONDS = 60;
 
 admin.get('/media', async (c) => {
-  const query = mediaListQuerySchema.parse(c.req.query());
+  const parsed = mediaListQuerySchema.safeParse(c.req.query());
+  if (!parsed.success) return validationError(c, parsed.error);
+  const query = parsed.data;
   const result = await listMedia(c.env, {
     limit: query.limit,
     offset: query.offset,
@@ -662,7 +699,7 @@ admin.get('/media', async (c) => {
     200,
     {
       'Cache-Control': `private, max-age=${MEDIA_LIST_CACHE_SECONDS}`,
-      Vary: 'x-admin-token',
+      Vary: 'x-admin-token, cookie',
     },
   );
 });

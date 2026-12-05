@@ -8,7 +8,9 @@ import {
   toPublicSiteSettings,
 } from '@myon/shared';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import type { Context } from 'hono';
 import { Hono } from 'hono';
+import { requireAdmin } from '../auth';
 import { isBangumiSubjectType } from '../bangumi';
 import { getDb } from '../db/client';
 import {
@@ -45,6 +47,22 @@ import toolWorkbench from './v1/tools-workbench';
  */
 const v1 = new Hono<{ Bindings: AppBindings }>();
 
+function validationError(
+  c: Context<{ Bindings: AppBindings }>,
+  error: { issues: Array<{ path: PropertyKey[]; message: string }> },
+) {
+  return c.json(
+    {
+      error: 'validation_failed',
+      issues: error.issues.map((issue) => ({
+        path: issue.path.map(String).join('.'),
+        message: issue.message,
+      })),
+    },
+    400,
+  );
+}
+
 /** 文章与动态的分类统计，/categories 与 /stats 共用。 */
 async function readCategoryCounts(client: ReturnType<typeof getDb>) {
   const [postRows, momentRows] = await Promise.all([
@@ -68,7 +86,9 @@ async function readCategoryCounts(client: ReturnType<typeof getDb>) {
 v1.get('/posts', async (c) => {
   const db = getDb(c.env.DB);
   const category = c.req.query('category');
-  const { limit, offset } = paginationSchema.parse(c.req.query());
+  const parsed = paginationSchema.safeParse(c.req.query());
+  if (!parsed.success) return validationError(c, parsed.error);
+  const { limit, offset } = parsed.data;
   const published = eq(posts.status, 'published');
   const where = category
     ? and(published, eq(posts.category, category))
@@ -200,8 +220,8 @@ v1.get('/link-preview', async (c) => {
   return c.json({ ok: true, item: result.item });
 });
 
-/** 后台总览用：最近 30 天访问量（只读、不缓存）。 */
-v1.get('/traffic', async (c) => {
+/** 后台总览用：最近 30 天访问量（只读、不缓存；需管理员鉴权，新调用请用 /api/v1/admin/traffic）。 */
+v1.get('/traffic', requireAdmin, async (c) => {
   const traffic = await readTraffic(c.env.DB);
   return c.json(traffic, 200, { 'Cache-Control': 'no-store' });
 });
@@ -209,7 +229,9 @@ v1.get('/traffic', async (c) => {
 v1.get('/moments', async (c) => {
   const db = getDb(c.env.DB);
   const category = c.req.query('category');
-  const { limit, offset } = paginationSchema.parse(c.req.query());
+  const parsed = paginationSchema.safeParse(c.req.query());
+  if (!parsed.success) return validationError(c, parsed.error);
+  const { limit, offset } = parsed.data;
   const isPublic = eq(moments.visibility, 'public');
   const where = category
     ? and(isPublic, eq(moments.category, category))
@@ -251,7 +273,9 @@ v1.get('/categories', async (c) => {
 
 v1.get('/gallery', async (c) => {
   const db = getDb(c.env.DB);
-  const { limit, offset } = paginationSchema.parse(c.req.query());
+  const parsed = paginationSchema.safeParse(c.req.query());
+  if (!parsed.success) return validationError(c, parsed.error);
+  const { limit, offset } = parsed.data;
   const where = eq(galleryItems.displayed, true);
 
   const rows = await db
@@ -369,7 +393,9 @@ v1.get('/bangumi/cover', async (c) => {
 
 v1.get('/bangumi', async (c) => {
   const db = getDb(c.env.DB);
-  const { limit, offset } = paginationSchema.parse(c.req.query());
+  const parsed = paginationSchema.safeParse(c.req.query());
+  if (!parsed.success) return validationError(c, parsed.error);
+  const { limit, offset } = parsed.data;
 
   // ?type= 非法时明确报错，避免把「筛选失败」误当成「没有收藏」。
   const type = c.req.query('type');

@@ -61,6 +61,14 @@
     }
   }
 
+  function isAccessAuth() {
+    return !!(document.body && document.body.getAttribute("data-auth-mode") === "access");
+  }
+
+  function hasAuth() {
+    return isAccessAuth() || !!(state && state.token);
+  }
+
   function el(tag, className, text) {
     var node = document.createElement(tag);
     if (className) node.className = className;
@@ -179,7 +187,7 @@
   }
 
   function paintNotice() {
-    refs.notice.hidden = !!state.token;
+    refs.notice.hidden = hasAuth() && !(state && state.authError);
   }
 
   /** 按 key 找当前列表里的图；尚未加载到这一页时用 key 兜底，保证仍能确认。 */
@@ -564,8 +572,11 @@
       url += "&category=" + encodeURIComponent(category);
     }
     if (q) url += "&q=" + encodeURIComponent(q);
+    var headers = { accept: "application/json" };
+    if (state.token) headers["x-admin-token"] = state.token;
     fetch(url, {
-      headers: { accept: "application/json", "x-admin-token": state.token },
+      headers: headers,
+      credentials: "same-origin",
       cache: "no-store",
       signal: controller ? controller.signal : undefined
     })
@@ -585,10 +596,13 @@
         if (result.response.status === 401) {
           invalidateLibrary();
           state.token = "";
+          state.authError = true;
           state.loading = false;
           refs.grid.removeAttribute("aria-busy");
           paintNotice();
-          refs.state.textContent = "管理令牌无效，请在顶栏更新";
+          refs.state.textContent = isAccessAuth()
+            ? "Access 登录已失效，请刷新页面重新登录"
+            : "管理令牌无效，请在顶栏更新";
           return;
         }
         if (!result.response.ok) {
@@ -648,7 +662,7 @@
       state.controller.abort();
       state.controller = null;
     }
-    if (!state.token) {
+    if (!hasAuth()) {
       state.items = [];
       state.total = 0;
       state.localItems = null;
@@ -773,7 +787,7 @@
 
   function handleFiles(files) {
     if (!files || !files.length || state.busy) return;
-    if (!state.token) {
+    if (!hasAuth()) {
       paintNotice();
       setTab("upload");
       return;

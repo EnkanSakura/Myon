@@ -77,7 +77,10 @@ test.describe('文章详情', () => {
   test('不存在的文章返回 404', async ({ page }) => {
     const res = await page.goto('/articles/no-such-post');
     expect(res?.status()).toBe(404);
-    await expect(page.locator('h1')).toContainText('这篇还没写下');
+    const missing = page.locator('.art-missing');
+    await expect(missing.locator('h1')).toContainText('这篇还没写下');
+    await expect(missing).not.toHaveAttribute('style');
+    await expect(missing.locator('[style]')).toHaveCount(0);
   });
 });
 

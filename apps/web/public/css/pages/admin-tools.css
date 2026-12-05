@@ -83,21 +83,7 @@
 .tf-hint{margin-top:8px;font-family:var(--mono);font-size:11px;letter-spacing:.03em;line-height:1.7;color:var(--ink-62)}
 .tf-note{margin-top:4px;font-family:var(--mono);font-size:11px;letter-spacing:.02em;line-height:1.7;color:var(--ink-62)}
 
-/* 表单内错误条（弹层是纸色底，和页面上的 .notice 不是一套底色） */
-.tool-banner{display:flex;align-items:flex-start;gap:9px;margin-bottom:12px;padding:9px 11px;
-  background:color-mix(in srgb, var(--pink) 12%, transparent);border:2px solid var(--pink-deep);
-  box-shadow:3px 3px 0 var(--pink)}
-.tool-banner[hidden]{display:none}
-.tool-banner[data-tone="warn"]{border-color:var(--pink)}
-.tool-banner-k{flex:none;margin-top:1px;background:var(--pink-deep);color:var(--on-pink);
-  border:2px solid var(--ink);padding:1px 6px 2px;font-family:var(--mono);font-size:11px;font-weight:500;
-  letter-spacing:.1em;line-height:1.5}
-.tool-banner-c{flex:1;min-width:0}
-.tool-banner-c b{display:block;font-size:14px;font-weight:700;letter-spacing:.01em;line-height:1.5;color:var(--ink)}
-.tool-banner-c p{margin-top:2px;font-family:var(--mono);font-size:11px;letter-spacing:.02em;line-height:1.7;color:var(--ink-62)}
-.tool-banner-c p[hidden]{display:none}
-.tool-issues{margin-top:5px;padding-left:14px;font-family:var(--mono);font-size:11px;line-height:1.8;color:var(--ink-80)}
-.tool-issues[hidden]{display:none}
+/* 表单内提示条复用 admin.css 的 .dlg .notice，页面不再重复定义 */
 
 /* 弹层底栏：只补禁用态，不改共享 .p-btn 的字号 / 边框 / 内边距 */
 .tool-box .dlg-f{margin-top:14px}

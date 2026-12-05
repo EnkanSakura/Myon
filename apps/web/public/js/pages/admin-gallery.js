@@ -122,6 +122,10 @@
 
   /* ---------------- 令牌 / 授权 ---------------- */
   function tokenValue() { return (readStore(TOKEN_KEY) || "").trim(); }
+  function isAccessAuth() {
+    return !!(document.body && document.body.getAttribute("data-auth-mode") === "access");
+  }
+  function hasAuth() { return isAccessAuth() || !!tokenValue(); }
   function setNoticeTone(tone) {
     each(NOTICE_TONES, function (name) { authBanner.classList.remove(name); });
     authBanner.classList.add("notice--" + tone);
@@ -140,7 +144,7 @@
     var headers = { accept: "application/json" };
     var token = tokenValue();
     if (token) headers["x-admin-token"] = token;
-    var init = { method: method, headers: headers, cache: "no-store" };
+    var init = { method: method, headers: headers, credentials: "same-origin", cache: "no-store" };
     if (body !== undefined) {
       headers["content-type"] = "application/json";
       init.body = JSON.stringify(body);
@@ -532,7 +536,7 @@
   }
 
   function loadData() {
-    if (!tokenValue()) {
+    if (!hasAuth()) {
       state.locked = true;
       setLoading(false);
       state.items = [];

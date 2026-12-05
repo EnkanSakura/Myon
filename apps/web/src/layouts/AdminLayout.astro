@@ -73,7 +73,10 @@ const counts = {
 const environment = String(env.ENVIRONMENT ?? 'unknown').toUpperCase();
 
 // 管理令牌的入口只在这里：所有后台页共用同一个弹窗与连接状态。
-// 状态检测只发一次读请求，页面本身仍然各自处理自己的 401 / 503。
+// 配置了 Cloudflare Access 时切为 access 模式（由同源 CF_Authorization cookie 鉴权，
+// 前端不再拦截空的 localStorage 令牌）；未配 Access 时沿用本地 ADMIN_TOKEN。
+const authMode =
+  bindings.ACCESS_TEAM_DOMAIN && bindings.ACCESS_AUD ? 'access' : 'token';
 const tokenCheckUrl = `${apiBasePath}/admin/settings`;
 const linkPreviewApi = `${apiBasePath}/link-preview`;
 const maintenanceEnabled = Boolean(site.maintenanceEnabled);
@@ -167,7 +170,12 @@ const tail = [
     <!-- 文章编辑器预览里的外部网站卡片补全（服务端基础卡 + 异步元数据） -->
     <script is:inline src="/js/link-preview.js" defer></script>
   </head>
-  <body class="admin" data-token-check={tokenCheckUrl} data-link-preview-api={linkPreviewApi}>
+  <body
+    class="admin"
+    data-auth-mode={authMode}
+    data-token-check={tokenCheckUrl}
+    data-link-preview-api={linkPreviewApi}
+  >
     <aside class="side" aria-label="制作进行侧栏">
       <div class="side-head">
         <div class="s-brand"><b>{site.name.toUpperCase()}</b><span>制作进行</span></div>

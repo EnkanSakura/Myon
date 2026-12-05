@@ -12,14 +12,30 @@ const bindings = env as unknown as AppBindings;
 
 // 维护模式是真实开关：初始状态来自站点设置，切换写回后台设置接口。
 const settingsApi = `${apiBasePath}/admin/settings`;
+const trafficApi = `${apiBasePath}/admin/traffic`;
 const maintenanceEnabled = Astro.locals.site?.maintenanceEnabled ?? false;
 
+// 转发同源请求里的鉴权头给进程内 /api/v1/admin/traffic：
+// Access 模式下浏览器带 CF_Authorization cookie，首屏 SSR 就能拿到真实访问曲线；
+// 本地 ADMIN_TOKEN 模式下浏览器导航不带 x-admin-token，SSR 返回 null，改由 admin.js 携带令牌补拉。
+const authHeaders = new Headers();
+for (const name of ['cookie', 'cf-access-jwt-assertion', 'x-admin-token']) {
+  const value = Astro.request.headers.get(name);
+  if (value) authHeaders.set(name, value);
+}
+
 /** 单个接口失败不该带崩整页：返回 null，渲染时降级成 0 值 / —。 */
-async function readApi<T>(path: string): Promise<T | null> {
+async function readApi<T>(path: string, headers?: Headers): Promise<T | null> {
   try {
-    const response = await app.request(path, {}, bindings);
+    const response = await app.request(
+      path,
+      headers ? { headers } : {},
+      bindings,
+    );
     if (!response.ok) {
-      console.error(`读取 ${path} 失败：HTTP ${response.status}`);
+      if (response.status !== 401 && response.status !== 503) {
+        console.error(`读取 ${path} 失败：HTTP ${response.status}`);
+      }
       return null;
     }
     return (await response.json()) as T;
@@ -31,7 +47,7 @@ async function readApi<T>(path: string): Promise<T | null> {
 
 const [stats, traffic] = await Promise.all([
   readApi<SiteStats>(`${apiBasePath}/stats`),
-  readApi<TrafficSummary>(`${apiBasePath}/traffic`),
+  readApi<TrafficSummary>(trafficApi, authHeaders),
 ]);
 
 /* ---------------- 内容计数 ---------------- */
@@ -230,7 +246,13 @@ const chartDesc = `${monthDay(days[0].date)} 至 ${monthDay(lastPoint.date)}，P
   crumb="总览"
   active="overview"
 >
-<div class="page" data-settings-api={settingsApi} data-maintenance={maintenanceEnabled ? 'true' : 'false'}>
+<div
+  class="page"
+  data-settings-api={settingsApi}
+  data-traffic-api={trafficApi}
+  data-traffic-ssr={traffic ? '1' : '0'}
+  data-maintenance={maintenanceEnabled ? 'true' : 'false'}
+>
 
     <!-- ---------- 页头 + 维护模式 ---------- -->
     <header class="phead">
@@ -242,7 +264,7 @@ const chartDesc = `${monthDay(days[0].date)} 至 ${monthDay(lastPoint.date)}，P
           <span class="sticker sticker--paper">本日进行</span>
         </div>
         <h1>总览<span class="dot">。</span></h1>
-        <p class="pdate">{headerDate} <span class="sep">·</span> {headerWeekday} <span class="sep">·</span> 最后更新 {lastUpdatedText} <span class="sep">·</span> 近 {dayCount} 天 PV <b>{num(totals.pv)}</b> <span class="sep">·</span> UV <b>{num(totals.uv)}</b></p>
+        <p class="pdate">{headerDate} <span class="sep">·</span> {headerWeekday} <span class="sep">·</span> 最后更新 {lastUpdatedText} <span class="sep">·</span> 近 {dayCount} 天 PV <b id="pdatePv">{num(totals.pv)}</b> <span class="sep">·</span> UV <b id="pdateUv">{num(totals.uv)}</b></p>
       </div>
 
       <div class="ph-r">
@@ -259,7 +281,7 @@ const chartDesc = `${monthDay(days[0].date)} 至 ${monthDay(lastPoint.date)}，P
             type="button"
             role="switch"
             aria-checked={maintenanceEnabled ? 'false' : 'true'}
-            aria-label="维护模式"
+            aria-label="站点营业"
             data-on={maintenanceEnabled ? 'false' : 'true'}
           >
             <span class="track"><span class="knob"></span></span>
@@ -273,6 +295,17 @@ const chartDesc = `${monthDay(days[0].date)} 至 ${monthDay(lastPoint.date)}，P
         </div>
       </div>
     </header>
+
+    <!-- ---------- 异步状态提示 ---------- -->
+    <div class="notice notice--info" id="overviewNotice" role="status" hidden>
+      <span class="notice-k" id="overviewNoticeK">INFO</span>
+      <div class="notice-c">
+        <b id="overviewNoticeTitle"></b>
+        <p id="overviewNoticeText"></p>
+      </div>
+      <button class="notice-btn" id="overviewTokenBtn" type="button" data-token-open hidden>管理令牌</button>
+      <button class="notice-btn" id="overviewRetryBtn" type="button" hidden>重试</button>
+    </div>
 
     <!-- ---------- 指标 ---------- -->
     <section class="metrics" aria-label="站点指标">
@@ -299,8 +332,8 @@ const chartDesc = `${monthDay(days[0].date)} 至 ${monthDay(lastPoint.date)}，P
     </section>
 
     <!-- ---------- 访问 ---------- -->
-    <div class="chart-panel" id="chart">
-        <svg class="chart-svg" viewBox="0 0 1120 236" role="img" aria-labelledby="chartTitle chartDesc">
+    <div class="chart-panel" id="chart" aria-busy="false">
+        <svg class="chart-svg" id="chartSvg" viewBox="0 0 1120 236" role="img" aria-labelledby="chartTitle chartDesc">
           <title id="chartTitle">近 {dayCount} 天访问曲线</title>
           <desc id="chartDesc">{chartDesc}</desc>
           <defs>
@@ -309,7 +342,7 @@ const chartDesc = `${monthDay(days[0].date)} 至 ${monthDay(lastPoint.date)}，P
             </pattern>
           </defs>
 
-          <g aria-hidden="true">
+          <g id="chartVisual" aria-hidden="true">
             {gridLines.map((line) => (
               <line class:list={['gl', { 'gl--base': line.base }]} x1={PLOT.left} y1={line.y} x2={PLOT.right} y2={line.y}></line>
             ))}
@@ -317,33 +350,35 @@ const chartDesc = `${monthDay(days[0].date)} 至 ${monthDay(lastPoint.date)}，P
               <text class="ylab" x="42" y={line.y} dy=".32em" text-anchor="end">{line.label}</text>
             ))}
 
-            <path class="wash" d={washPath}></path>
-            <path class="area" d={washPath}></path>
-            <path class="uvline" d={uvPath}></path>
-            <path class="pvline" d={pvPath}></path>
+            <path class="wash" id="chartWash" d={washPath}></path>
+            <path class="area" id="chartArea" d={washPath}></path>
+            <path class="uvline" id="chartUvLine" d={uvPath}></path>
+            <path class="pvline" id="chartPvLine" d={pvPath}></path>
 
-            <line class="today-guide" x1={PLOT.right} y1={lastPoint.pvY} x2={PLOT.right} y2={PLOT.bottom}></line>
-            <circle class="today-halo" cx={lastPoint.x} cy={lastPoint.pvY} r="9"></circle>
-            <circle class="today-dot" cx={lastPoint.x} cy={lastPoint.pvY} r="4"></circle>
+            <line class="today-guide" id="chartTodayGuide" x1={PLOT.right} y1={lastPoint.pvY} x2={PLOT.right} y2={PLOT.bottom}></line>
+            <circle class="today-halo" id="chartTodayHalo" cx={lastPoint.x} cy={lastPoint.pvY} r="9"></circle>
+            <circle class="today-dot" id="chartTodayDot" cx={lastPoint.x} cy={lastPoint.pvY} r="4"></circle>
 
-            <rect class="co-shadow" x={CARD_X + 4} y={cardY + 4} width={CARD_W} height={CARD_H}></rect>
-            <rect class="co-card" x={CARD_X} y={cardY} width={CARD_W} height={CARD_H}></rect>
-            <text class="co-k" x={CARD_X + 10} y={cardY + 18}>今日进行中</text>
-            <text class="co-v" x={CARD_X + 10} y={cardY + 37}>{`${num(todayDay.pv)} PV`}</text>
-            <path class="co-lead" d={`M${CARD_X + CARD_W},${round1(cardY + CARD_H * 0.65)} L${round1(PLOT.right - 2)},${round1(lastPoint.pvY - 3)}`}></path>
+            <rect class="co-shadow" id="chartCoShadow" x={CARD_X + 4} y={cardY + 4} width={CARD_W} height={CARD_H}></rect>
+            <rect class="co-card" id="chartCoCard" x={CARD_X} y={cardY} width={CARD_W} height={CARD_H}></rect>
+            <text class="co-k" id="chartCoK" x={CARD_X + 10} y={cardY + 18}>今日进行中</text>
+            <text class="co-v" id="chartCoV" x={CARD_X + 10} y={cardY + 37}>{`${num(todayDay.pv)} PV`}</text>
+            <path class="co-lead" id="chartCoLead" d={`M${CARD_X + CARD_W},${round1(cardY + CARD_H * 0.65)} L${round1(PLOT.right - 2)},${round1(lastPoint.pvY - 3)}`}></path>
 
-            <g>
+            <g id="chartTicks">
               {points.map((point, index) => (
                 <line class="tk" x1={point.x} y1={PLOT.bottom} x2={point.x} y2={index === 0 || index === dayCount - 1 ? 195 : 194}></line>
               ))}
             </g>
 
-            {xLabels.map((label) => (
-              <text class:list={['xlab', { 'is-today': label.today }]} x={label.x} y="222" text-anchor={label.anchor}>{label.text}</text>
-            ))}
+            <g id="chartXLabels">
+              {xLabels.map((label) => (
+                <text class:list={['xlab', { 'is-today': label.today }]} x={label.x} y="222" text-anchor={label.anchor}>{label.text}</text>
+              ))}
+            </g>
           </g>
 
-          <g class="hits">
+          <g class="hits" id="chartHits">
             {points.map((point, index) => (
               <rect
                 class="hit"
@@ -373,12 +408,22 @@ const chartDesc = `${monthDay(days[0].date)} 至 ${monthDay(lastPoint.date)}，P
       </div>
 
     <div class="chart-mark">
-      <span>{compactMd(days[0].date)} – {compactMd(lastPoint.date)} / {dayCount} 天</span>
-      <span>{peakText}</span>
-      <span>今日 {num(todayDay.pv)} PV · {num(todayDay.uv)} UV</span>
+      <span id="chartMarkRange">{compactMd(days[0].date)} – {compactMd(lastPoint.date)} / {dayCount} 天</span>
+      <span id="chartMarkPeak">{peakText}</span>
+      <span id="chartMarkToday">今日 {num(todayDay.pv)} PV · {num(todayDay.uv)} UV</span>
+    </div>
+
+    <div class="empty" id="trafficEmpty" hidden>
+      <span class="empty-k">TRAFFIC</span>
+      <div class="empty-c">
+        <b class="empty-t">暂无访问记录</b>
+        <p class="empty-d">最近 {dayCount} 天还没有前台页面访问记录，有访客打开页面后会显示在这里。</p>
+      </div>
     </div>
 
   </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script is:inline src="/js/pages/admin.js"></script>
 </AdminLayout>

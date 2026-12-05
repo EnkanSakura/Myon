@@ -58,6 +58,12 @@ export function isAllowedChampionCrossUrl(value: string): boolean {
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
     return false;
   }
+  if (url.username || url.password) {
+    return false;
+  }
+  if (url.port && url.port !== '80' && url.port !== '443') {
+    return false;
+  }
   const host = url.hostname.toLowerCase();
   return ALLOWED_HOST_SUFFIXES.some(
     (suffix) => host === suffix || host.endsWith(`.${suffix}`),

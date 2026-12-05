@@ -17,7 +17,10 @@
     try { return localStorage.getItem(key); } catch (e) { return null; }
   }
   function pad2(n) { return String(n).padStart(2, "0"); }
-  function hasToken() { return !!(readStore(TOKEN_KEY) || "").trim(); }
+  function isAccessAuth() {
+    return !!(document.body && document.body.getAttribute("data-auth-mode") === "access");
+  }
+  function hasToken() { return isAccessAuth() || !!(readStore(TOKEN_KEY) || "").trim(); }
   function el(tag, className, text) {
     var node = document.createElement(tag);
     if (className) node.className = className;
@@ -269,7 +272,9 @@
   /* ================= 接口 ================= */
   function api(method, url, body) {
     if (!url) return Promise.reject(new Error("页面缺少接口地址"));
-    var headers = { accept: "application/json", "x-admin-token": (readStore(TOKEN_KEY) || "").trim() };
+    var headers = { accept: "application/json" };
+    var token = (readStore(TOKEN_KEY) || "").trim();
+    if (token) headers["x-admin-token"] = token;
     var init = { method: method, headers: headers, cache: "no-store", credentials: "same-origin" };
     if (body instanceof FormData) {
       init.body = body;

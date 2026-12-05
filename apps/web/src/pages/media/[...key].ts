@@ -23,11 +23,38 @@ const DEFAULT_QUALITY = 80;
 const FALLBACK_CACHE = 'public, max-age=300';
 /** 正常产物（原图 / 转换图）的缓存：媒体 key 带 UUID，内容不会原地变化。 */
 const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
+/** SVG 出口隔离策略：避免同源直接打开 SVG 时执行脚本或拉取外部资源。 */
+const SVG_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'";
 
 function contentTypeOf(key: string, declared?: string): string {
   if (declared) return declared;
   const extension = key.split('.').pop()?.toLowerCase() ?? '';
   return MIME_BY_EXTENSION[extension] ?? 'application/octet-stream';
+}
+
+function isSvgMedia(key: string, contentType: string): boolean {
+  return (
+    contentType.toLowerCase().includes('svg') ||
+    key.toLowerCase().endsWith('.svg')
+  );
+}
+
+function mediaHeaders(
+  key: string,
+  declared: string | undefined,
+  etag: string,
+  cache: string,
+): Record<string, string> {
+  const contentType = contentTypeOf(key, declared);
+  return {
+    'content-type': contentType,
+    'cache-control': cache,
+    'x-content-type-options': 'nosniff',
+    etag,
+    ...(isSvgMedia(key, contentType)
+      ? { 'content-security-policy': SVG_CSP }
+      : {}),
+  };
 }
 
 /** 原图响应；`cache` 用来区分正常产物与转换失败时的短缓存回退。 */
@@ -37,11 +64,12 @@ function originalResponse(
   cache = IMMUTABLE_CACHE,
 ): Response {
   return new Response(object.body as unknown as BodyInit, {
-    headers: {
-      'content-type': contentTypeOf(key, object.httpMetadata?.contentType),
-      'cache-control': cache,
-      etag: object.httpEtag,
-    },
+    headers: mediaHeaders(
+      key,
+      object.httpMetadata?.contentType,
+      object.httpEtag,
+      cache,
+    ),
   });
 }
 
@@ -53,11 +81,12 @@ function bytesResponse(
   cache = IMMUTABLE_CACHE,
 ): Response {
   return new Response(bytes, {
-    headers: {
-      'content-type': contentTypeOf(key, object.httpMetadata?.contentType),
-      'cache-control': cache,
-      etag: object.httpEtag,
-    },
+    headers: mediaHeaders(
+      key,
+      object.httpMetadata?.contentType,
+      object.httpEtag,
+      cache,
+    ),
   });
 }
 
@@ -128,6 +157,7 @@ async function transformedResponse(
     return result.response({
       headers: {
         'cache-control': IMMUTABLE_CACHE,
+        'x-content-type-options': 'nosniff',
         'x-image-size': `w=${width},h=${height},q=${quality}`,
       },
     });
@@ -153,8 +183,9 @@ export const GET: APIRoute = async ({ params, url }) => {
     return new Response('Not found', { status: 404 });
   }
 
+  const contentType = contentTypeOf(key, object.httpMetadata?.contentType);
   const size = parseSize(url.searchParams.get('size'));
-  if (size === null || size === 'orig') {
+  if (size === null || size === 'orig' || isSvgMedia(key, contentType)) {
     return originalResponse(object, key);
   }
 

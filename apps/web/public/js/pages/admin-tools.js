@@ -238,6 +238,10 @@
     return err;
   }
 
+  function isAccessAuth() {
+    return !!(document.body && document.body.getAttribute("data-auth-mode") === "access");
+  }
+
   function apiRequest(path, options) {
     var opts = options || {};
     var headers = { accept: "application/json" };
@@ -246,6 +250,7 @@
     var init = {
       method: opts.method || "GET",
       headers: headers,
+      credentials: "same-origin",
       cache: "no-store"
     };
     if (opts.body !== undefined) {
@@ -328,11 +333,19 @@
     emptyEl.hidden = true;
   }
 
+  function setPageState(cls) {
+    if (!pageEl) return;
+    pageEl.classList.remove("is-loading", "is-error", "is-ok");
+    if (cls) pageEl.classList.add(cls);
+    pageEl.setAttribute("aria-busy", cls === "is-loading" ? "true" : "false");
+  }
+
   function setLoading(on, text) {
     state.loading = on;
     listState.hidden = !on;
     if (text) listState.textContent = text;
     if (on) {
+      setPageState("is-loading");
       tblWrap.hidden = true;
       emptyEl.hidden = true;
       btnNewTool.disabled = true;
@@ -345,6 +358,7 @@
     state.items = [];
     state.total = 0;
     setLoading(false);
+    setPageState("");
     setEmpty("后台还没连上 · 需要管理令牌才能读写工具。", "管理令牌", openToken);
     showBanner(
       "info",
@@ -359,6 +373,7 @@
     state.items = [];
     state.total = 0;
     setLoading(false);
+    setPageState("is-error");
     var status = err && err.status;
     if (status === 401) {
       setEmpty("管理令牌无效，读不到工具。", "管理令牌", openToken);
@@ -404,7 +419,7 @@
       return;
     }
     var token = (readStore(TOKEN_KEY) || "").trim();
-    if (!token) {
+    if (!token && !isAccessAuth()) {
       handleNoToken();
       return;
     }
@@ -421,6 +436,7 @@
         state.total = typeof data.total === "number" ? data.total : data.items.length;
         state.ready = true;
         setLoading(false);
+        setPageState("is-ok");
         hideBanner();
         btnNewTool.disabled = false;
         renderAll();
@@ -618,9 +634,14 @@
   }
 
   function showFormBanner(tone, title, text, issues) {
+    var resolved = tone === "warn" ? "warn" : "error";
     formBanner.hidden = false;
-    formBanner.setAttribute("data-tone", tone === "warn" ? "warn" : "error");
-    formBannerK.textContent = tone === "warn" ? "WARN" : "ERR";
+    each(NOTICE_TONES, function (name) {
+      formBanner.classList.remove(name);
+    });
+    formBanner.classList.add("notice--" + resolved);
+    formBanner.setAttribute("role", resolved === "error" ? "alert" : "status");
+    formBannerK.textContent = resolved === "warn" ? "WARN" : "ERR";
     formBannerTitle.textContent = title;
     formBannerText.textContent = text || "";
     formBannerText.hidden = !text;

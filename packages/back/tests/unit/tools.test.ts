@@ -97,6 +97,8 @@ describe('isAllowedTwitterMediaUrl', () => {
       'https://twimg.com.evil.com/a.mp4',
       'https://notwimg.com/a.mp4',
       'ftp://pbs.twimg.com/x.jpg',
+      'https://user:pass@pbs.twimg.com/media/x.jpg',
+      'https://pbs.twimg.com:8443/media/x.jpg',
       'javascript:alert(1)',
       'not-a-url',
     ]) {
@@ -389,6 +391,8 @@ describe('Champion Cross allowlist and headers', () => {
       'https://evil.com/a.jpg',
       'https://championcross.jp.evil.com/a.jpg',
       'ftp://championcross.jp/a.jpg',
+      'https://user:pass@championcross.jp/a.jpg',
+      'https://championcross.jp:8443/a.jpg',
       'nope',
     ]) {
       expect(isAllowedChampionCrossUrl(url)).toBe(false);

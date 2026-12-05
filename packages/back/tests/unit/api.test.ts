@@ -21,6 +21,12 @@ interface EnvStubs {
   galleryList?: unknown[][];
   /** 后台读取单件藏品时返回的行（按 gallery_items 全列顺序）。 */
   galleryRow?: unknown[];
+  /** 后台 PATCH 校验藏品编号冲突时返回的行（仅 id 列）。 */
+  galleryNoConflictRow?: unknown[];
+  /** 后台读取单篇文章时返回的行（按 posts 全列顺序）。 */
+  postRow?: unknown[];
+  /** 后台 PATCH 校验文章 slug 冲突时返回的行（仅 id 列）。 */
+  postSlugConflictRow?: unknown[];
 }
 
 function createEnv(
@@ -53,10 +59,24 @@ function createEnv(
     const isMomentsList =
       isMomentsTable && !isMomentsById && !normalized.includes('count(*)');
     const isGalleryTable = normalized.includes('from "gallery_items"');
+    const isGalleryNoConflict =
+      isGalleryTable && normalized.includes('"gallery_items"."no" =');
     const isGalleryById =
-      isGalleryTable && normalized.includes('"gallery_items"."id" =');
+      isGalleryTable &&
+      !isGalleryNoConflict &&
+      normalized.includes('"gallery_items"."id" =');
     const isGalleryList =
-      isGalleryTable && !isGalleryById && !normalized.includes('count(*)');
+      isGalleryTable &&
+      !isGalleryNoConflict &&
+      !isGalleryById &&
+      !normalized.includes('count(*)');
+    const isPostsTable = normalized.includes('from "posts"');
+    const isPostSlugConflict =
+      isPostsTable && normalized.includes('"posts"."slug" =');
+    const isPostById =
+      isPostsTable &&
+      !isPostSlugConflict &&
+      normalized.includes('"posts"."id" =');
 
     // drizzle 的 select 带字段时走 raw()；行是 values 数组而不是对象。
     const rows = isBangumiGroup
@@ -69,11 +89,17 @@ function createEnv(
             ? [stubs.momentsRow]
             : isMomentsList && stubs.momentsList
               ? stubs.momentsList
-              : isGalleryById && stubs.galleryRow
-                ? [stubs.galleryRow]
-                : isGalleryList && stubs.galleryList
-                  ? stubs.galleryList
-                  : [];
+              : isGalleryNoConflict && stubs.galleryNoConflictRow
+                ? [stubs.galleryNoConflictRow]
+                : isGalleryById && stubs.galleryRow
+                  ? [stubs.galleryRow]
+                  : isGalleryList && stubs.galleryList
+                    ? stubs.galleryList
+                    : isPostSlugConflict && stubs.postSlugConflictRow
+                      ? [stubs.postSlugConflictRow]
+                      : isPostById && stubs.postRow
+                        ? [stubs.postRow]
+                        : [];
 
     const stmt = {
       bind: (...params: unknown[]) => {
@@ -798,21 +824,33 @@ describe('tools and traffic API', () => {
   const auth = { 'x-admin-token': 'secret-token' };
   const json = { ...auth, 'content-type': 'application/json' };
 
-  it('returns empty tools and a zero-filled 30 day traffic window', async () => {
+  it('returns empty tools and protects traffic endpoints behind admin auth', async () => {
     const toolsRes = await app.request('/api/v1/tools', {}, env);
     expect(toolsRes.status).toBe(200);
     expect(await toolsRes.json()).toEqual({ items: [] });
 
-    const trafficRes = await app.request('/api/v1/traffic', {}, env);
-    expect(trafficRes.status).toBe(200);
-    const traffic = (await trafficRes.json()) as {
-      days: { date: string; pv: number; uv: number }[];
-      totals: { pv: number; uv: number };
-      today: { date: string; pv: number; uv: number };
-    };
-    expect(traffic.days).toHaveLength(30);
-    expect(traffic.totals).toEqual({ pv: 0, uv: 0 });
-    expect(traffic.days[traffic.days.length - 1]).toEqual(traffic.today);
+    // 未鉴权访问流量统计返回 401
+    expect((await app.request('/api/v1/traffic', {}, adminEnv)).status).toBe(
+      401,
+    );
+    expect(
+      (await app.request('/api/v1/admin/traffic', {}, adminEnv)).status,
+    ).toBe(401);
+
+    // 携带管理员令牌时 /api/v1/traffic 与 /api/v1/admin/traffic 均返回 30 天窗口
+    for (const path of ['/api/v1/traffic', '/api/v1/admin/traffic']) {
+      const trafficRes = await app.request(path, { headers: auth }, adminEnv);
+      expect(trafficRes.status).toBe(200);
+      expect(trafficRes.headers.get('cache-control')).toBe('no-store');
+      const traffic = (await trafficRes.json()) as {
+        days: { date: string; pv: number; uv: number }[];
+        totals: { pv: number; uv: number };
+        today: { date: string; pv: number; uv: number };
+      };
+      expect(traffic.days).toHaveLength(30);
+      expect(traffic.totals).toEqual({ pv: 0, uv: 0 });
+      expect(traffic.days[traffic.days.length - 1]).toEqual(traffic.today);
+    }
   });
 
   it('guards the admin tools API and validates payloads', async () => {
@@ -1552,9 +1590,9 @@ describe('admin media list cache headers', () => {
     expect(cacheControl).toContain('private');
     expect(cacheControl).toMatch(/max-age=\d+/);
     expect(cacheControl).not.toContain('public');
-    expect((list.headers.get('vary') ?? '').toLowerCase()).toContain(
-      'x-admin-token',
-    );
+    const vary = (list.headers.get('vary') ?? '').toLowerCase();
+    expect(vary).toContain('x-admin-token');
+    expect(vary).toContain('cookie');
 
     const categories = await app.request(
       '/api/v1/admin/media/categories',
@@ -1571,5 +1609,100 @@ describe('admin media list cache headers', () => {
     );
     expect(unauthorized.status).toBe(401);
     expect(unauthorized.headers.get('cache-control')).toBe('no-store');
+  });
+});
+
+describe('query validation and PATCH conflict guards', () => {
+  const auth = { 'x-admin-token': 'secret-token' };
+  const json = { ...auth, 'content-type': 'application/json' };
+
+  it('returns 400 validation_failed on invalid pagination queries instead of 500', async () => {
+    for (const path of [
+      '/api/v1/posts?limit=abc',
+      '/api/v1/moments?offset=-1',
+      '/api/v1/gallery?limit=999',
+      '/api/v1/bangumi?limit=0',
+    ]) {
+      const res = await app.request(path, {}, env);
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe(
+        'validation_failed',
+      );
+    }
+
+    for (const path of [
+      '/api/v1/admin/posts?limit=abc',
+      '/api/v1/admin/moments?offset=-5',
+      '/api/v1/admin/gallery?limit=999',
+      '/api/v1/admin/media?limit=abc',
+    ]) {
+      const res = await app.request(path, { headers: auth }, adminEnv);
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe(
+        'validation_failed',
+      );
+    }
+  });
+
+  it('returns 409 slug_taken when PATCH /admin/posts/:id collides with another post', async () => {
+    const conflictEnv = createEnv('test', 'secret-token', {
+      postRow: [
+        'post_1',
+        'old-slug',
+        '旧标题',
+        '摘要',
+        '正文',
+        '杂谈',
+        null,
+        'draft',
+        1,
+        null,
+        '2026-10-01T00:00:00.000Z',
+        '2026-10-01T00:00:00.000Z',
+      ],
+      postSlugConflictRow: ['post_2'],
+    });
+
+    const res = await app.request(
+      '/api/v1/admin/posts/post_1',
+      {
+        method: 'PATCH',
+        headers: json,
+        body: JSON.stringify({ slug: 'taken-slug' }),
+      },
+      conflictEnv,
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'slug_taken' });
+  });
+
+  it('returns 409 no_taken when PATCH /admin/gallery/:id collides with another item', async () => {
+    const conflictEnv = createEnv('test', 'secret-token', {
+      galleryRow: [
+        'g_1',
+        'G-01',
+        '藏品一',
+        '小物',
+        '',
+        null,
+        null,
+        1,
+        1,
+        '2026-10-01T00:00:00.000Z',
+      ],
+      galleryNoConflictRow: ['g_2'],
+    });
+
+    const res = await app.request(
+      '/api/v1/admin/gallery/g_1',
+      {
+        method: 'PATCH',
+        headers: json,
+        body: JSON.stringify({ no: 'G-02' }),
+      },
+      conflictEnv,
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'no_taken' });
   });
 });

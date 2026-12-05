@@ -29,6 +29,11 @@
   --pink-deep:#A93B75;
   --plum:#5E2347;
   --tone:#D8CFC9;
+  /* 代码块语法高亮（浅/深主题共用深墨底） */
+  --code-fg:#EDE6DC;
+  --code-st:#A9D8B8;
+  --code-cm:#8B7F86;
+  --code-ty:#A8C7D8;
 
   --sans:"SansSC","Noto Sans SC","Microsoft YaHei",sans-serif;
   --disp:"Archivo","Space Grotesk",sans-serif;

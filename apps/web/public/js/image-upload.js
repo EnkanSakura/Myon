@@ -134,9 +134,13 @@
     });
   }
 
+  function isAccessAuth() {
+    return !!(document.body && document.body.getAttribute("data-auth-mode") === "access");
+  }
+
   function gifToWebp(file, gifApi) {
     var token = readToken();
-    if (!token) {
+    if (!token && !isAccessAuth()) {
       return Promise.reject(new Error("请先填写管理令牌"));
     }
     if (!gifApi) {
@@ -144,12 +148,12 @@
     }
     var form = new FormData();
     form.append("file", file, file.name || "image.gif");
+    var headers = { accept: "image/webp" };
+    if (token) headers["x-admin-token"] = token;
     return fetch(gifApi, {
       method: "POST",
-      headers: {
-        accept: "image/webp",
-        "x-admin-token": token,
-      },
+      headers: headers,
+      credentials: "same-origin",
       body: form,
     }).then(function (response) {
       return response.arrayBuffer().then(function (body) {

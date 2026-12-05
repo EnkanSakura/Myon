@@ -138,7 +138,23 @@ async function streamUpstream(
   outHeaders.set('cache-control', `public, max-age=${PROXY_CACHE_SECONDS}`);
   outHeaders.set('content-disposition', contentDisposition(options.fileName));
 
-  return new Response(upstream.body, { status: 200, headers: outHeaders });
+  // 流式传输时同样兜底字节上限，避免上游不发 Content-Length 或虚报长度。
+  let received = 0;
+  const limiter = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      received += chunk.byteLength;
+      if (received > MAX_PROXY_BYTES) {
+        controller.error(new Error('file_too_large'));
+        return;
+      }
+      controller.enqueue(chunk);
+    },
+  });
+
+  return new Response(upstream.body.pipeThrough(limiter), {
+    status: 200,
+    headers: outHeaders,
+  });
 }
 
 /**

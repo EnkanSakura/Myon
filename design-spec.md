@@ -215,17 +215,17 @@
 
 | 组件 | 结构 | 状态 |
 | --- | --- | --- |
-| 开关 | `.switch` + `.track` + `.knob`（44×24，knob 16px，位移 20px） | 根节点 `[data-on="true"]`；保留 `role="switch"` / `aria-checked` 给读屏 |
+| 开关 | `.switch` + `.track` + `.knob`（44×24，knob 16px，位移 20px） | 根节点 `[data-on="true"]`；保留 `role="switch"` / `aria-checked` 给读屏，且 `aria-label` 语义与 `aria-checked="true"` 一致（如总览 `#maintSwitch` 使用 `aria-label="站点营业"`） |
 | 空状态 | `.empty` + `.empty-k`（标签）/ `.empty-no`（幽灵编号，可选）/ `.empty-c`（`.empty-t` 标题 + `.empty-d` 说明）/ `.empty-actions`；`.empty--inline` 用于表单、侧栏内 | `hidden` 属性显隐 |
 | 分页 | `.pager` + `.pager-info` + `.pager-btns` + `.pager-nums` / `.pager-gap` + `.pager-btn` | `.is-on` 当前页、`disabled` 禁用 |
-| 提示条 | `.notice` + `.notice-k` + `.notice-c` + `.notice-issues` + `.notice-a` / `.notice-btn`；变体 `.notice--info / --warn / --ok / --error` | 语气用修饰类切换；浮层 `.toast` 不是提示条，别混用 |
-| 筛选栏 | `.filterbar` + `.filterbar-tabs` + `.filterbar-tab` + `.filterbar-search` + `.filterbar-sort` + `.filterbar-count` + `.filterbar-clear` | chips 用 `is-on` / `aria-pressed`；清除仅激活时出现 |
+| 提示条 | `.notice` + `.notice-k` + `.notice-c` + `.notice-issues` + `.notice-a` / `.notice-btn`；变体 `.notice--info / --warn / --ok / --error`；纸色弹层内直接复用 `.dlg .notice` | 语气用修饰类切换；浮层 `.toast` 不是提示条，别混用 |
+| 筛选栏 | 后台 `admin.css`：`.filterbar` + `.fb-chips` / `.chip` / `.fb-toggle` + `.fb-search` + `.fb-sort` / `.fb-select` + `.fb-count` + `.fb-clear`（前台 `v2.css` 为 `.filterbar-tabs` / `.filterbar-tab` / `.filterbar-count` / `.filterbar-clear`） | chips 用 `is-on` / `aria-pressed`；清除仅激活时出现 |
 | Markdown 编辑器 | `.md-split` 两栏 + `.md-panel`（`.md-panel-head` / `.md-panel-body--editor` + `.md-input` / `.md-panel-body--preview` + 预览承载 / `.md-panel-foot`）；快捷工具栏 `.md-toolbar` + `.md-tool`（`data-md-act`）由 `public/js/markdown-editor.js` 插入；面板头 `.md-fs-btn` 把整组双栏放大到视口 | 页面只写布局（`.md-split` 高度、断点、弹窗宽度）；文章预览给 `.md-panel-body--preview` 加 `.is-page` 变体，再用页面自己的 `.art-preview` 画「一页纸」+ `article.css` 的 `.body`（无纸卡边框/阴影）；关于页预览沿用 `.about-card` 纸卡；工具栏动作含 GFM 与扩展语法（`math` / `mathblock` / `alert`（下拉选 5 类）/ `spoiler` / `grid` / `github`）；全屏态 `.md-split.is-fullscreen` 让编辑区 + 预览区左右并排铺满视口，`body.md-fs-open` 锁滚动，Esc 退出 |
 | Markdown 扩展语法 | 服务端 `packages/back/src/markdown.ts` 输出、后台预览 `public/js/markdown.js` 同步：`.alert` + `.alert--note/tip/important/warning/caution` + `.alert-head` / `.alert-body`；`.spoiler`；`.image-grid` + `.image-grid--2/3/4` + `.image-grid-item`（`figcaption` 取图片 alt）；`.repo-card`（静态 owner/repo，`site.js` 再补 star / fork）；`.math-inline` / `.math-block`（KaTeX） | 语法：`> [!NOTE]`、`:spoiler[…]`、`[grid]…[/grid]`、`::github{repo="owner/repo"}`、`$…$` / `$$…$$`；样式统一在 `public/css/markdown-extras.css`，公式样式与字体由 npm `katex` 提供；扩展组件在 sanitize 之后注入，不要为放行它们扩大 HTML 白名单 |
 | 图片选择器 | `#mediaPickerDlg`（`public/js/media-picker.js` 生成）：`.mp-tabs` + `.mp-grid`/`.mp-item` + `.mp-up-*` 上传进度 + `.mp-notice` 令牌提示 | `MyonMediaPicker.open({mode:'insert'|'pick', api, gifApi, base, selectedKey, onPick})`；图片处理复用 `image-upload.js`，令牌仍走顶栏 |
-| 管理令牌 | `AdminLayout` 顶栏按钮 + 弹窗（`public/js/admin-token.js`） | 全后台唯一入口；页面只放 `[data-token-open]` 引导，不重复输入框 |
+| 管理令牌 | `AdminLayout` 顶栏按钮 + 弹窗（`public/js/admin-token.js`）；`<body class="admin" data-auth-mode="access|token">` 区分鉴权模式 | 全后台唯一入口；`access` 模式下凭同源 Cookie 自动鉴权，`token` 模式走 `x-admin-token`；页面只放 `[data-token-open]` 引导，不重复输入框 |
 
-页面 CSS 里**不得**再为这些共享组件写样式，也不要另造同义类名（如 `.tsw` / `.pager2` / `.list-banner` / `.tabs2`）；
+页面 CSS 里**不得**再为这些共享组件写样式，也不要另造同义类名（如 `.tsw` / `.pager2` / `.list-banner` / `.tool-banner` / `.tabs2`）；
 新增后台页面直接套上面的结构，JS 只操作 `data-on`、`hidden`、`.is-on`、`disabled` 和 `notice--*` 修饰类。
 
 ---
@@ -233,24 +233,23 @@
 ## 10. 交互状态覆盖（规范要求 + 现状缺口）
 
 每个可交互页面必须定义五态：**loading / empty / error / success / 权限受限**。
-审计结果（只看 CSS 是否有对应类，不代表 JS 一定没处理）：
+审计结果（只看 CSS/DOM 是否有对应状态类与结构）：
 
 | 页面 | loading | empty | error | success |
 | --- | --- | --- | --- | --- |
-| 后台总览 | ❌ | ❌ | ❌ | ✅ toast |
+| 后台总览 | ✅ `.chart-panel.is-loading` | ✅ `#trafficEmpty.empty` | ✅ `.chart-panel.is-error` + `.notice` | ✅ `.chart-panel.is-ok` + `.toast` |
 | 后台文章 | ✅ | ✅ | ✅ | ❌ |
 | 后台动态 | ❌ | ✅ | ✅ | ✅ |
 | 后台展柜 | ✅ | ✅ | ✅ | ⚠️ 仅动画 |
 | 后台追番 | ✅ | ✅ | ✅ | ❌ |
 | 后台媒体库 | ✅ | ✅ | ✅ | ✅ |
 | 后台设置 | ❌ | ✅ | ✅ | ⚠️ 仅 is-dirty |
-| 后台工具 | ❌ | ❌ | ❌ | ❌ |
+| 后台工具 | ✅ `.page.is-loading` + `#listState` | ✅ `#empty.empty` | ✅ `.page.is-error` + `.notice` | ✅ `.page.is-ok` + `.toast` |
 
 **要求**：新增异步区域必须同时给出这四类类名（约定 `.is-loading` / `.empty` / `.is-error` / `.is-ok`），
 并写进页面的「状态」段；空状态统一用「虚线框 + 一句话 + 一个次要动作」的现有语法。
 
-后台的空状态与错误提示已统一为 `.empty` / `.notice`（见 §9.1）。**后台总览、后台工具**两页仍缺
-loading / empty / error 三态，是下一轮要补的缺口。
+后台的空状态与错误提示已统一为 `.empty` / `.notice`（含纸色弹层 `.dlg .notice`，见 §9.1）；**后台总览与后台工具**已补齐 loading / empty / error / success 四态。
 
 ---
 
@@ -316,13 +315,13 @@ loading / empty / error 三态，是下一轮要补的缺口。
 | 16 | 后台 4 套分页（`.pager2`、`.pg-*`、两套按钮） | 合并为 `.pager` + `.pager-btn` |
 | 17 | 后台 6 套提示条（左粉条 / 描边 / 整圈粉框等） | 合并为 `.notice` + `--info/--warn/--ok/--error` 四个语气 |
 | 18 | 后台 130 处半档字号（11.5 / 12.5 / 13.5 / 14.5） | 整数化（11.5→12 / 12.5→13 / 13.5→14 / 14.5→15） |
+| 19 | 复审漂移清理：`admin-articles.css` 残留 `11.5px`、`article.css` 代码块硬编码色、`articles/[slug].astro` 404 块行内样式、`home.css` 重复/死规则、后台工具弹层自定义 `.tool-banner`、总览 `#maintSwitch` `aria-label` 与 `aria-checked` 语义相反、总览与工具两页异步四态缺失 | 全部收敛：`11.5px` → `12px`；代码块高亮抽至 `v2.css` 令牌（`--code-*` + `--pink-soft`）；文章 404 样式抽至 `article.css`（`.art-missing`）；清理 `home.css` 冗余声明；`.tool-banner` 合并到 `.dlg .notice`；`#maintSwitch` 改为 `aria-label="站点营业"`；补齐总览与工具四态 |
 
 ### 12.4 P2 —— 待办（未做，附证据）
 
 | # | 事项 | 证据 / 量级 | 为什么没做 |
 | --- | --- | --- | --- |
-| 19 | v2 里的暗色规则仍包含页面级选择器（`.moment--pink` / `.schedule` / `.drawer` 等） | `v2.css` 暗色段约 60 行 | 机械搬迁但跨 5 个页面文件，建议单独提交便于回滚 |
-| 20 | 后台总览 / 工具两页缺 loading / empty / error 三态 | 见 §10 状态表 | 需要为这两页补异步状态，属功能改动 |
+| 20 | v2 里的暗色规则仍包含页面级选择器（`.moment--pink` / `.schedule` / `.drawer` 等） | `v2.css` 暗色段约 60 行 | 机械搬迁但跨 5 个页面文件，建议单独提交便于回滚 |
 | 21 | 底栏链接点击高度 < 24px | `a.sb-icp` 14px 高 | 固定底栏高度受限，需先定是否加内边距 |
 | 22 | 非 4px 网格间距 | 14–16 个值/页 | 全局替换会破坏版式节奏，按 §4 渐进处理 |
 
