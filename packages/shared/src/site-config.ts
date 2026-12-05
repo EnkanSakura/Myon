@@ -3,7 +3,7 @@ import staticConfig from './site.config.json';
 
 /**
  * 不随语言变化的站点结构配置：首页展示哪些统计预设。
- * 展示文案在 i18n/zh-CN.json，这里只存 key/accent 等结构。
+ * 展示文案在 `i18n/zh-CN/`，这里只存 key/accent 等结构。
  * 首页联系方式（label/href/icon）仍在 KV 站点设置里，由后台编辑。
  */
 export const homeStatPresetKeys = [

@@ -3,7 +3,7 @@
 // 编辑器 + 预览复用共享 Markdown 组件（public/js/markdown-editor.js），
 // 工具栏里的「图片」走媒体选择器（public/js/media-picker.js）。
 // 样式：public/css/pages/admin-about.css；脚本：public/js/pages/admin-about.js
-import { apiBasePath, mediaImageSizes } from '@myon/shared';
+import { apiBasePath, mediaImageSizes, t } from '@myon/shared';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { mediaUrl } from '../../lib/media';
 
@@ -17,8 +17,8 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '/media/';
 ---
 
 <AdminLayout
-  title="关于 / README"
-  crumb="关于 · README"
+  title={t('admin.about.title')}
+  crumb={t('admin.layout.aboutCrumb')}
   active="about"
 >
   <Fragment slot="head">
@@ -40,18 +40,18 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '/media/';
       <div class="ph-l">
         <div class="kicker">
           <span class="sticker">CONSOLE · README</span>
-          <span class="sticker sticker--paper">关于页</span>
+          <span class="sticker sticker--paper">{t('admin.about.kickerPaper')}</span>
         </div>
-        <h1>关于 / README<span class="dot">。</span></h1>
-        <p class="pdate">首页封面叠放展示 <span class="sep">·</span> 支持 Markdown</p>
+        <h1>{t('admin.about.title')}<span class="dot">。</span></h1>
+        <p class="pdate">{t('admin.about.pdateLeft')} <span class="sep">·</span> {t('admin.about.pdateRight')}</p>
       </div>
 
       <div class="ph-r">
         <div class="acts">
-          <button class="btn" id="reloadBtn" type="button">重新读取</button>
-          <button class="btn btn--pink" id="saveBtn" type="button" disabled>保存</button>
+          <button class="btn" id="reloadBtn" type="button">{t('admin.about.btnReload')}</button>
+          <button class="btn btn--pink" id="saveBtn" type="button" disabled>{t('common.actions.save')}</button>
         </div>
-        <p class="ph-note" id="saveState" role="status" aria-live="polite">读取中…</p>
+        <p class="ph-note" id="saveState" role="status" aria-live="polite">{t('admin.about.reading')}</p>
       </div>
     </header>
 
@@ -62,8 +62,8 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '/media/';
         <b id="abBannerTitle"></b>
         <p id="abBannerText"></p>
       </div>
-      <button class="notice-btn" id="abToken" type="button" data-token-open hidden>管理令牌</button>
-      <button class="notice-btn" id="abRetry" type="button" hidden>重试</button>
+      <button class="notice-btn" id="abToken" type="button" data-token-open hidden>{t('admin.layout.tokenLabel')}</button>
+      <button class="notice-btn" id="abRetry" type="button" hidden>{t('common.actions.retry')}</button>
     </div>
 
     <!-- ---------- 编辑器 + 预览（共享 .md-split 布局） ---------- -->
@@ -71,16 +71,16 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '/media/';
       <section class="md-panel" aria-labelledby="ab-editor">
         <div class="md-panel-head">
           <span class="num-badge">01</span>
-          <h2 id="ab-editor">编辑器</h2>
+          <h2 id="ab-editor">{t('admin.about.editorHeading')}</h2>
           <span class="md-panel-en">MARKDOWN</span>
           <span class="md-panel-file">README.md</span>
         </div>
         <div class="md-panel-body md-panel-body--editor">
-          <label class="sr-only" for="mdInput">README Markdown 内容</label>
+          <label class="sr-only" for="mdInput">{t('admin.about.editorAria')}</label>
           <textarea class="md-input" id="mdInput" spellcheck="false" disabled></textarea>
         </div>
         <div class="md-panel-foot">
-          <span>工具栏可插入标题 / 列表 / 引用 / 代码 / 链接 / 图片 / 公式 / 提醒框 / 剧透 / 网格 / GitHub 卡片</span>
+          <span></span>
           <span id="mdCounts">—</span>
         </div>
       </section>
@@ -88,19 +88,19 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '/media/';
       <section class="md-panel" aria-labelledby="ab-preview">
         <div class="md-panel-head">
           <span class="num-badge">02</span>
-          <h2 id="ab-preview">预览</h2>
+          <h2 id="ab-preview">{t('admin.about.previewHeading')}</h2>
           <span class="md-panel-en">LIVE</span>
-          <span class="md-panel-file">首页 01 封面 · 纸卡</span>
+          <span class="md-panel-file">{t('admin.about.previewFile')}</span>
         </div>
         <div class="md-panel-body md-panel-body--preview">
-          <aside class="about-card" aria-label="首页关于卡预览">
-            <div class="ah"><span>README.md · 关于</span></div>
+          <aside class="about-card" aria-label={t('admin.about.previewCardAria')}>
+            <div class="ah"><span>{t('admin.about.previewCardHead')}</span></div>
             <div class="about-body" id="mdPreview"></div>
           </aside>
         </div>
         <div class="md-panel-foot">
-          <span>预览为本地近似渲染，保存后以前台服务端渲染为准</span>
-          <span id="sourceTag">来源：读取中…</span>
+          <span>{t('admin.about.previewLocal')}</span>
+          <span id="sourceTag">{t('admin.about.sourceLoading')}</span>
         </div>
       </section>
     </div>

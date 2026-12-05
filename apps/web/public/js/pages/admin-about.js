@@ -8,6 +8,10 @@
      预览由本地 markdown.js 渲染，保存成功才代表前台会更新。
      ========================================================================== */
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   var TOKEN_KEY = "myon-admin-token";
 
   var pageEl = document.querySelector(".page[data-api]");
@@ -103,7 +107,11 @@
     var chars = md.replace(/\s/g, "").length;
     var paras = md.split(/\n\s*\n/).filter(function (s) { return s.trim().length > 0; }).length;
     var heads = (md.match(/^#{1,3}\s/gm) || []).length;
-    return chars.toLocaleString("en-US") + " 字 · " + paras + " 段 · " + heads + " 个标题";
+    return T("admin.about.stats", {
+      chars: chars.toLocaleString("en-US"),
+      paras: paras,
+      heads: heads
+    });
   }
 
   /* 共享 Markdown 编辑器：工具栏 + 预览都由它负责；页面只保留字数与保存状态。 */
@@ -138,23 +146,28 @@
   function markDirty() {
     if (!loaded) return;
     dirty = true;
-    setState("有未保存的修改", true);
-    setSource("来源：未保存的编辑");
+    setState(T("admin.about.stateUnsaved"), true);
+    setSource(T("admin.about.sourceUnsaved"));
   }
 
   /** 读取服务端的当前版本；成功后清掉未保存状态。 */
   function load() {
     if (!READ_API) {
-      setNotice("error", "页面缺少关于接口地址", "这是页面配置问题，请联系站点维护者。", { retry: false });
-      setState("读取失败 · 缺少接口地址", true);
+      setNotice(
+        "error",
+        T("admin.about.errMissingReadApi"),
+        T("admin.about.errMissingReadApiText"),
+        { retry: false }
+      );
+      setState(T("admin.about.stateMissingApi"), true);
       return;
     }
     loaded = false;
     dirty = false;
     setEditable(false);
     hideNotice();
-    setState("读取中…", false);
-    setSource("来源：读取中…");
+    setState(T("admin.about.reading"), false);
+    setSource(T("admin.about.sourceLoading"));
     fetch(READ_API, { headers: { accept: "application/json" }, cache: "no-store" })
       .then(function (response) {
         return response.json().catch(function () { return {}; }).then(function (body) {
@@ -169,16 +182,21 @@
         loaded = true;
         setEditable(true);
         render();
-        setState("已读取 · " + timeNow(), false);
-        setSource(updatedAt ? "来源：服务端 · 更新于 " + stamp(updatedAt) : "来源：服务端 · 还没有内容");
+        setState(T("admin.about.stateLoaded", { time: timeNow() }), false);
+        setSource(
+          updatedAt
+            ? T("admin.about.sourceServerUpdated", { time: stamp(updatedAt) })
+            : T("admin.about.sourceServerEmpty")
+        );
       })
       .catch(function (error) {
-        setState("读取失败", true);
-        setSource("来源：读取失败");
+        setState(T("admin.about.stateLoadFail"), true);
+        setSource(T("admin.about.sourceFail"));
         setNotice(
           "error",
-          "读取关于页失败",
-          (error && error.message ? error.message : "网络或服务端异常") + " · 稍后重试。",
+          T("admin.about.errLoadTitle"),
+          (error && error.message ? error.message : T("admin.auth.networkError")) +
+            T("admin.about.errLoadSuffix"),
           { retry: true }
         );
       });
@@ -192,19 +210,19 @@
     if (!loaded || saving) return;
     var token = (readStore(TOKEN_KEY) || "").trim();
     if (!token && !isAccessAuth()) {
-      setNotice("info", "尚未连接后台", "点右上角「管理令牌」填入令牌后保存，再回来写入关于页。", { token: true });
-      toast("需要管理令牌");
+      setNotice("info", T("admin.auth.notConnectedTitle"), T("admin.auth.notConnectedText"), { token: true });
+      toast(T("admin.auth.needTokenToast"));
       return;
     }
     if (!SAVE_API) {
-      setNotice("error", "页面缺少保存接口地址", "这是页面配置问题，请联系站点维护者。", {});
+      setNotice("error", T("admin.about.errMissingSaveApi"), T("admin.about.errMissingSaveApiText"), {});
       return;
     }
 
     saving = true;
     saveBtn.disabled = true;
-    saveBtn.textContent = "保存中…";
-    setState("保存中…", false);
+    saveBtn.textContent = T("common.actions.saving");
+    setState(T("common.actions.saving"), false);
     hideNotice();
 
     var headers = {
@@ -226,27 +244,29 @@
       })
       .then(function (result) {
         if (result.status === 401) {
-          setNotice("error", "保存失败 · 管理令牌无效", "请在右上角「管理令牌」里更新令牌后重试。", { token: true });
-          setState("未保存 · 令牌无效", true);
-          toast("保存失败 · 令牌无效");
+          setNotice("error", T("admin.about.errSaveAuthTitle"), T("admin.auth.invalidText"), { token: true });
+          setState(T("admin.about.stateUnauth"), true);
+          toast(T("admin.about.errSaveAuthToast"));
           return;
         }
         if (result.status === 503) {
-          setNotice("warn", "保存失败 · 服务端未配置管理令牌", "联系站点管理员配置后重新加载页面。", {});
-          setState("未保存 · 服务端只读", true);
-          toast("保存失败 · 服务端只读");
+          setNotice("warn", T("admin.about.errSaveReadOnlyTitle"), T("admin.auth.readOnlyText"), {});
+          setState(T("admin.about.stateReadOnly"), true);
+          toast(T("admin.about.errSaveReadOnlyToast"));
           return;
         }
         if (result.status === 400) {
           var issues = result.body && result.body.issues ? result.body.issues : [];
           setNotice(
             "error",
-            "保存失败 · 内容校验未通过",
-            issues.length ? issues[0].path + "：" + issues[0].message : "检查 Markdown 内容后重试。",
+            T("admin.about.errSaveInvalidTitle"),
+            issues.length
+              ? issues[0].path + "：" + issues[0].message
+              : T("admin.about.errSaveInvalidText"),
             {}
           );
-          setState("未保存 · 内容校验未通过", true);
-          toast("保存失败 · 校验未通过");
+          setState(T("admin.about.stateInvalid"), true);
+          toast(T("admin.about.errSaveInvalidToast"));
           return;
         }
         if (!result.ok) throw new Error("HTTP " + result.status);
@@ -257,25 +277,35 @@
         }
         updatedAt = item && item.updatedAt ? item.updatedAt : new Date().toISOString();
         dirty = false;
-        setState("已保存 · " + timeNow(), false);
-        setSource(updatedAt ? "来源：服务端 · 更新于 " + stamp(updatedAt) : "来源：服务端");
+        setState(T("admin.about.stateSaved", { time: timeNow() }), false);
+        setSource(
+          updatedAt
+            ? T("admin.about.sourceServerUpdated", { time: stamp(updatedAt) })
+            : T("admin.about.sourceServer")
+        );
         hideNotice();
-        toast("关于页已保存 · 前台首页将使用这份内容");
+        toast(T("admin.about.toastSaved"));
       })
       .catch(function (error) {
-        setNotice("error", "保存失败", (error && error.message ? error.message : "网络或服务端异常") + " · 修改还在编辑区，可以重试。", { retry: false });
-        setState("保存失败 · 修改未写入", true);
-        toast("保存失败 · 修改还在编辑区");
+        setNotice(
+          "error",
+          T("admin.about.errSaveTitle"),
+          (error && error.message ? error.message : T("admin.auth.networkError")) +
+            T("admin.about.errSaveSuffix"),
+          { retry: false }
+        );
+        setState(T("admin.about.stateSaveFail"), true);
+        toast(T("admin.about.errSaveToast"));
       })
       .then(function () {
         saving = false;
-        saveBtn.textContent = "保存";
+        saveBtn.textContent = T("common.actions.save");
         saveBtn.disabled = !loaded;
       });
   }
 
   function reload() {
-    if (dirty && !window.confirm("重新读取会丢弃未保存的修改，继续？")) return;
+    if (dirty && !window.confirm(T("admin.about.reloadConfirm"))) return;
     load();
   }
 

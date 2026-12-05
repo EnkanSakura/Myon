@@ -1,7 +1,7 @@
 ---
 // 后台展柜：真实 D1 增删改查（/api/v1/admin/gallery），令牌只存在浏览器 localStorage。
 // 样式：public/css/pages/admin-gallery.css；脚本：public/js/pages/admin-gallery.js
-import { apiBasePath, mediaImageSizes } from '@myon/shared';
+import { apiBasePath, mediaImageSizes, t } from '@myon/shared';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { mediaUrl } from '../../lib/media';
 
@@ -16,8 +16,8 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '/media/';
 ---
 
 <AdminLayout
-  title="展柜"
-  crumb="展柜"
+  title={t('admin.gallery.title')}
+  crumb={t('admin.gallery.title')}
   active="gallery"
 >
   <Fragment slot="head">
@@ -33,16 +33,16 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '/media/';
       <div class="ph-l">
         <div class="kicker">
           <span class="sticker">CABINET / ADMIN</span>
-          <span class="sticker sticker--paper">陈列 / CABINET</span>
+          <span class="sticker sticker--paper">{t('admin.gallery.kickerPaper')}</span>
         </div>
-        <h1>展柜<span class="dot">。</span></h1>
-        <p class="pdate">共 <b id="gTotal">—</b> 件 <span class="sep">·</span> 已陈列 <b id="gShown">—</b></p>
+        <h1>{t('admin.gallery.title')}<span class="dot">。</span></h1>
+        <p class="pdate">{t('admin.gallery.totalPrefix')} <b id="gTotal">—</b> {t('admin.gallery.totalUnit')} <span class="sep">·</span> {t('admin.gallery.displayedPrefix')} <b id="gShown">—</b></p>
       </div>
 
       <div class="ph-r">
         <div class="acts">
-          <button class="btn btn--pink" id="btnAdd" type="button">新增藏品 <span class="ar" aria-hidden="true">＋</span></button>
-          <a class="btn" href="/gallery">看前台展柜 <span class="ar" aria-hidden="true">↗</span></a>
+          <button class="btn btn--pink" id="btnAdd" type="button">{t('admin.gallery.actAdd')} <span class="ar" aria-hidden="true">＋</span></button>
+          <a class="btn" href="/gallery">{t('admin.gallery.actViewFront')} <span class="ar" aria-hidden="true">↗</span></a>
         </div>
       </div>
     </header>
@@ -54,25 +54,25 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '/media/';
         <b id="authTitle"></b>
         <p id="authText"></p>
       </div>
-      <button class="notice-btn" id="authToken" type="button" data-token-open hidden>管理令牌</button>
+      <button class="notice-btn" id="authToken" type="button" data-token-open hidden>{t('admin.layout.tokenLabel')}</button>
     </div>
 
     <!-- ---------- 藏品 ---------- -->
-    <div class="filterbar" aria-label="筛选藏品">
-      <div class="fb-chips" id="catChips" role="group" aria-label="按分类筛选藏品">
-        <button class="chip is-on" type="button" data-cat="全部" aria-pressed="true">全部</button>
+    <div class="filterbar" aria-label={t('admin.gallery.filterAria')}>
+      <div class="fb-chips" id="catChips" role="group" aria-label={t('admin.gallery.filterCatAria')}>
+        <button class="chip is-on" type="button" data-cat={t('common.actions.all')} aria-pressed="true">{t('common.actions.all')}</button>
       </div>
 
-      <label class="fb-sort">排序
-        <select id="galSortSelect" aria-label="藏品排序">
-          <option value="slot">按柜位</option>
-          <option value="new">最近入藏</option>
-          <option value="name">按名称</option>
+      <label class="fb-sort">{t('admin.gallery.labelSort')}
+        <select id="galSortSelect" aria-label={t('admin.gallery.sortAria')}>
+          <option value="slot">{t('admin.gallery.sortSlot')}</option>
+          <option value="new">{t('admin.gallery.sortNew')}</option>
+          <option value="name">{t('admin.gallery.sortName')}</option>
         </select>
       </label>
 
-      <span class="fb-count" id="galCount" aria-live="polite">显示 — 件 · 筛选只作用于本页</span>
-      <button class="fb-clear" id="clearFilters" type="button">清除</button>
+      <span class="fb-count" id="galCount" aria-live="polite">{t('admin.gallery.shownDefault')}</span>
+      <button class="fb-clear" id="clearFilters" type="button">{t('common.actions.clear')}</button>
     </div>
 
     <div class="gal-body">
@@ -81,60 +81,58 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '/media/';
 
         <div class="gal-loading" id="galLoading" hidden>
           <span class="sticker sticker--paper">LOADING</span>
-          <p>正在读取展柜…</p>
+          <p>{t('admin.gallery.loading')}</p>
         </div>
 
         <div class="empty" id="galState" hidden>
           <span class="empty-k" id="galStateK">EMPTY</span>
           <div class="empty-c">
-            <b class="empty-t" id="galStateTitle">展柜还空着</b>
-            <p class="empty-d" id="galStateText">还没有藏品，点右上角「新增藏品」放第一件进来。</p>
+            <b class="empty-t" id="galStateTitle">{t('admin.gallery.emptyTitle')}</b>
+            <p class="empty-d" id="galStateText">{t('admin.gallery.emptyText')}</p>
           </div>
-          <div class="empty-actions"><button class="g-act" id="galRetry" type="button">重新读取</button></div>
+          <div class="empty-actions"><button class="g-act" id="galRetry" type="button">{t('admin.gallery.retryRead')}</button></div>
         </div>
 
         <div class="pager">
-          <span class="pager-info">第 <b id="pgNow">—</b> / <span id="pgPages">—</span> 页 · 每页 <span id="pgSize">20</span> 件 · 共 <b id="pgTotal">—</b> 件</span>
+          <span class="pager-info">{t('admin.gallery.pagerPrefix')} <b id="pgNow">—</b> / <span id="pgPages">—</span> {t('admin.gallery.pagerMid')} <span id="pgSize">20</span> {t('admin.gallery.pagerUnit')} <b id="pgTotal">—</b> {t('admin.gallery.pagerEnd')}</span>
           <div class="pager-btns">
-            <button class="pager-btn" id="pgPrev" type="button" disabled>← 上一页</button>
-            <button class="pager-btn" id="pgNext" type="button" disabled>下一页 →</button>
+            <button class="pager-btn" id="pgPrev" type="button" disabled>{t('common.actions.prevPage')}</button>
+            <button class="pager-btn" id="pgNext" type="button" disabled>{t('common.actions.nextPage')}</button>
           </div>
         </div>
       </div>
 
       <!-- 右侧：排序位 + 选中详情 -->
-      <aside class="gal-side" aria-label="排序位与选中详情">
+      <aside class="gal-side" aria-label={t('admin.gallery.sideAria')}>
         <div class="slot-panel">
-          <div class="sp-h"><span>SLOT MAP / 前九位</span><span class="sp-tag" id="spTag">—</span></div>
-          <h2 class="sp-title">排序位<span class="dot">。</span></h2>
-          <p class="sp-sub">数字即 position，1 最靠前 · 只看本页</p>
+          <div class="sp-h"><span>{t('admin.gallery.slotMapK')}</span><span class="sp-tag" id="spTag">—</span></div>
+          <h2 class="sp-title">{t('admin.gallery.slotTitle')}<span class="dot">。</span></h2>
+          <p class="sp-sub">{t('admin.gallery.slotSub')}</p>
 
-          <div class="slot-map" id="slotMap" aria-label="排序位示意"></div>
+          <div class="slot-map" id="slotMap" aria-label={t('admin.gallery.slotAria')}></div>
 
           <div class="sp-legend">
-            <span>已占用 <b id="occCount">0</b> / 9</span>
-            <span>空位 <b id="emptyCount">9</b></span>
+            <span>{t('admin.gallery.slotOccupied')} <b id="occCount">0</b> / 9</span>
+            <span>{t('admin.gallery.slotEmpty')} <b id="emptyCount">9</b></span>
           </div>
 
-          <p class="sp-note">点格子可定位藏品。position 在编辑表单里改；新增的藏品默认不上架，补好展签再开灯。</p>
+          <p class="sp-note">{t('admin.gallery.slotNote')}</p>
         </div>
 
         <div class="sel-panel">
-          <span class="sel-k">选中 / SELECTED</span>
+          <span class="sel-k">{t('admin.gallery.selectedK')}</span>
           <div class="sel-row"><span class="sel-no" id="selNo">—</span><span class="g-st" id="selSt"><i aria-hidden="true"></i>—</span></div>
-          <h2 class="sel-name" id="selName">未选择</h2>
-          <p class="sel-meta" id="selMeta">从左侧点一件藏品。</p>
+          <h2 class="sel-name" id="selName">{t('admin.gallery.selectedNone')}</h2>
+          <p class="sel-meta" id="selMeta">{t('admin.gallery.selectedHint')}</p>
           <div class="sel-acts">
-            <button class="g-act" id="btnEditSel" type="button" disabled>编辑</button>
-            <button class="g-act" id="btnToggleSel" type="button" disabled>上架</button>
-            <button class="g-act" id="btnDelSel" type="button" disabled>删除</button>
+            <button class="g-act" id="btnEditSel" type="button" disabled>{t('common.actions.edit')}</button>
+            <button class="g-act" id="btnToggleSel" type="button" disabled>{t('admin.gallery.btnOnline')}</button>
+            <button class="g-act" id="btnDelSel" type="button" disabled>{t('common.actions.delete')}</button>
           </div>
         </div>
 
-        <p class="gal-note"><b>注意</b> 删除会立即从前台展柜撤下，操作前会二次确认。媒体 key 为空时前台显示「未拍摄」占位。</p>
-
         <div class="recent-panel">
-          <div class="sp-h"><span>RECENT / 最近入藏</span><span class="sp-tag">TOP 3</span></div>
+          <div class="sp-h"><span>{t('admin.gallery.recentK')}</span><span class="sp-tag">TOP 3</span></div>
           <div class="recent-list" id="recentList"></div>
         </div>
       </aside>
@@ -146,57 +144,57 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '/media/';
 <dialog class="dlg" id="editDlg" aria-labelledby="editDlgTitle">
   <div class="dlg-box">
     <span class="dlg-tab" id="editDlgTab">NEW</span>
-    <div class="dlg-h"><span id="editDlgTitle">新增藏品</span><span>GALLERY / 展柜</span></div>
+    <div class="dlg-h"><span id="editDlgTitle">{t('admin.gallery.dlgTitleNew')}</span><span>{t('admin.gallery.dlgSub')}</span></div>
 
     <form id="editForm" novalidate>
       <div class="gf-grid">
-        <label class="gfld"><span>编号 / NO <b>*</b></span>
+        <label class="gfld"><span>{t('admin.gallery.fieldNo')} <b>*</b></span>
           <input id="fNo" name="no" type="text" maxlength="20" autocomplete="off" spellcheck="false">
         </label>
-        <label class="gfld"><span>名称 / NAME <b>*</b></span>
+        <label class="gfld"><span>{t('admin.gallery.fieldName')} <b>*</b></span>
           <input id="fName" name="name" type="text" maxlength="120" autocomplete="off">
         </label>
-        <label class="gfld"><span>分类 / CATEGORY <b>*</b></span>
+        <label class="gfld"><span>{t('admin.gallery.fieldCategory')} <b>*</b></span>
           <span class="combo">
             <input id="fCat" name="category" type="text" maxlength="40" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="catList">
-            <button class="combo-toggle" id="fCatToggle" type="button" aria-label="展开已有分类" aria-expanded="false"></button>
-            <span class="combo-list" id="catList" role="listbox" aria-label="已有分类" hidden></span>
+            <button class="combo-toggle" id="fCatToggle" type="button" aria-label={t('admin.gallery.categoryToggleAria')} aria-expanded="false"></button>
+            <span class="combo-list" id="catList" role="listbox" aria-label={t('admin.gallery.categoryListAria')} hidden></span>
           </span>
         </label>
-        <label class="gfld"><span>年代 / ERA</span>
+        <label class="gfld"><span>{t('admin.gallery.fieldEra')}</span>
           <input id="fEra" name="era" type="text" maxlength="40" autocomplete="off">
         </label>
-        <label class="gfld"><span>排序 / POSITION</span>
+        <label class="gfld"><span>{t('admin.gallery.fieldPos')}</span>
           <input id="fPos" name="position" type="number" min="0" max="9999" step="1" value="0">
         </label>
         <div class="gfld">
-          <span>媒体 key / MEDIA</span>
+          <span>{t('admin.gallery.fieldMedia')}</span>
           <div class="gfld-row">
             <input id="fMedia" name="mediaKey" type="text" maxlength="300" autocomplete="off" spellcheck="false">
-            <button class="gf-pick" id="fMediaPick" type="button" aria-label="从媒体库选择藏品图片" title="从媒体库选择藏品图片">
+            <button class="gf-pick" id="fMediaPick" type="button" aria-label={t('admin.gallery.pickMediaAria')} title={t('admin.gallery.pickMediaAria')}>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h9A1.5 1.5 0 0 1 21 10v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5v-11Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M3 10h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
             </button>
           </div>
-          <p class="gf-media-size" id="fMediaSize">长边 720px</p>
+          <p class="gf-media-size" id="fMediaSize">{t('common.image.edgePx', { size: 720 })}</p>
         </div>
-        <label class="gfld gfld--wide"><span>展签 / NOTE</span>
+        <label class="gfld gfld--wide"><span>{t('admin.gallery.fieldNote')}</span>
           <textarea id="fNote" name="note" maxlength="400" rows="3"></textarea>
         </label>
-        <label class="gf-check gfld--wide"><input id="fDisplayed" type="checkbox"><span>直接上架（displayed）：勾选后立刻出现在前台展柜</span></label>
+        <label class="gf-check gfld--wide"><input id="fDisplayed" type="checkbox"><span>{t('admin.gallery.fieldDisplayed')}</span></label>
       </div>
 
       <p class="gf-err" id="editErr" hidden></p>
 
       <div class="gf-preview" id="editPreview" hidden>
-        <img id="editPreviewImg" alt="媒体预览">
+        <img id="editPreviewImg" alt={t('admin.gallery.previewAlt')}>
         <span id="editPreviewText"></span>
       </div>
 
       <div class="gf-f">
-        <span class="dlg-c" id="editMode">—</span>
+        <span class="dlg-c" id="editMode"></span>
         <div class="dlg-a">
-          <button class="p-btn" id="editCancel" type="button">取消</button>
-          <button class="p-btn p-btn--pub" id="editSubmit" type="submit">保存</button>
+          <button class="p-btn" id="editCancel" type="button">{t('common.actions.cancel')}</button>
+          <button class="p-btn p-btn--pub" id="editSubmit" type="submit">{t('common.actions.save')}</button>
         </div>
       </div>
     </form>
@@ -207,13 +205,13 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '/media/';
 <dialog class="dlg" id="delDlg" aria-labelledby="delDlgTitle">
   <div class="dlg-box">
     <span class="dlg-tab">DANGER</span>
-    <div class="dlg-h"><span id="delDlgTitle">确认删除</span><span>DELETE / 不可撤销</span></div>
-    <p class="cfm-p" id="delDlgText">删除后不可恢复。</p>
+    <div class="dlg-h"><span id="delDlgTitle">{t('admin.gallery.delTitle')}</span><span>DELETE</span></div>
+    <p class="cfm-p" id="delDlgText">{t('admin.gallery.delTextDefault')}</p>
     <div class="dlg-f">
-      <span class="dlg-c">此操作会立即影响前台展柜</span>
+      <span class="dlg-c"></span>
       <div class="dlg-a">
-        <button class="p-btn" id="delCancel" type="button">取消</button>
-        <button class="p-btn p-btn--pub del-ok" id="delOk" type="button">删除</button>
+        <button class="p-btn" id="delCancel" type="button">{t('common.actions.cancel')}</button>
+        <button class="p-btn p-btn--pub del-ok" id="delOk" type="button">{t('common.actions.delete')}</button>
       </div>
     </div>
   </div>

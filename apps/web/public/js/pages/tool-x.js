@@ -10,11 +10,19 @@
   var root = document.getElementById('xTool');
   if (!root) return;
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   var API = (root.getAttribute('data-api') || '/api/v1').replace(/\/+$/, '');
-  var KIND_LABELS = { video: '视频', gif: 'GIF', photo: '图片' };
-  var ERROR_INVALID_URL = '链接格式不正确，请粘贴完整的推文链接';
-  var ERROR_UNAVAILABLE = '无法获取这条推文，可能已被删除或受到保护';
-  var ERROR_DEFAULT = '解析失败，请检查链接或稍后重试';
+  var KIND_LABELS = {
+    video: T('tools.x.kinds.video'),
+    gif: T('tools.x.kinds.gif'),
+    photo: T('tools.x.kinds.photo'),
+  };
+  var ERROR_INVALID_URL = T('tools.x.errors.invalidUrl');
+  var ERROR_UNAVAILABLE = T('tools.x.errors.unavailable');
+  var ERROR_DEFAULT = T('tools.x.errors.default');
 
   function byId(id) {
     return document.getElementById(id);
@@ -115,7 +123,7 @@
   function setLoading(on) {
     loading = on;
     els.resolve.disabled = on;
-    els.resolve.textContent = on ? '解析中…' : '解析';
+    els.resolve.textContent = on ? T('tools.x.resolving') : T('tools.x.resolveBtn');
   }
 
   /* ---------- 媒体卡片 ---------- */
@@ -123,10 +131,10 @@
   function copyLink(button) {
     var url = button.getAttribute('data-copy') || '';
     function done() {
-      button.textContent = '已复制';
+      button.textContent = T('common.actions.copied');
       window.clearTimeout(copyTimer);
       copyTimer = window.setTimeout(function () {
-        button.textContent = '复制链接';
+        button.textContent = T('common.actions.copyLink');
       }, 1500);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -138,13 +146,13 @@
 
   function variantLabel(variant) {
     if (variant.bitrate) return Math.round(variant.bitrate / 1000) + ' kbps';
-    return variant.container || '视频';
+    return variant.container || T('tools.x.kinds.video');
   }
 
   function buildVariants(tweetId, item, index) {
     var details = el('details', 'x-variants');
     var summary = el('summary');
-    summary.textContent = '其他清晰度';
+    summary.textContent = T('tools.x.otherQualities');
     details.appendChild(summary);
 
     var list = document.createElement('ul');
@@ -160,7 +168,7 @@
         fileNameFor(tweetId, item, index, variantIndex),
       );
       link.setAttribute('download', '');
-      link.textContent = '下载';
+      link.textContent = T('tools.x.download');
       row.appendChild(link);
       list.appendChild(row);
     });
@@ -182,18 +190,18 @@
       thumb.appendChild(img);
     }
     var kind = el('span', 'x-kind');
-    kind.textContent = KIND_LABELS[item.kind] || item.kind || '媒体';
+    kind.textContent = KIND_LABELS[item.kind] || item.kind || T('tools.x.kinds.fallback');
     thumb.appendChild(kind);
     card.appendChild(thumb);
 
     var meta = el('div', 'x-card-meta');
     var size = el('span', 'x-size');
-    size.textContent = item.label || '未知尺寸';
+    size.textContent = item.label || T('tools.x.unknownSize');
     meta.appendChild(size);
     var variants = item.variants || [];
     if (variants.length > 1) {
       var count = el('span', 'x-count');
-      count.textContent = variants.length + ' 个清晰度';
+      count.textContent = T('tools.x.qualityCount', { count: variants.length });
       meta.appendChild(count);
     }
     card.appendChild(meta);
@@ -204,21 +212,21 @@
     direct.href = item.url;
     direct.target = '_blank';
     direct.rel = 'noreferrer noopener';
-    direct.textContent = '直链下载';
+    direct.textContent = T('tools.x.directDownload');
     actions.appendChild(direct);
 
     // 2) 服务器中转：经过 /tools/x/proxy，并带上文件名。
     var proxy = el('a', 'x-btn');
     proxy.href = proxyUrl(item.url, fileNameFor(tweetId, item, index));
     proxy.setAttribute('download', '');
-    proxy.textContent = '服务器中转';
+    proxy.textContent = T('tools.x.proxyDownload');
     actions.appendChild(proxy);
 
     // 3) 复制链接：复制原始 CDN 地址，成功后短暂显示「已复制」。
     var copy = el('button', 'x-btn');
     copy.type = 'button';
     copy.setAttribute('data-copy', item.url);
-    copy.textContent = '复制链接';
+    copy.textContent = T('common.actions.copyLink');
     copy.addEventListener('click', function () {
       copyLink(copy);
     });
@@ -260,13 +268,13 @@
 
     if (data.url) {
       els.link.href = data.url;
-      els.link.textContent = '打开原推文';
+      els.link.textContent = T('tools.x.openTweet');
       els.link.hidden = false;
     } else {
       els.link.hidden = true;
     }
     if (data.source) {
-      els.source.textContent = '数据来源：' + data.source;
+      els.source.textContent = T('tools.x.sourcePrefix', { source: data.source });
       els.source.hidden = false;
     } else {
       els.source.textContent = '';

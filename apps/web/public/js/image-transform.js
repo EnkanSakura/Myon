@@ -28,13 +28,17 @@
   var DEFAULT_PREVIEW_WIDTH = 360;
   var PREVIEW_QUALITY = 70;
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   // 选择器 / 尺寸栏的显示文案：数字就是长边像素，orig 写「原图」。
   var LABELS = {
     "480": "480",
     "720": "720",
     "1080": "1080",
     "1440": "1440",
-    orig: "原图"
+    orig: T("common.image.orig")
   };
 
   /** 只认站内媒体地址：/media/…、旧 /assets/…、media/…、./media/…。 */
@@ -114,7 +118,7 @@
   /** 尺寸档位的可读描述：「长边 720px」/「原图」。 */
   function describe(size) {
     var value = normalizeSize(size) || DEFAULT_SIZE;
-    return value === "orig" ? LABELS.orig : "长边 " + value + "px";
+    return value === "orig" ? LABELS.orig : T("common.image.edgePx", { size: value });
   }
 
   /**

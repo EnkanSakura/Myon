@@ -12,6 +12,7 @@ import {
   apiBasePath,
   mediaImageSizes,
   momentMediaMaxCount,
+  t,
 } from '@myon/shared';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { mediaUrl } from '../../lib/media';
@@ -43,8 +44,8 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
 ---
 
 <AdminLayout
-  title="动态"
-  crumb="动态"
+  title={t('admin.moments.title')}
+  crumb={t('admin.moments.title')}
   active="moments"
 >
   <Fragment slot="head">
@@ -60,16 +61,16 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
       <div class="ph-l">
         <div class="kicker">
           <span class="sticker">NOTES / ADMIN</span>
-          <span class="sticker sticker--paper">共 <span id="stickerPub">—</span> 条</span>
+          <span class="sticker sticker--paper">{t('admin.moments.kickerTotalPrefix')} <span id="stickerPub">—</span> {t('admin.moments.kickerTotalUnit')}</span>
         </div>
-        <h1>动态<span class="dot">。</span></h1>
-        <p class="pdate">今天 <span id="noteToday">—</span> 条 <span class="sep">·</span> 最后发布 <span id="noteLast">—</span></p>
+        <h1>{t('admin.moments.title')}<span class="dot">。</span></h1>
+        <p class="pdate">{t('admin.moments.todayPrefix')} <span id="noteToday">—</span> {t('admin.moments.todayUnit')} <span class="sep">·</span> {t('admin.moments.lastPublish')} <span id="noteLast">—</span></p>
       </div>
 
       <div class="ph-r">
         <div class="acts">
-          <button class="btn btn--pink" id="btnCompose" type="button">发动态 <span class="ar" aria-hidden="true">＋</span></button>
-          <a class="btn" href="/moments">看前台动态 <span class="ar" aria-hidden="true">↗</span></a>
+          <button class="btn btn--pink" id="btnCompose" type="button">{t('admin.moments.actCompose')} <span class="ar" aria-hidden="true">＋</span></button>
+          <a class="btn" href="/moments">{t('admin.moments.actViewFront')} <span class="ar" aria-hidden="true">↗</span></a>
         </div>
       </div>
     </header>
@@ -81,51 +82,51 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
         <b id="amBannerTitle"></b>
         <p id="amBannerText"></p>
       </div>
-      <button class="notice-btn" id="btnToken" type="button" data-token-open>管理令牌</button>
+      <button class="notice-btn" id="btnToken" type="button" data-token-open>{t('admin.layout.tokenLabel')}</button>
     </div>
 
     <!-- ---------- 列表 ---------- -->
-    <div class="filterbar" aria-label="筛选动态">
-      <button class="fb-toggle" id="imgToggle" type="button" aria-pressed="false">带图</button>
+    <div class="filterbar" aria-label={t('admin.moments.filterAria')}>
+      <button class="fb-toggle" id="imgToggle" type="button" aria-pressed="false">{t('admin.moments.toggleWithImage')}</button>
 
       <label class="fb-search">
-        <span class="sr-only">搜索动态</span>
+        <span class="sr-only">{t('admin.moments.searchAria')}</span>
         <input id="noteSearch" type="search" autocomplete="off">
       </label>
 
-      <label class="fb-sort">分类
-        <select id="catSel" aria-label="按分类筛选动态">
-          <option value="all">全部分类</option>
+      <label class="fb-sort">{t('admin.moments.labelCategory')}
+        <select id="catSel" aria-label={t('admin.moments.catFilterAria')}>
+          <option value="all">{t('admin.moments.allCategories')}</option>
           {categoryOptions.map((name) => (
             <option value={name}>{name}</option>
           ))}
         </select>
       </label>
 
-      <span class="fb-count" id="shownNotes" aria-live="polite">显示 — 条 · 筛选只作用于本页</span>
-      <button class="fb-clear" id="clearFilters" type="button">清除</button>
+      <span class="fb-count" id="shownNotes" aria-live="polite">{t('admin.moments.shownDefault')}</span>
+      <button class="fb-clear" id="clearFilters" type="button">{t('common.actions.clear')}</button>
     </div>
 
     <div class="notes" id="noteList">
       <div class="note-head" aria-hidden="true">
-        <span>时间</span><span>内容</span><span class="hd-thumb">图</span><span class="hd-tag">分类</span><span class="hd-r">操作</span>
+        <span>{t('admin.moments.colTime')}</span><span>{t('admin.moments.colBody')}</span><span class="hd-thumb">{t('admin.moments.colImage')}</span><span class="hd-tag">{t('admin.moments.colCategory')}</span><span class="hd-r">{t('admin.moments.colOps')}</span>
       </div>
       <!-- 列表行由 public/js/pages/admin-moments.js 按接口数据渲染 -->
     </div>
 
     <div class="empty" id="emptyNotes" hidden>
       <div class="empty-c">
-        <b class="empty-t" id="emptyTitle">还没有动态</b>
-        <p class="empty-d" id="emptyText">点右上角「发动态」写第一条，或者填写管理令牌后刷新列表。</p>
+        <b class="empty-t" id="emptyTitle">{t('admin.moments.emptyTitle')}</b>
+        <p class="empty-d" id="emptyText">{t('admin.moments.emptyText')}</p>
       </div>
-      <div class="empty-actions"><button class="nr-act" id="btnResetFilter" type="button">清除筛选</button></div>
+      <div class="empty-actions"><button class="nr-act" id="btnResetFilter" type="button">{t('common.actions.clearFilter')}</button></div>
     </div>
 
     <div class="pager">
-      <span class="pager-info">第 <b id="pgNow">—</b> / <b id="pgTotal">—</b> 页 · 每页 20 条</span>
+      <span class="pager-info">{t('admin.moments.pagerPrefix')} <b id="pgNow">—</b> / <b id="pgTotal">—</b> {t('admin.moments.pagerSuffix')}</span>
       <div class="pager-btns">
-        <button class="pager-btn" id="pgPrev" type="button" disabled>← 上一页</button>
-        <button class="pager-btn" id="pgNext" type="button" disabled>下一页 →</button>
+        <button class="pager-btn" id="pgPrev" type="button" disabled>{t('common.actions.prevPage')}</button>
+        <button class="pager-btn" id="pgNext" type="button" disabled>{t('common.actions.nextPage')}</button>
       </div>
     </div>
 
@@ -134,11 +135,11 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
 <!-- ---------- 发 / 编辑动态（呼出对话框） ---------- -->
 <dialog class="dlg moment-dlg" id="momentDlg" aria-labelledby="momentDlgTitle">
   <form class="dlg-box moment-box" id="momentForm" novalidate>
-    <span class="dlg-tab">NOTE / 动态</span>
+    <span class="dlg-tab">{t('admin.moments.dlgTab')}</span>
 
     <div class="dlg-h">
-      <span id="momentDlgTitle">发动态</span>
-      <span id="momentDlgState" aria-live="polite">未发布</span>
+      <span id="momentDlgTitle">{t('admin.moments.dlgTitleNew')}</span>
+      <span id="momentDlgState" aria-live="polite">{t('admin.moments.dlgStateNew')}</span>
     </div>
 
     <div class="moment-banner" id="momentBanner" role="status" hidden>
@@ -151,56 +152,55 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
     </div>
 
     <div class="moment-field moment-field--wide">
-      <label for="noteText">正文 / TEXT</label>
+      <label for="noteText">{t('admin.moments.fieldBody')}</label>
       <textarea class="dlg-note" id="noteText" rows="5" maxlength="2000" spellcheck="false"></textarea>
       <p class="moment-count">
-        <span>纯文本动态，不支持 Markdown</span>
+        <span>{t('admin.moments.plainTextHint')}</span>
         <span><b id="noteCount">0</b> / 2000</span>
       </p>
     </div>
 
     <div class="moment-field moment-field--wide">
-      <span class="moment-label">配图 / IMAGE <em class="moment-label-hint">最多 9 张 · 每张可单独改尺寸</em></span>
+      <span class="moment-label">{t('admin.moments.fieldImage')} <em class="moment-label-hint">{t('admin.moments.imageLimitHint')}</em></span>
       <div class="moment-media">
-        <button class="moment-act" id="btnPickImage" type="button">选择图片 <span aria-hidden="true">＋</span></button>
-        <button class="moment-act" id="btnClearImages" type="button">移除全部</button>
+        <button class="moment-act" id="btnPickImage" type="button">{t('admin.moments.btnPickImage')} <span aria-hidden="true">＋</span></button>
+        <button class="moment-act" id="btnClearImages" type="button">{t('admin.moments.btnClearImages')}</button>
       </div>
       <div class="moment-attach-list" id="attachList" aria-live="polite"></div>
-      <p class="moment-media-empty" id="attachEmpty">未选配图 · 从媒体库选择或上传后点「确定」</p>
+      <p class="moment-media-empty" id="attachEmpty">{t('admin.moments.attachEmpty')}</p>
     </div>
 
     <div class="moment-fields">
       <div class="moment-field">
-        <label for="noteCategory">分类 / CATEGORY</label>
+        <label for="noteCategory">{t('admin.moments.fieldCategory')}</label>
         <span class="combo">
           <input class="moment-input" id="noteCategory" name="category" type="text" maxlength="40" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="categoryList">
-          <button class="combo-toggle" id="noteCategoryToggle" type="button" aria-label="展开已有分类" aria-expanded="false"></button>
-          <span class="combo-list" id="categoryList" role="listbox" aria-label="已有分类" hidden></span>
+          <button class="combo-toggle" id="noteCategoryToggle" type="button" aria-label={t('admin.moments.categoryToggleAria')} aria-expanded="false"></button>
+          <span class="combo-list" id="categoryList" role="listbox" aria-label={t('admin.moments.categoryListAria')} hidden></span>
         </span>
-        <p class="moment-field-hint">可从已有分类里选，也可以新建</p>
       </div>
 
       <div class="moment-field">
-        <span class="moment-label">可见性 / VISIBILITY</span>
+        <span class="moment-label">{t('admin.moments.fieldVisibility')}</span>
         <div class="moment-tags" id="visPick">
-          <button class="moment-tag" type="button" data-vis="public" aria-pressed="true">公开</button>
-          <button class="moment-tag" type="button" data-vis="private" aria-pressed="false">仅自己</button>
+          <button class="moment-tag" type="button" data-vis="public" aria-pressed="true">{t('admin.moments.visPublic')}</button>
+          <button class="moment-tag" type="button" data-vis="private" aria-pressed="false">{t('admin.moments.visPrivate')}</button>
         </div>
       </div>
 
       <div class="moment-field">
-        <span class="moment-label">置顶 / PINNED</span>
+        <span class="moment-label">{t('admin.moments.fieldPinned')}</span>
         <div class="moment-tags">
-          <button class="moment-tag" id="pinPick" type="button" aria-pressed="false">置顶这条</button>
+          <button class="moment-tag" id="pinPick" type="button" aria-pressed="false">{t('admin.moments.pinToggle')}</button>
         </div>
       </div>
     </div>
 
     <div class="moment-foot">
-      <span class="moment-meta">发布后同步前台第 03 页；「仅自己」的动态不进前台列表与 RSS。</span>
+      <span class="moment-meta">{t('admin.moments.dlgMeta')}</span>
       <div class="moment-actions">
-        <button class="p-btn" id="btnCancelMoment" type="button">取消</button>
-        <button class="p-btn p-btn--pub" id="btnPublish" type="submit">发布</button>
+        <button class="p-btn" id="btnCancelMoment" type="button">{t('common.actions.cancel')}</button>
+        <button class="p-btn p-btn--pub" id="btnPublish" type="submit">{t('admin.moments.btnPublish')}</button>
       </div>
     </div>
   </form>
@@ -209,15 +209,15 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
 <!-- ---------- 删除确认 ---------- -->
 <dialog class="dlg" id="confirmDlg" aria-labelledby="confirmTitle">
   <div class="dlg-box">
-    <span class="dlg-tab">CONFIRM / 二次确认</span>
-    <div class="dlg-h"><span id="confirmTitle">删除这条动态？</span><span>DELETE</span></div>
-    <p class="dlg-c" id="confirmText">删除后前台立即消失，不能撤销。</p>
-    <p class="dlg-c">将要删除：<b id="confirmMeta">—</b></p>
+    <span class="dlg-tab">{t('admin.moments.delTab')}</span>
+    <div class="dlg-h"><span id="confirmTitle">{t('admin.moments.delTitle')}</span><span>DELETE</span></div>
+    <p class="dlg-c" id="confirmText">{t('admin.moments.delText')}</p>
+    <p class="dlg-c">{t('admin.moments.delTargetPrefix')}<b id="confirmMeta">—</b></p>
     <div class="dlg-f">
       <span class="dlg-c" id="confirmState" aria-live="polite"></span>
       <div class="dlg-a">
-        <button class="p-btn" id="confirmCancel" type="button">取消</button>
-        <button class="p-btn p-btn--pub" id="confirmOk" type="button">确认删除</button>
+        <button class="p-btn" id="confirmCancel" type="button">{t('common.actions.cancel')}</button>
+        <button class="p-btn p-btn--pub" id="confirmOk" type="button">{t('admin.moments.delConfirmBtn')}</button>
       </div>
     </div>
   </div>

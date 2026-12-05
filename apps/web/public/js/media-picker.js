@@ -37,16 +37,20 @@
      令牌仍是顶栏的 localStorage['myon-admin-token']，这里只读不写。
      ========================================================================== */
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   var TOKEN_KEY = "myon-admin-token";
   var PAGE_SIZE = 100;
   var MAX_SOURCE_BYTES = 20 * 1024 * 1024;
   var MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
   var UNCATEGORIZED = "uncategorized";
   var UPLOAD_ERRORS = {
-    unsupported_type: "仅支持 WebP / AVIF / SVG 最终文件",
-    too_large: "转换后超过 8MB",
-    empty_file: "文件为空",
-    upload_failed: "服务端上传失败"
+    unsupported_type: T("admin.mediaPicker.uploadErrors.unsupported_type"),
+    too_large: T("admin.mediaPicker.uploadErrors.too_large"),
+    empty_file: T("admin.mediaPicker.uploadErrors.empty_file"),
+    upload_failed: T("admin.mediaPicker.uploadErrors.upload_failed")
   };
 
   // 现有图片的查询缓存：选择器每次打开都会重建 state，但列表不必重新请求。
@@ -84,7 +88,9 @@
   }
 
   function imageName(item) {
-    return item && (item.filename || item.key) ? String(item.filename || item.key) : "图片";
+    return item && (item.filename || item.key)
+      ? String(item.filename || item.key)
+      : T("admin.mediaPicker.imageFallback");
   }
 
   var dlg = null;
@@ -104,44 +110,65 @@
     dlg.setAttribute("aria-labelledby", "mpTitle");
     dlg.innerHTML =
       '<div class="dlg-box mp-box">' +
-      '<span class="dlg-tab">MEDIA / 图片</span>' +
-      '<div class="mp-head"><b class="mp-title" id="mpTitle">插入图片</b><span class="mp-state" id="mpState">—</span></div>' +
-      '<div class="mp-tabs" role="tablist" aria-label="图片来源">' +
-      '<button class="mp-tab is-on" id="mpTabExisting" type="button" role="tab" aria-selected="true">现有图片</button>' +
-      '<button class="mp-tab" id="mpTabUpload" type="button" role="tab" aria-selected="false">上传新图</button>' +
+      '<span class="dlg-tab" id="mpTabLabel"></span>' +
+      '<div class="mp-head"><b class="mp-title" id="mpTitle"></b><span class="mp-state" id="mpState">—</span></div>' +
+      '<div class="mp-tabs" role="tablist" id="mpTabs">' +
+      '<button class="mp-tab is-on" id="mpTabExisting" type="button" role="tab" aria-selected="true"></button>' +
+      '<button class="mp-tab" id="mpTabUpload" type="button" role="tab" aria-selected="false"></button>' +
       "</div>" +
-      '<div class="mp-pane" id="mpExistingPane" role="tabpanel" aria-label="现有图片">' +
+      '<div class="mp-pane" id="mpExistingPane" role="tabpanel">' +
       // 分类 chips：全部 + 动态分类 + 未分类（浅色弹窗里用 .mp-cats 配色）
-      '<div class="mp-cats" id="mpCats" role="group" aria-label="按分类筛选"></div>' +
-      '<label class="mp-search"><span class="sr-only">搜索文件名或别名</span>' +
+      '<div class="mp-cats" id="mpCats" role="group"></div>' +
+      '<label class="mp-search"><span class="sr-only" id="mpSearchSr"></span>' +
       '<input id="mpSearch" type="search" autocomplete="off" spellcheck="false"></label>' +
       '<div class="mp-grid" id="mpGrid" aria-busy="true"></div>' +
-      '<p class="mp-empty" id="mpEmpty" hidden>媒体库还是空的，切到「上传新图」传一张。</p>' +
+      '<p class="mp-empty" id="mpEmpty" hidden></p>' +
       '<div class="mp-foot"><span id="mpCount">—</span>' +
-      '<button class="mp-more" id="mpMore" type="button" hidden>加载更多</button></div>' +
+      '<button class="mp-more" id="mpMore" type="button" hidden></button></div>' +
       "</div>" +
-      '<div class="mp-pane" id="mpUploadPane" role="tabpanel" aria-label="上传新图" hidden>' +
+      '<div class="mp-pane" id="mpUploadPane" role="tabpanel" hidden>' +
       '<input type="file" id="mpFile" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/svg+xml" multiple hidden>' +
-      '<button class="p-btn" id="mpPickFile" type="button">选择文件上传 ＋</button>' +
-      '<p class="mp-hint" id="mpUploadHint">JPG / PNG 自动转 WebP · GIF 转 animated WebP · WebP / AVIF / SVG 直传 · 单张上限 8MB</p>' +
+      '<button class="p-btn" id="mpPickFile" type="button"></button>' +
+      '<p class="mp-hint" id="mpUploadHint"></p>' +
       '<div class="mp-up-list" id="mpUpList" aria-live="polite"></div>' +
       "</div>" +
       '<div class="notice notice--warn mp-notice" id="mpNotice" hidden>' +
       '<span class="notice-k">WARN</span>' +
-      '<div class="notice-c"><b>需要管理令牌</b><p>读取媒体库和上传图片都要先在顶栏填写「管理令牌」。</p></div>' +
-      '<button class="notice-btn" type="button" data-token-open>管理令牌</button>' +
+      '<div class="notice-c"><b id="mpNoticeTitle"></b><p id="mpNoticeText"></p></div>' +
+      '<button class="notice-btn" id="mpNoticeBtn" type="button" data-token-open></button>' +
       "</div>" +
       // 尺寸栏：不传 sizes 的调用（设置页 / 关于页）整条隐藏，保持旧行为。
       '<div class="mp-size" id="mpSize" hidden>' +
-      '<div class="mp-size-row"><span class="mp-size-k">尺寸</span>' +
-      '<div class="mp-size-opts" id="mpSizeOpts" role="radiogroup" aria-label="图片尺寸"></div></div>' +
-      '<p class="mp-size-hint">长边像素 · 默认 720px</p>' +
+      '<div class="mp-size-row"><span class="mp-size-k" id="mpSizeK"></span>' +
+      '<div class="mp-size-opts" id="mpSizeOpts" role="radiogroup"></div></div>' +
+      '<p class="mp-size-hint" id="mpSizeHint"></p>' +
       "</div>" +
       '<div class="dlg-f"><span class="mp-selected" id="mpSelected">—</span>' +
-      '<div class="dlg-a"><button class="p-btn" id="mpCancel" type="button">取消</button>' +
-      '<button class="p-btn p-btn--pub" id="mpConfirm" type="button" disabled>确定</button></div></div>' +
+      '<div class="dlg-a"><button class="p-btn" id="mpCancel" type="button"></button>' +
+      '<button class="p-btn p-btn--pub" id="mpConfirm" type="button" disabled></button></div></div>' +
       "</div>";
     document.body.appendChild(dlg);
+    document.getElementById("mpTabLabel").textContent = T("admin.mediaPicker.tab");
+    document.getElementById("mpTitle").textContent = T("admin.mediaPicker.titleInsert");
+    document.getElementById("mpTabs").setAttribute("aria-label", T("admin.mediaPicker.sourceAria"));
+    document.getElementById("mpTabExisting").textContent = T("admin.mediaPicker.tabExisting");
+    document.getElementById("mpTabUpload").textContent = T("admin.mediaPicker.tabUpload");
+    document.getElementById("mpExistingPane").setAttribute("aria-label", T("admin.mediaPicker.tabExisting"));
+    document.getElementById("mpCats").setAttribute("aria-label", T("admin.mediaPicker.filterCatAria"));
+    document.getElementById("mpSearchSr").textContent = T("admin.mediaPicker.searchAria");
+    document.getElementById("mpEmpty").textContent = T("admin.mediaPicker.emptyLibrary");
+    document.getElementById("mpMore").textContent = T("common.actions.loadMore");
+    document.getElementById("mpUploadPane").setAttribute("aria-label", T("admin.mediaPicker.tabUpload"));
+    document.getElementById("mpPickFile").textContent = T("admin.mediaPicker.pickFileBtn");
+    document.getElementById("mpUploadHint").textContent = T("admin.mediaPicker.uploadHintDefault");
+    document.getElementById("mpNoticeTitle").textContent = T("admin.mediaPicker.noticeTitle");
+    document.getElementById("mpNoticeText").textContent = T("admin.mediaPicker.noticeText");
+    document.getElementById("mpNoticeBtn").textContent = T("admin.layout.tokenLabel");
+    document.getElementById("mpSizeK").textContent = T("admin.mediaPicker.sizeLabel");
+    document.getElementById("mpSizeOpts").setAttribute("aria-label", T("admin.mediaPicker.sizeAria"));
+    document.getElementById("mpSizeHint").textContent = T("admin.mediaPicker.sizeHint");
+    document.getElementById("mpCancel").textContent = T("common.actions.cancel");
+    document.getElementById("mpConfirm").textContent = T("common.actions.confirm");
     refs = {
       title: document.getElementById("mpTitle"),
       state: document.getElementById("mpState"),
@@ -215,11 +242,13 @@
     var keys = state.pickedKeys || [];
     var label;
     if (keys.length === 0) {
-      label = state.multiple ? "未选择图片（可多选）" : "未选择图片";
+      label = state.multiple
+        ? T("admin.mediaPicker.selectedNoneMulti")
+        : T("admin.mediaPicker.selectedNone");
     } else if (state.multiple) {
-      label = "已选 " + keys.length + " 张 · 点「确定」应用";
+      label = T("admin.mediaPicker.selectedMulti", { count: keys.length });
     } else {
-      label = "已选：" + imageName(itemForKey(keys[0]));
+      label = T("admin.mediaPicker.selectedSingle", { name: imageName(itemForKey(keys[0])) });
     }
     refs.selected.textContent = label;
     if (refs.confirm) refs.confirm.disabled = keys.length === 0 || state.busy;
@@ -256,7 +285,7 @@
   function sizeLabel(size) {
     var image = window.MyonImage;
     if (image && typeof image.label === "function") return image.label(size);
-    return String(size) === "orig" ? "原图" : String(size);
+    return String(size) === "orig" ? T("common.image.orig") : String(size);
   }
 
   /** 当前选中的尺寸：没传 sizes 的调用返回空串（回调第二参为 undefined）。 */
@@ -265,18 +294,18 @@
   }
 
   function categoryNameById(id) {
-    if (!id) return "未分类";
+    if (!id) return T("admin.mediaPicker.uncategorized");
     for (var i = 0; i < state.categories.length; i += 1) {
       if (state.categories[i].id === id) return state.categories[i].name;
     }
-    return "未分类";
+    return T("admin.mediaPicker.uncategorized");
   }
 
   /** 分类 chips：全部 + 动态分类（含计数）+ 未分类；浅色弹窗专用样式 .mp-cat。 */
   function paintCats() {
     if (!refs || !refs.cats) return;
     refs.cats.replaceChildren();
-    var entries = [{ id: "all", name: "全部", count: state.allCount }];
+    var entries = [{ id: "all", name: T("common.actions.all"), count: state.allCount }];
     for (var i = 0; i < state.categories.length; i += 1) {
       entries.push({
         id: state.categories[i].id,
@@ -284,7 +313,11 @@
         count: state.categories[i].count || 0
       });
     }
-    entries.push({ id: UNCATEGORIZED, name: "未分类", count: state.uncategorizedCount });
+    entries.push({
+      id: UNCATEGORIZED,
+      name: T("admin.mediaPicker.uncategorized"),
+      count: state.uncategorizedCount
+    });
     var frag = document.createDocumentFragment();
     for (var j = 0; j < entries.length; j += 1) {
       var entry = entries[j];
@@ -321,12 +354,17 @@
   function updateUploadHint() {
     if (!refs || !refs.uploadHint) return;
     var id = uploadCategoryId();
-    var prefix;
-    if (!id) prefix = "上传后归入「未分类」";
-    else if (state.catCountsReady) prefix = "上传后归入「" + categoryNameById(id) + "」";
-    else prefix = "上传后归入栏目默认分类";
-    refs.uploadHint.textContent =
-      prefix + " · JPG / PNG 自动转 WebP · GIF 转 animated WebP · WebP / AVIF / SVG 直传 · 单张上限 8MB";
+    if (!id) {
+      refs.uploadHint.textContent = T("admin.mediaPicker.uploadHintCat", {
+        category: T("admin.mediaPicker.uncategorized")
+      });
+    } else if (state.catCountsReady) {
+      refs.uploadHint.textContent = T("admin.mediaPicker.uploadHintCat", {
+        category: categoryNameById(id)
+      });
+    } else {
+      refs.uploadHint.textContent = T("admin.mediaPicker.uploadHintSection");
+    }
   }
 
   function paintSizes() {
@@ -350,7 +388,9 @@
       btn.setAttribute("aria-checked", size === state.size ? "true" : "false");
       btn.setAttribute("data-size", size);
       btn.title =
-        String(size) === "orig" ? "保持原图尺寸" : "长边 " + size + "px";
+        String(size) === "orig"
+          ? T("common.image.keepOrig")
+          : T("common.image.edgePx", { size: size });
       // 点选只切换高亮，真正的取值在点击图片 / 上传成功时随 onPick 回传。
       btn.addEventListener("click", function () {
         selectSize(size);
@@ -385,9 +425,11 @@
       btn.classList.toggle("is-on", picked);
       btn.setAttribute("aria-pressed", picked ? "true" : "false");
       var aliases = Array.isArray(item.aliases) ? item.aliases : [];
-      var catName = item.categoryName || "未分类";
+      var catName = item.categoryName || T("admin.mediaPicker.uncategorized");
       var title = imageName(item) + " · " + catName + " · " + formatSize(item.size);
-      if (aliases.length) title += " · 别名：" + aliases.join("、");
+      if (aliases.length) {
+        title += T("admin.mediaPicker.aliasMeta", { aliases: aliases.join("、") });
+      }
       btn.title = title;
       var img = document.createElement("img");
       img.src = previewSrc(item);
@@ -409,14 +451,17 @@
 
     if (state.items.length === 0) {
       refs.empty.hidden = false;
-      refs.empty.textContent = state.q || state.category !== "all"
-        ? "没有匹配的图片。换个关键词或分类试试。"
-        : "媒体库还是空的，切到「上传新图」传一张。";
+      refs.empty.textContent =
+        state.q || state.category !== "all"
+          ? T("admin.mediaPicker.emptyFiltered")
+          : T("admin.mediaPicker.emptyLibrary");
     } else {
       refs.empty.hidden = true;
     }
     refs.count.textContent =
-      state.items.length + (state.total > state.items.length ? " / " + state.total : "") + " 张";
+      state.total > state.items.length
+        ? T("admin.mediaPicker.countItemsPartial", { shown: state.items.length, total: state.total })
+        : T("admin.mediaPicker.countItems", { shown: state.items.length });
     refs.more.hidden = !(state.items.length < state.total);
     paintSelected();
   }
@@ -424,10 +469,10 @@
   function describeError(status, body) {
     var code = body && body.error;
     if (code && UPLOAD_ERRORS[code]) return UPLOAD_ERRORS[code];
-    if (code === "invalid_json" || code === "invalid_form") return "服务端没有收到有效图片";
-    if (status === 401) return "管理令牌无效";
-    if (status === 503) return "服务端未配置管理令牌";
-    return "请求失败（HTTP " + status + "）";
+    if (code === "invalid_json" || code === "invalid_form") return T("admin.mediaPicker.invalidImage");
+    if (status === 401) return T("admin.mediaPicker.tokenInvalidShort");
+    if (status === 503) return T("admin.mediaPicker.serverNoToken");
+    return T("admin.mediaPicker.requestFailedHttp", { status: status });
   }
 
   /* ---------------- 读取现有图片：本地筛选 → 缓存 → 服务端 ---------------- */
@@ -550,7 +595,10 @@
     state.libraryLoaded = true;
     state.loading = false;
     refs.grid.removeAttribute("aria-busy");
-    refs.state.textContent = "已连接 · " + state.items.length + " / " + state.total;
+    refs.state.textContent = T("admin.mediaPicker.connectedFraction", {
+      shown: state.items.length,
+      total: state.total
+    });
     renderGrid();
   }
 
@@ -563,7 +611,9 @@
     if (!append) {
       // 有旧内容时只标记 refreshing，不清空列表；没有内容才显示读取中。
       refs.grid.setAttribute("aria-busy", "true");
-      refs.state.textContent = state.items.length ? "刷新中…" : "读取中…";
+      refs.state.textContent = state.items.length
+        ? T("admin.mediaPicker.refreshing")
+        : T("admin.mediaPicker.loading");
     }
     var category = state.category;
     var q = state.q;
@@ -601,8 +651,8 @@
           refs.grid.removeAttribute("aria-busy");
           paintNotice();
           refs.state.textContent = isAccessAuth()
-            ? "Access 登录已失效，请刷新页面重新登录"
-            : "管理令牌无效，请在顶栏更新";
+            ? T("admin.mediaPicker.accessExpired")
+            : T("admin.mediaPicker.tokenInvalid");
           return;
         }
         if (!result.response.ok) {
@@ -650,7 +700,7 @@
         if (error && error.name === "AbortError") return;
         state.loading = false;
         refs.grid.removeAttribute("aria-busy");
-        refs.state.textContent = (error && error.message) || "读取失败";
+        refs.state.textContent = (error && error.message) || T("admin.mediaPicker.loadFailed");
       });
   }
 
@@ -668,7 +718,7 @@
       state.localItems = null;
       state.loading = false;
       renderGrid();
-      refs.state.textContent = "未连接";
+      refs.state.textContent = T("admin.mediaPicker.disconnected");
       return;
     }
     var local = localQuery(state.category, state.q);
@@ -694,7 +744,10 @@
       var next = state.localItems.slice(state.items.length, state.items.length + PAGE_SIZE);
       if (!next.length) return;
       state.items = state.items.concat(next);
-      refs.state.textContent = "已连接 · " + state.items.length + " / " + state.total;
+      refs.state.textContent = T("admin.mediaPicker.connectedFraction", {
+        shown: state.items.length,
+        total: state.total
+      });
       renderGrid();
       return;
     }
@@ -738,7 +791,7 @@
     var fill = el("span", "mp-up-fill");
     track.appendChild(fill);
     row.appendChild(track);
-    var status = el("span", "mp-up-st", "等待中");
+    var status = el("span", "mp-up-st", T("admin.mediaPicker.waiting"));
     row.appendChild(status);
     row._fill = fill;
     row._status = status;
@@ -750,7 +803,7 @@
     row._status.textContent = text;
     if (typeof pct === "number") row._fill.style.width = pct + "%";
     row.classList.toggle("is-err", !!isError);
-    row.classList.toggle("is-ok", !isError && text === "完成");
+    row.classList.toggle("is-ok", !isError && text === T("admin.mediaPicker.done"));
   }
 
   function uploadXhr(file, categoryId, row) {
@@ -760,10 +813,11 @@
       if (state.token) xhr.setRequestHeader("x-admin-token", state.token);
       xhr.upload.onprogress = function (event) {
         if (!event.lengthComputable) return;
-        setUploadRow(row, "上传中 " + Math.round((event.loaded / event.total) * 100) + "%", false, Math.round((event.loaded / event.total) * 100));
+        var pct = Math.round((event.loaded / event.total) * 100);
+        setUploadRow(row, T("admin.mediaPicker.uploadingPct", { pct: pct }), false, pct);
       };
       xhr.onerror = function () {
-        reject(new Error("网络中断"));
+        reject(new Error(T("admin.mediaPicker.networkInterrupted")));
       };
       xhr.onload = function () {
         var body = {};
@@ -794,7 +848,7 @@
     }
     var uploader = window.MyonImageUpload;
     if (!uploader) {
-      refs.state.textContent = "图片处理组件未加载";
+      refs.state.textContent = T("admin.mediaPicker.uploaderNotLoaded");
       return;
     }
     state.busy = true;
@@ -827,22 +881,24 @@
         }
         return;
       }
-      var row = addUploadRow(file.name || "图片");
+      var row = addUploadRow(file.name || T("admin.mediaPicker.imageFallback"));
       if (!file.size) {
-        setUploadRow(row, "失败 · 文件为空", true);
+        setUploadRow(row, T("admin.mediaPicker.failedEmpty"), true);
         next();
         return;
       }
       if (file.size > MAX_SOURCE_BYTES) {
-        setUploadRow(row, "失败 · 源文件超过 20MB", true);
+        setUploadRow(row, T("admin.mediaPicker.failedTooLarge"), true);
         next();
         return;
       }
-      setUploadRow(row, "转换中…");
+      setUploadRow(row, T("admin.mediaPicker.converting"));
       uploader
         .prepareImage(file, { gifApi: state.gifApi })
         .then(function (prepared) {
-          if (prepared.size > MAX_UPLOAD_BYTES) throw new Error("转换后超过 8MB");
+          if (prepared.size > MAX_UPLOAD_BYTES) {
+            throw new Error(T("admin.mediaPicker.uploadErrors.too_large"));
+          }
           return uploadXhr(prepared, categoryId, row);
         })
         .then(function (item) {
@@ -853,10 +909,16 @@
           state.localItems = null;
           invalidateLibrary();
           renderGrid();
-          setUploadRow(row, "完成", false, 100);
+          setUploadRow(row, T("admin.mediaPicker.done"), false, 100);
         })
         .catch(function (error) {
-          setUploadRow(row, "失败 · " + ((error && error.message) || "上传失败"), true);
+          setUploadRow(
+            row,
+            T("admin.mediaPicker.failedPrefix", {
+              reason: (error && error.message) || T("admin.mediaPicker.uploadFailedFallback")
+            }),
+            true
+          );
         })
         .then(next);
     }
@@ -918,9 +980,9 @@
     refs.title.textContent =
       state.mode === "pick"
         ? state.multiple
-          ? "选择配图（可多选）"
-          : "选择配图"
-        : "插入图片";
+          ? T("admin.mediaPicker.titlePickMulti")
+          : T("admin.mediaPicker.titlePick")
+        : T("admin.mediaPicker.titleInsert");
     refs.search.value = "";
     refs.upList.replaceChildren();
     refs.state.textContent = "—";

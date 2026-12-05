@@ -10,6 +10,7 @@ import {
   defaultSiteSettings,
   formatPageTitle,
   type GalleryItem,
+  getMessages,
   type HomeLink,
   type HomeStatPreset,
   type MomentListItem,
@@ -18,8 +19,10 @@ import {
   type SiteIcon,
   type SiteStats,
   type ToolListResponse,
+  t,
   toPublicSiteSettings,
 } from '@myon/shared';
+import I18nScript from '../components/I18nScript.astro';
 import SiteBar from '../components/SiteBar.astro';
 import ThemeTokens from '../components/ThemeTokens.astro';
 import { defaultAboutMarkdown } from '../lib/about-default';
@@ -157,11 +160,18 @@ function formatLatest(value: string | null | undefined): string {
 }
 
 function formatWords(value: number): string {
-  return value >= 10000 ? `${(value / 10000).toFixed(1)} 万` : String(value);
+  return value >= 10000
+    ? t('site.articles.wordsTenThousand', { value: (value / 10000).toFixed(1) })
+    : String(value);
 }
 
 const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000;
-const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+const MON_FIRST_WEEKDAYS = getMessages().common.weekdays;
+// Date.getUTCDay() 以周日为 0，common.weekdays 以周一为 0。
+const WEEKDAY_LABELS = [
+  MON_FIRST_WEEKDAYS[6],
+  ...MON_FIRST_WEEKDAYS.slice(0, 6),
+];
 
 function pad2(value: number): string {
   return String(value).padStart(2, '0');
@@ -189,25 +199,28 @@ function formatRelativeTime(value: string): string {
   const diffMinutes = Math.floor(
     (Date.now() - new Date(value).getTime()) / 60000,
   );
-  if (diffMinutes < 1) return '刚刚';
-  if (diffMinutes < 60) return `${diffMinutes} 分钟前`;
+  if (diffMinutes < 1) return t('common.time.justNow');
+  if (diffMinutes < 60) {
+    return t('common.time.minutesAgo', { count: diffMinutes });
+  }
   const now = shanghaiParts(new Date().toISOString());
   if (!now) return `${parts.year}.${pad2(parts.month)}.${pad2(parts.day)}`;
+  const clock = `${pad2(parts.hour)}:${pad2(parts.minute)}`;
   if (
     parts.year === now.year &&
     parts.month === now.month &&
     parts.day === now.day
   ) {
-    return `今天 ${pad2(parts.hour)}:${pad2(parts.minute)}`;
+    return t('common.time.todayAt', { time: clock });
   }
   const dayDiff = Math.round(
     (Date.UTC(now.year, now.month - 1, now.day) -
       Date.UTC(parts.year, parts.month - 1, parts.day)) /
       86400000,
   );
-  if (dayDiff === 1) return `昨天 ${pad2(parts.hour)}:${pad2(parts.minute)}`;
+  if (dayDiff === 1) return t('common.time.yesterdayAt', { time: clock });
   if (dayDiff > 1 && dayDiff <= 6) {
-    return `${WEEKDAY_LABELS[parts.weekday]} ${pad2(parts.hour)}:${pad2(parts.minute)}`;
+    return `${WEEKDAY_LABELS[parts.weekday]} ${clock}`;
   }
   return `${parts.year}.${pad2(parts.month)}.${pad2(parts.day)}`;
 }
@@ -241,11 +254,11 @@ function formatCountdown(value: string): string {
   const target = new Date(value).getTime();
   if (Number.isNaN(target)) return '';
   const diffMs = target - Date.now();
-  if (diffMs <= 0) return '即将更新';
+  if (diffMs <= 0) return t('site.homePage.airSoon');
   const hours = Math.ceil(diffMs / 3600000);
   return hours <= 24
-    ? `还有 ${hours} 小时`
-    : `还有 ${Math.ceil(diffMs / 86400000)} 天`;
+    ? t('site.homePage.airInHours', { hours })
+    : t('site.homePage.airInDays', { days: Math.ceil(diffMs / 86400000) });
 }
 
 /** 摘要文字：压掉换行，超长截断。 */
@@ -374,7 +387,7 @@ function presetValue(preset: HomeStatPreset): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content={Astro.generator}>
-<title>{formatPageTitle('首页', site)}</title>
+<title>{formatPageTitle(t('site.homePage.pageTitle'), site)}</title>
 <meta name="description" content={site.description}>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title={`${site.name} · RSS`} href="/rss.xml">
@@ -396,25 +409,26 @@ try {
 <link rel="stylesheet" href="/css/markdown-extras.css">
 <ThemeTokens themeColor={site.themeColor} metaColor={site.themeColor} />
 <link rel="stylesheet" href="/css/pages/home.css">
+<I18nScript namespaces={['common', 'site']} />
 </head>
 <body class="home">
 <header class="topbar is-home">
-  <a class="brand" href="/" aria-label={`${site.name} 首页`}><b>{site.name.toUpperCase()}</b><span>{site.subtitle} / {new Date().getFullYear()}</span></a>
-  <nav class="nav" aria-label="主导航">
-    <a href="/articles">文章</a>
-    <a href="/moments">动态</a>
-    <a href="/gallery">展柜</a>
-    <a href="/bangumi">追番</a>
-    <a href="/tools">工具</a>
+  <a class="brand" href="/" aria-label={t('common.nav.homeAria', { name: site.name })}><b>{site.name.toUpperCase()}</b><span>{site.subtitle} / {new Date().getFullYear()}</span></a>
+  <nav class="nav" aria-label={t('common.nav.mainLabel')}>
+    <a href="/articles">{t('common.nav.articles')}</a>
+    <a href="/moments">{t('common.nav.moments')}</a>
+    <a href="/gallery">{t('common.nav.gallery')}</a>
+    <a href="/bangumi">{t('common.nav.bangumi')}</a>
+    <a href="/tools">{t('common.nav.tools')}</a>
   </nav>
   <div class="page-sticker" id="pageSticker">PAGE 01 / 07</div>
-  <div class="topmeta"><span><i class="lamp"></i>营业中</span><a href="/admin">后台</a></div>
+  <div class="topmeta"><span><i class="lamp"></i>{t('common.nav.open')}</span><a href="/admin">{t('common.nav.admin')}</a></div>
 </header>
 
 <div class="stage" id="stage">
 
   <!-- 01 封面 -->
-  <section class="panel p1 is-active" data-room="封面" data-no="01" aria-label="第 1 页，封面">
+  <section class="panel p1 is-active" data-room={t('site.homePage.rooms.cover')} data-no="01" aria-label={t('site.homePage.ariaPanels.p1')}>
     <div class="inner">
       <div class="copy">
         <div class="kicker reveal" style="--i:0"><span class="sticker">{home.pages[0]}</span><span class="sticker sticker--paper">{`VOL. ${year}`}</span></div>
@@ -455,21 +469,21 @@ try {
           })}
         </div>
         <div class="actions reveal" style="--i:5">
-          <button class="btn btn--pink" type="button" id="startBtn">开始翻页 <span class="ar">↓</span></button>
-          <a class="arrow-link" href="/articles">直接看文章 <span class="ar">→</span></a>
+          <button class="btn btn--pink" type="button" id="startBtn">{t('site.homePage.startFlip')} <span class="ar">↓</span></button>
+          <a class="arrow-link" href="/articles">{t('site.homePage.goArticles')} <span class="ar">→</span></a>
         </div>
       </div>
       <div class="frame-wrap reveal" style="--i:2">
         <span class="dots" aria-hidden="true"></span>
         <span class="tape" aria-hidden="true"></span>
         <div class="frame">
-          <img src={homeCoverImage} alt="被一盏灯照亮的木制陈列柜">
+          <img src={homeCoverImage} alt={t('site.homePage.coverAlt')}>
           <span class="cover-year">{site.name.toUpperCase()} {year}</span>
         </div>
         <span class="sticker cover-badge">{home.cover.badge}</span>
         <span class="meta-strip">{home.cover.note}</span>
-        <aside class="about-card" aria-label={`关于 ${site.name}（README）`}>
-          <div class="ah"><span>README.md · 关于</span></div>
+        <aside class="about-card" aria-label={t('site.homePage.aboutAria', { name: site.name })}>
+          <div class="ah"><span>{t('site.homePage.aboutHeader')}</span></div>
           <div class="about-body" id="aboutBody" set:html={aboutHtml}></div>
         </aside>
       </div>
@@ -478,16 +492,16 @@ try {
   </section>
 
   <!-- 02 文章 -->
-  <section class="panel p2" data-room="文章" data-no="02" aria-label="第 2 页，文章">
+  <section class="panel p2" data-room={t('site.homePage.rooms.articles')} data-no="02" aria-label={t('site.homePage.ariaPanels.p2')}>
     <div class:list={['inner', latestPosts.length === 0 && 'inner--no-side']}>
       <div class="p2-left">
       <div class="head reveal" style="--i:0">
         <div>
           <div class="kicker" style="margin-bottom:12px"><span class="sticker">{home.pages[1]}</span></div>
-          <h2>最近写的<span class="hl">。</span></h2>
+          <h2>{t('site.homePage.recentPostsTitle')}<span class="hl">。</span></h2>
           {pageNotes[0] && <p class="head-note">{pageNotes[0]}</p>}
         </div>
-        <span class="sticker sticker--paper">{publishedCount} 篇 / {formatWords(siteStats?.posts.words ?? 0)} 字</span>
+        <span class="sticker sticker--paper">{t('site.homePage.postsBadge', { count: publishedCount, words: formatWords(siteStats?.posts.words ?? 0) })}</span>
       </div>
       <div class="reveal" style="--i:1">
         {latestPosts.length > 0 ? (
@@ -499,15 +513,15 @@ try {
                   <span class="t">{post.title}</span>
                   {post.excerpt && <span class="d">{post.excerpt}</span>}
                 </span>
-                <span class="m">{formatDate(post.publishedAt)}<br />{post.readingMinutes} 分钟</span>
+                <span class="m">{formatDate(post.publishedAt)}<br />{t('site.homePage.readingMinutes', { minutes: post.readingMinutes })}</span>
               </a>
             ))}
-            <a class="arrow-link more" href="/articles" style="margin-top:20px">全部 {publishedCount} 篇 <span class="ar" aria-hidden="true">→</span></a>
+            <a class="arrow-link more" href="/articles" style="margin-top:20px">{t('site.homePage.allPosts', { count: publishedCount })} <span class="ar" aria-hidden="true">→</span></a>
           </div>
         ) : (
           <div class="home-empty">
-            <p>还没有发布文章。</p>
-            <a class="arrow-link" href="/articles">去看全部文章 <span class="ar" aria-hidden="true">→</span></a>
+            <p>{t('site.homePage.emptyPosts')}</p>
+            <a class="arrow-link" href="/articles">{t('site.homePage.viewAllPosts')} <span class="ar" aria-hidden="true">→</span></a>
           </div>
         )}
       </div>
@@ -515,7 +529,7 @@ try {
       {latestPosts.length > 0 && (
         <div class="side">
           <div class="frame reveal" style="--i:2"><img src={homeFigureA} alt=""><div class="cap"><span>FIGURE A</span><span>1830s</span></div></div>
-          <div class="frame two reveal" style="--i:3"><img src={homeFigureB} alt=""><div class="cap"><span>FIGURE B</span><span>册页</span></div></div>
+          <div class="frame two reveal" style="--i:3"><img src={homeFigureB} alt=""><div class="cap"><span>FIGURE B</span><span>{t('site.homePage.figureBCap')}</span></div></div>
         </div>
       )}
       <span class="bgtype" aria-hidden="true">ARTICLES</span>
@@ -523,15 +537,15 @@ try {
   </section>
 
   <!-- 03 动态：最近 4 条公开动态 -->
-  <section class="panel p3" data-room="动态" data-no="03" aria-label="第 3 页，动态">
+  <section class="panel p3" data-room={t('site.homePage.rooms.moments')} data-no="03" aria-label={t('site.homePage.ariaPanels.p3')}>
     <div class="inner">
       <div class="head reveal" style="--i:0">
         <span class="sticker">{home.pages[2]}</span>
-        <h2 style="margin-top:12px">最近发生的<span class="hl">。</span></h2>
+        <h2 style="margin-top:12px">{t('site.homePage.recentMomentsTitle')}<span class="hl">。</span></h2>
         {pageNotes[1] && <p>{pageNotes[1]}</p>}
-        <div class="count"><b>{momentsTotal}</b><span class="mono">条 / NOTES</span></div>
+        <div class="count"><b>{momentsTotal}</b><span class="mono">{t('site.homePage.momentsUnit')}</span></div>
         {latestMoments.length > 0 && (
-          <a class="arrow-link" href="/moments" style="margin-top:18px">全部动态 <span class="ar">→</span></a>
+          <a class="arrow-link" href="/moments" style="margin-top:18px">{t('site.homePage.allMoments')} <span class="ar">→</span></a>
         )}
       </div>
       {latestMoments.length > 0 ? (
@@ -545,12 +559,12 @@ try {
               <p>{brief(moment.body)}</p>
               {moment.mediaKey && (
                 <div class="frame">
-                  <img src={contentImageUrl(moment.mediaKey, moment.mediaSize) ?? ''} alt={`动态配图 · ${moment.category}`} loading="lazy" />
+                  <img src={contentImageUrl(moment.mediaKey, moment.mediaSize) ?? ''} alt={t('site.homePage.momentPhotoAlt', { category: moment.category })} loading="lazy" />
                   <div class="cap"><span>{moment.category}</span><span>P.03</span></div>
                 </div>
               )}
               <div class="pf">
-                <span>{moment.pinned ? '置顶' : '动态'}</span>
+                <span>{moment.pinned ? t('site.homePage.pinned') : t('site.homePage.momentLabel')}</span>
                 <span>#{moment.category}</span>
               </div>
             </div>
@@ -558,31 +572,31 @@ try {
         </div>
       ) : (
         <div class="home-empty">
-          <p>还没有发布动态。</p>
-          <a class="arrow-link" href="/moments">去看全部动态 <span class="ar" aria-hidden="true">→</span></a>
+          <p>{t('site.homePage.emptyMoments')}</p>
+          <a class="arrow-link" href="/moments">{t('site.homePage.viewAllMoments')} <span class="ar" aria-hidden="true">→</span></a>
         </div>
       )}
     </div>
   </section>
 
   <!-- 04 展柜：统计与拼贴都来自 D1 已展示的藏品 -->
-  <section class="panel p4" data-room="展柜" data-no="04" aria-label="第 4 页，展柜">
+  <section class="panel p4" data-room={t('site.homePage.rooms.gallery')} data-no="04" aria-label={t('site.homePage.ariaPanels.p4')}>
     <div class="inner">
       <div class="head reveal" style="--i:0">
         <div class="kicker"><span class="sticker">{home.pages[3]}</span></div>
-        <h2>收藏<span class="hl">。</span></h2>
+        <h2>{t('site.homePage.galleryTitle')}<span class="hl">。</span></h2>
         {pageNotes[2] && <p>{pageNotes[2]}</p>}
-        <div class="big"><b>{galleryTotal}</b><span class="u">件 / {galleryCategories.length} 类</span></div>
+        <div class="big"><b>{galleryTotal}</b><span class="u">{t('site.homePage.galleryUnit', { count: galleryCategories.length })}</span></div>
         {galleryCategoryRows.length > 0 && (
           <div class="cat-list">
             {galleryCategoryRows.map((category) => (
               <span>{category.name} <b>{category.count}</b></span>
             ))}
-            {galleryOtherCount > 0 && <span>其他 <b>{galleryOtherCount}</b></span>}
+            {galleryOtherCount > 0 && <span>{t('site.homePage.galleryOther')} <b>{galleryOtherCount}</b></span>}
           </div>
         )}
         {galleryTotal > 0 && (
-          <a class="arrow-link" href="/gallery" style="margin-top:20px">走进展柜 <span class="ar">→</span></a>
+          <a class="arrow-link" href="/gallery" style="margin-top:20px">{t('site.homePage.enterGallery')} <span class="ar">→</span></a>
         )}
       </div>
       {galleryCards.length > 0 ? (
@@ -599,27 +613,27 @@ try {
         </div>
       ) : (
         <div class="home-empty">
-          <p>{galleryTotal > 0 ? '藏品的图片还在整理。' : '展柜里还没有展出藏品。'}</p>
-          <a class="arrow-link" href="/gallery">走进展柜 <span class="ar" aria-hidden="true">→</span></a>
+          <p>{galleryTotal > 0 ? t('site.homePage.galleryNoPhotos') : t('site.homePage.emptyGallery')}</p>
+          <a class="arrow-link" href="/gallery">{t('site.homePage.enterGallery')} <span class="ar" aria-hidden="true">→</span></a>
         </div>
       )}
     </div>
   </section>
 
   <!-- 05 追番：动画在追与本周放送都来自 Bangumi 同步到 D1 的数据 -->
-  <section class="panel p5" data-room="追番" data-no="05" aria-label="第 5 页，追番">
+  <section class="panel p5" data-room={t('site.homePage.rooms.bangumi')} data-no="05" aria-label={t('site.homePage.ariaPanels.p5')}>
     <div class="inner">
       <div class="head reveal" style="--i:0">
         <div>
           <div class="kicker" style="margin-bottom:10px"><span class="sticker">{home.pages[4]}</span></div>
-          <h2>在追<span class="hl">。</span></h2>
+          <h2>{t('site.homePage.bangumiTitle')}<span class="hl">。</span></h2>
           {pageNotes[3] && <p>{pageNotes[3]}</p>}
         </div>
         <div class="onair">
           <span class="dot"></span>
-          <span>{watchedShows.length > 0 ? `ON AIR · 动画在追 ${animeWatchingCount} 部${bangumiWatchingCount > animeWatchingCount ? ` · 全部在追 ${bangumiWatchingCount}` : ''}` : 'ON AIR · 还没有在追的动画'}</span>
+          <span>{watchedShows.length > 0 ? `${t('site.homePage.bangumiOnAir', { anime: animeWatchingCount })}${bangumiWatchingCount > animeWatchingCount ? t('site.homePage.bangumiOnAirAll', { all: bangumiWatchingCount }) : ''}` : t('site.homePage.bangumiEmptyOnAir')}</span>
           {watchedShows.length > 0 && (
-            <a class="arrow-link" href="/bangumi">全部记录 <span class="ar">→</span></a>
+            <a class="arrow-link" href="/bangumi">{t('site.homePage.allRecords')} <span class="ar">→</span></a>
           )}
         </div>
       </div>
@@ -632,14 +646,14 @@ try {
                 <span class="ep">{show.totalEps > 0 ? `EP.${show.watchedEps} / ${show.totalEps}` : `EP.${show.watchedEps}`}</span>
               </div>
               <h3>{show.title}</h3>
-              <div class="meta">{show.score ? `评分 ${show.score}` : '动画 · 在追'}{show.nextAirAt ? ` · 下回 ${formatAirAt(show.nextAirAt)}` : ' · 更新未定'}</div>
+              <div class="meta">{show.score ? t('site.homePage.scoreLabel', { score: show.score }) : t('site.homePage.animeWatching')}{show.nextAirAt ? t('site.homePage.nextAirMeta', { time: formatAirAt(show.nextAirAt) }) : t('site.homePage.airTbd')}</div>
               <div class="prog">
                 {progressTicks(show.watchedEps, show.totalEps).map((on) => (
                   <i class:list={[{ on }]}></i>
                 ))}
               </div>
               <div class="next">
-                <span>{show.nextAirAt ? `下一话 · ${formatAirAt(show.nextAirAt)}` : '进度'}</span>
+                <span>{show.nextAirAt ? t('site.homePage.nextEpisode', { time: formatAirAt(show.nextAirAt) }) : t('site.homePage.progressLabel')}</span>
                 <span>{show.nextAirAt && hasAirTime(show.nextAirAt) ? formatCountdown(show.nextAirAt) : `${show.watchedEps} / ${show.totalEps}`}</span>
               </div>
             </a>
@@ -647,12 +661,12 @@ try {
         </div>
       ) : (
         <div class="home-empty">
-          <p>还没有在追的动画。</p>
-          <a class="arrow-link" href="/bangumi">全部记录 <span class="ar" aria-hidden="true">→</span></a>
+          <p>{t('site.homePage.emptyBangumi')}</p>
+          <a class="arrow-link" href="/bangumi">{t('site.homePage.allRecords')} <span class="ar" aria-hidden="true">→</span></a>
         </div>
       )}
       {airingShows.length > 0 && (
-        <div class="schedule reveal" style="--i:2" aria-label="本周更新">
+        <div class="schedule reveal" style="--i:2" aria-label={t('site.homePage.weekScheduleAria')}>
           {airingSchedule.map((day) => (
             <div class:list={['d', { 'is-today': day.isToday }]}>
               <b>{day.label}</b>
@@ -661,7 +675,7 @@ try {
                   {day.shows.slice(0, 2).map((show, index) => (
                     <Fragment>{index > 0 && <br />}{show.title}{show.time && <br />}{show.time}</Fragment>
                   ))}
-                  {day.shows.length > 2 && <Fragment><br />等 {day.shows.length - 2} 部</Fragment>}
+                  {day.shows.length > 2 && <Fragment><br />{t('site.homePage.moreShows', { count: day.shows.length - 2 })}</Fragment>}
                 </span>
               ) : (
                 <span>—</span>
@@ -674,19 +688,19 @@ try {
   </section>
 
   <!-- 06 工具：抽屉列表来自 D1，不再有调用次数 -->
-  <section class="panel p6" data-room="工具" data-no="06" aria-label="第 6 页，工具">
+  <section class="panel p6" data-room={t('site.homePage.rooms.tools')} data-no="06" aria-label={t('site.homePage.ariaPanels.p6')}>
     <div class="inner">
       <div class="head reveal" style="--i:0">
         <div class="kicker"><span class="sticker">{home.pages[5]}</span></div>
-        <h2>工具箱<span class="hl">。</span></h2>
+        <h2>{t('site.homePage.toolsTitle')}<span class="hl">。</span></h2>
         {pageNotes[4] ? (
           <p>{pageNotes[4]}</p>
         ) : (
-          <p>{homeTools.length > 0 ? `${homeTools.length} 个自己会用的东西，顺手放在部室的抽屉里。` : '抽屉还空着，等登记了工具再打开。'}</p>
+          <p>{homeTools.length > 0 ? t('site.homePage.toolsDefaultNote', { count: homeTools.length }) : t('site.homePage.toolsEmptyNote')}</p>
         )}
-        <div class="open"><b>{String(homeTools.length).padStart(2, '0')}</b><span>个 / TOOLS</span></div>
+        <div class="open"><b>{String(homeTools.length).padStart(2, '0')}</b><span>{t('site.homePage.toolsUnit')}</span></div>
         {homeTools.length > 0 && (
-          <a class="arrow-link" href="/tools" style="margin-top:12px">打开工具台 <span class="ar">→</span></a>
+          <a class="arrow-link" href="/tools" style="margin-top:12px">{t('site.homePage.openWorkbench')} <span class="ar">→</span></a>
         )}
       </div>
       <div class="reveal" style="--i:1">
@@ -696,24 +710,23 @@ try {
               <a class="drawer" href={`/tools/${tool.slug}`}>
                 <span class="dno">{String(index + 1).padStart(2, '0')}</span>
                 <span class="dn">{tool.name}</span>
-                <span class="dd"><span>{tool.description || tool.kind || '打开工具'}</span><span>→</span></span>
+                <span class="dd"><span>{tool.description || tool.kind || t('site.homePage.openToolFallback')}</span><span>→</span></span>
               </a>
             ))}
-            <a class="drawer drawer--more" href="/tools"><span class="dno">→</span><span class="dn">打开工具台</span><span class="dd"><span>ALL TOOLS</span><span>↗</span></span></a>
+            <a class="drawer drawer--more" href="/tools"><span class="dno">→</span><span class="dn">{t('site.homePage.openWorkbench')}</span><span class="dd"><span>ALL TOOLS</span><span>↗</span></span></a>
           </div>
         ) : (
           <div class="home-empty">
-            <p>还没有登记工具。</p>
-            <a class="arrow-link" href="/tools">打开工具台 <span class="ar" aria-hidden="true">→</span></a>
+            <p>{t('site.homePage.emptyTools')}</p>
+            <a class="arrow-link" href="/tools">{t('site.homePage.openWorkbench')} <span class="ar" aria-hidden="true">→</span></a>
           </div>
         )}
-        <div class="note"><span>{homeTools.length} 个工具 · 页面由 Workers 送达</span><span>换算在浏览器完成 · 不写入 D1</span></div>
       </div>
     </div>
   </section>
 
   <!-- 07 尾页 -->
-  <section class="panel p7" data-room="尾页" data-no="07" aria-label="第 7 页，后记">
+  <section class="panel p7" data-room={t('site.homePage.rooms.afterword')} data-no="07" aria-label={t('site.homePage.ariaPanels.p7')}>
     <div class="inner">
       <div class="copy reveal" style="--i:0">
         <div class="label"><span class="sticker">{home.pages[6]}</span><span class="sticker sticker--paper">FIN</span></div>
@@ -722,7 +735,7 @@ try {
         <div class="thank"><span class="t">{author.toUpperCase()}</span><span class="s">{site.subtitle} · © {year} {author}</span></div>
       </div>
       <div class="letter reveal" style="--i:2">
-        <div class="lt"><span>AFTERWORD / 后记</span><span>P.07</span></div>
+        <div class="lt"><span>{t('site.homePage.afterwordHeader')}</span><span>P.07</span></div>
         <p>
           {afterwordLines.map((line, i) => (<Fragment>{i > 0 && <br />}{line}</Fragment>))}
         </p>
@@ -735,11 +748,11 @@ try {
 
 <div class="sheet" aria-hidden="true"><span class="pg" id="sheetPg">01</span></div>
 
-<div class="scroll-cue" id="scrollCue" aria-hidden="true">本页还有内容 · 滚到底翻页 ↓</div>
+<div class="scroll-cue" id="scrollCue" aria-hidden="true">{t('site.homePage.scrollCue')}</div>
 
 <SiteBar settings={site}>
   <Fragment slot="left">
-    <div class="pager" aria-label="翻页">
+    <div class="pager" aria-label={t('site.homePage.pagerAria')}>
       <button data-go="0" aria-current="true">01</button>
       <button data-go="1">02</button>
       <button data-go="2">03</button>
@@ -748,7 +761,7 @@ try {
       <button data-go="5">06</button>
       <button data-go="6">07</button>
     </div>
-    <span class="hint"><span id="hintText">滚动 · 翻到下一页</span><span class="ln"></span></span>
+    <span class="hint"><span id="hintText">{t('site.homePage.hintScroll')}</span><span class="ln"></span></span>
   </Fragment>
 </SiteBar>
 
@@ -794,8 +807,9 @@ try {
   function atBottom(p){ return !p || p.scrollTop + p.clientHeight >= p.scrollHeight - 2; }
   function hintFor(){
     var p = activePanel();
-    if(canScroll(p) && !atBottom(p)) return '本页还有内容 · 滚到底翻页';
-    return idx === panels.length - 1 ? '滚动 · 回到第一页' : '滚动 · 翻到下一页';
+    var T = window.MyonI18n ? window.MyonI18n.t : function(k){ return k; };
+    if(canScroll(p) && !atBottom(p)) return T('site.homePage.hintScrollMore');
+    return idx === panels.length - 1 ? T('site.homePage.hintLast') : T('site.homePage.hintScroll');
   }
   function updateCue(){
     var p = activePanel();

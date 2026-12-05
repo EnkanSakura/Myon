@@ -7,10 +7,11 @@
 import { env } from 'cloudflare:workers';
 import app from '@myon/back';
 import type { AppBindings } from '@myon/back/types';
-import type {
-  CategoriesResponse,
-  MomentListItem,
-  Paginated,
+import {
+  type CategoriesResponse,
+  type MomentListItem,
+  type Paginated,
+  t,
 } from '@myon/shared';
 import SiteLayout from '../layouts/SiteLayout.astro';
 import { formatDateTime } from '../lib/format';
@@ -79,9 +80,9 @@ function cutNo(value: number): string {
 ---
 
 <SiteLayout
-  title="动态"
+  title={t('site.moments.title')}
   active="moments"
-  sticker="PAGE 03 / 07"
+  sticker={t('site.moments.sticker')}
 >
   <Fragment slot="head">
     <link rel="stylesheet" href="/css/pages/moments.css" />
@@ -93,32 +94,32 @@ function cutNo(value: number): string {
     <header class="room-head">
       <div>
         <div class="room-kicker">
-          <span class="sticker">CH.03 四格</span>
+          <span class="sticker">{t('site.moments.kicker')}</span>
           <span class="sticker sticker--paper sticker--rot">CUTS / {items.length}</span>
         </div>
-        <h1>动态<span class="hl">。</span></h1>
+        <h1>{t('site.moments.title')}<span class="hl">。</span></h1>
       </div>
-      <div class="room-stats" aria-label="动态统计">
-        <div class="stat-box is-pink"><span class="k">条数 / CUTS</span><span class="v">{total}</span></div>
-        <div class="stat-box"><span class="k">分类 / TAGS</span><span class="v">{categoryNames.length}</span></div>
-        <div class="stat-box is-ink"><span class="k">置顶 / PINNED</span><span class="v">{pinnedCount}</span></div>
+      <div class="room-stats" aria-label={t('site.moments.statsAria')}>
+        <div class="stat-box is-pink"><span class="k">{t('site.moments.statCuts')}</span><span class="v">{total}</span></div>
+        <div class="stat-box"><span class="k">{t('site.moments.statTags')}</span><span class="v">{categoryNames.length}</span></div>
+        <div class="stat-box is-ink"><span class="k">{t('site.moments.statPinned')}</span><span class="v">{pinnedCount}</span></div>
       </div>
       <span class="chapter" aria-hidden="true">03</span>
     </header>
 
-    <section class="filterbar" aria-label="筛选动态">
-      <div class="filterbar-tabs" role="group" aria-label="按分类筛选">
-        <button type="button" class="filterbar-tab is-on" data-tag="all" aria-pressed="true" aria-controls="stream">全部</button>
+    <section class="filterbar" aria-label={t('site.moments.filterAria')}>
+      <div class="filterbar-tabs" role="group" aria-label={t('site.moments.filterCatAria')}>
+        <button type="button" class="filterbar-tab is-on" data-tag="all" aria-pressed="true" aria-controls="stream">{t('common.actions.all')}</button>
         {categoryNames.map((name) => (
           <button type="button" class="filterbar-tab" data-tag={name} aria-pressed="false" aria-controls="stream">{name}</button>
         ))}
       </div>
-      <label class="lens"><input type="checkbox" id="only-img"><span>只看带图</span></label>
-      <div class="filterbar-count" aria-live="polite">显示 <b id="shown">{items.length}</b> / 共 {total} 条</div>
-      <button type="button" class="filterbar-clear" id="clearFilterBar" hidden>清除筛选 <span aria-hidden="true">×</span></button>
+      <label class="lens"><input type="checkbox" id="only-img"><span>{t('site.moments.onlyImage')}</span></label>
+      <div class="filterbar-count" aria-live="polite">{t('site.moments.shownPrefix')} <b id="shown">{items.length}</b> {t('site.moments.shownSuffix', { total })}</div>
+      <button type="button" class="filterbar-clear" id="clearFilterBar" hidden>{t('common.actions.clearFilter')} <span aria-hidden="true">×</span></button>
     </section>
 
-    <div class="cutline" aria-hidden="true"><span class="sq"></span><span>PANELS · 倒序 / NEWEST FIRST</span><span class="ln"></span></div>
+    <div class="cutline" aria-hidden="true"><span class="sq"></span><span>{t('site.moments.cutline')}</span><span class="ln"></span></div>
 
     <div class="stream" id="stream">
       {items.map((item, index) => {
@@ -147,7 +148,7 @@ function cutNo(value: number): string {
             data-figs={media.length}
           >
             {photo && <span class="panel-tab">FIGURE</span>}
-            {item.pinned && <span class="sticker pin">置顶 / PINNED</span>}
+            {item.pinned && <span class="sticker pin">{t('site.moments.pinnedBadge')}</span>}
             <div class="mh">
               <span class="tm">{formatDateTime(item.createdAt)}</span>
               <span class="no">N° {figNo}</span>
@@ -155,7 +156,7 @@ function cutNo(value: number): string {
             <p class="moment-body">{item.body}</p>
             {media.length === 1 && photo && (
               <figure class="frame f-photo">
-                <img src={photo} alt={`动态配图 · ${item.category}`} loading="lazy" decoding="async" />
+                <img src={photo} alt={t('site.moments.photoAlt', { category: item.category })} loading="lazy" decoding="async" />
                 <figcaption class="cap">
                   <span>FIGURE {figNo} · {item.category}</span>
                   <span>P.03</span>
@@ -163,12 +164,12 @@ function cutNo(value: number): string {
               </figure>
             )}
             {media.length > 1 && (
-              <div class="moment-figs" aria-label={`配图 ${media.length} 张`}>
+              <div class="moment-figs" aria-label={t('site.moments.photosAria', { count: media.length })}>
                 {media.map((entry, figIndex) => (
                   <figure class="frame f-thumb">
                     <img
                       src={contentImageUrl(entry.key, entry.size ?? item.mediaSize) ?? ''}
-                      alt={`动态配图 ${figIndex + 1} · ${item.category}`}
+                      alt={t('site.moments.photoAltIndexed', { index: figIndex + 1, category: item.category })}
                       loading="lazy"
                       decoding="async"
                     />
@@ -177,20 +178,20 @@ function cutNo(value: number): string {
               </div>
             )}
             <div class="mline">
-              分类 · {item.category}
+              {t('site.moments.categoryLine', { category: item.category })}
               {media.length > 1 && <span> · FIGURE × {media.length}</span>}
             </div>
             <div class="mf">
               <span>
                 {media.length
                   ? media.length > 1
-                    ? `FIGURE · ${media.length} 张`
-                    : 'FIGURE · 带图'
-                  : 'NOTE · 手记'}
+                    ? t('site.moments.kindMulti', { count: media.length })
+                    : t('site.moments.kindSingle')
+                  : t('site.moments.kindNote')}
               </span>
               <button type="button" class="tag" data-tag={item.category} aria-pressed="false">#{item.category}</button>
             </div>
-            <button class="moment-hit" type="button" aria-label="查看动态详情"></button>
+            <button class="moment-hit" type="button" aria-label={t('site.moments.openDetailAria')}></button>
           </article>
         );
       })}
@@ -199,38 +200,38 @@ function cutNo(value: number): string {
     <div class="empty" id="empty" hidden={items.length > 0}>
       <span class="zero" aria-hidden="true">0</span>
       <div class="empty-body">
-        <span class="sticker sticker--ink">NO CUT / 空镜</span>
-        <h3>这一格没有内容<span class="hl">。</span></h3>
+        <span class="sticker sticker--ink">{t('site.moments.emptySticker')}</span>
+        <h3>{t('site.moments.emptyHeading')}<span class="hl">。</span></h3>
         {items.length === 0 ? (
           total === 0 ? (
-            <p class="empty-hint">作者还没发过公开的动态，等第一格贴上墙。</p>
+            <p class="empty-hint">{t('site.moments.emptyAll')}</p>
           ) : (
             <>
-              <p class="empty-hint">第 {page} 页还没有动态，可能翻过头了。</p>
-              <a class="btn btn--pink" href="?page=1">回到最新 <span class="ar">↑</span></a>
+              <p class="empty-hint">{t('site.moments.emptyPage', { page })}</p>
+              <a class="btn btn--pink" href="?page=1">{t('common.actions.backToTop')} <span class="ar">↑</span></a>
             </>
           )
         ) : (
           <>
-            <p class="empty-cond">当前条件：<b id="emptyCond">全部</b></p>
-            <p class="empty-hint">换个标签，或者把「只看带图」关掉。</p>
-            <button type="button" class="btn btn--pink" id="clear-filter">清除筛选 <span class="ar">↺</span></button>
+            <p class="empty-cond">{t('site.moments.emptyCondPrefix')}<b id="emptyCond">{t('common.actions.all')}</b></p>
+            <p class="empty-hint">{t('site.moments.emptyCondHint')}</p>
+            <button type="button" class="btn btn--pink" id="clear-filter">{t('common.actions.clearFilter')} <span class="ar">↺</span></button>
           </>
         )}
       </div>
     </div>
 
-    <section class="outro" aria-label="更多动态">
+    <section class="outro" aria-label={t('site.moments.moreAria')}>
       <div class="outro-left">
         <div class="outro-actions">
           {hasNext && (
-            <a class="btn" href={`?page=${page + 1}`}>更早的动态 <span class="ar">↓</span></a>
+            <a class="btn" href={`?page=${page + 1}`}>{t('site.moments.olderMoments')} <span class="ar">↓</span></a>
           )}
           {page > 1 && (
-            <a class="arrow-link" href="?page=1">回到最新 <span class="ar">↑</span></a>
+            <a class="arrow-link" href="?page=1">{t('common.actions.backToTop')} <span class="ar">↑</span></a>
           )}
           <span class="outro-meta">
-            {page > totalPages ? `第 ${page} 页` : `第 ${page} / ${totalPages} 页`} · 共 {total} 条
+            {page > totalPages ? t('site.moments.footSingle', { page, total }) : t('site.moments.footRange', { page, totalPages, total })}
           </span>
         </div>
       </div>
@@ -242,7 +243,7 @@ function cutNo(value: number): string {
 </main>
 
 <!-- ---------- 动态详情（点击卡片打开） ---------- -->
-<dialog class="mv" id="momentView" aria-label="动态详情" closedby="any">
+<dialog class="mv" id="momentView" aria-label={t('site.moments.detailAria')} closedby="any">
   <div class="mv-box">
     <div class="mv-head">
       <div class="mv-meta">
@@ -250,15 +251,15 @@ function cutNo(value: number): string {
         <span class="mv-time" id="mvTime">—</span>
       </div>
       <span class="sticker sticker--paper mv-cat" id="mvCat">—</span>
-      <button class="mv-close" id="mvClose" type="button" aria-label="关闭详情">
+      <button class="mv-close" id="mvClose" type="button" aria-label={t('site.moments.closeDetailAria')}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
       </button>
     </div>
     <p class="mv-body" id="mvBody"></p>
     <div class="mv-figs" id="mvFigs"></div>
     <div class="mv-foot">
-      <span id="mvKind">NOTE · 手记</span>
-      <span class="mv-hint">ESC 关闭 · 点击背景关闭</span>
+      <span id="mvKind">{t('site.moments.kindNote')}</span>
+      <span class="mv-hint">{t('site.moments.detailHint')}</span>
     </div>
   </div>
 </dialog>

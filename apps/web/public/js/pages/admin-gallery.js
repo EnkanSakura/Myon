@@ -1,6 +1,11 @@
 (function () {
   "use strict";
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+  var ALL_CAT = T("common.actions.all");
+
   /* ---------------- 常量与工具 ---------------- */
   var TOKEN_KEY = "myon-admin-token";
   var MEDIA_PREFIX = "/media/";
@@ -100,7 +105,7 @@
     limit: 20,
     page: 1,
     pages: 1,
-    filter: "全部",
+    filter: ALL_CAT,
     sort: "slot",
     selectedId: null,
     locked: false,
@@ -157,18 +162,18 @@
     state.locked = true;
     setLoading(false);
     grid.replaceChildren();
-    showAuth("error", "管理令牌无效", "令牌被拒绝，请在右上角「管理令牌」里更新后重新读取。");
+    showAuth("error", T("admin.auth.invalidTitle"), T("admin.auth.invalidText"));
     authToken.hidden = false;
-    showState("LOCK", "未授权", "令牌无效，重新填写后再读取展柜。", true);
-    toast("管理令牌无效");
+    showState("LOCK", T("admin.auth.invalidTitle"), T("admin.auth.invalidText"), true);
+    toast(T("admin.auth.invalidTitle"));
   }
   function adminMissing() {
     state.locked = true;
     setLoading(false);
     grid.replaceChildren();
-    showAuth("warn", "服务端未配置管理令牌", "后台写接口暂时关闭，联系站点管理员配置后重新加载页面。");
-    showState("LOCK", "接口未开放", "服务端没有配置管理令牌，后台写接口暂时关闭。", true);
-    toast("服务端未配置管理令牌");
+    showAuth("warn", T("admin.auth.readOnlyTitle"), T("admin.auth.readOnlyText"));
+    showState("LOCK", T("admin.auth.readOnlyTitle"), T("admin.gallery.readOnlyLock"), true);
+    toast(T("admin.auth.readOnlyTitle"));
   }
 
   /* ---------------- 展示工具 ---------------- */
@@ -197,7 +202,7 @@
   function sizeText(size) {
     var image = window.MyonImage;
     if (image && typeof image.describe === "function") return image.describe(size);
-    return String(size) === "orig" ? "原图" : "长边 " + size + "px";
+    return String(size) === "orig" ? T("common.image.orig") : T("common.image.edgePx", { size: size });
   }
 
   /** 从表单里的媒体地址反推媒体库 key（兼容站内路径 / 旧 /assets/ / 纯 key）。 */
@@ -217,13 +222,18 @@
     if (!label) return;
     var size = state.mediaSize || DEFAULT_MEDIA_SIZE;
     label.textContent = sizeText(size);
-    label.title = "藏品图片长边像素 · " + sizeText(size);
+    label.title = T("admin.gallery.mediaSizeTitle", { size: sizeText(size) });
   }
   function formatDate(value) {
     return value ? String(value).slice(0, 10).replace(/-/g, ".") : "—";
   }
   function metaLine(item) {
-    return [item.category, item.era, "排序位 " + item.position, "入藏 " + formatDate(item.createdAt)]
+    return [
+      item.category,
+      item.era,
+      T("admin.gallery.slotPosition", { position: item.position }),
+      T("admin.gallery.acquiredAt", { date: formatDate(item.createdAt) })
+    ]
       .filter(Boolean)
       .join(" · ");
   }
@@ -245,7 +255,7 @@
     if (state.stats && state.stats.gallery && state.stats.gallery.categories.length) {
       return state.stats.gallery.categories[0].name;
     }
-    return "手办";
+    return T("admin.gallery.defaultCategory");
   }
   function categoryNames() {
     var names = [];
@@ -307,7 +317,7 @@
   /* ---------------- 分类筛选 ---------------- */
   function visibleItems() {
     var list = state.items.filter(function (item) {
-      return state.filter === "全部" || item.category === state.filter;
+      return state.filter === ALL_CAT || item.category === state.filter;
     });
     if (state.sort === "name") {
       list.sort(function (a, b) { return a.name.localeCompare(b.name, "zh-Hans-CN"); });
@@ -337,12 +347,12 @@
       counts[item.category] = (counts[item.category] || 0) + 1;
     });
     var names = Object.keys(counts);
-    if (state.filter !== "全部" && names.indexOf(state.filter) < 0) state.filter = "全部";
-    catBtns.appendChild(catButton("全部", state.items.length, state.filter === "全部"));
+    if (state.filter !== ALL_CAT && names.indexOf(state.filter) < 0) state.filter = ALL_CAT;
+    catBtns.appendChild(catButton(ALL_CAT, state.items.length, state.filter === ALL_CAT));
     names.forEach(function (name) {
       catBtns.appendChild(catButton(name, counts[name], state.filter === name));
     });
-    galCount.textContent = "显示 " + visibleItems().length + " 件 · 筛选只作用于本页";
+    galCount.textContent = T("admin.gallery.shownCount", { count: visibleItems().length });
   }
 
   /* ---------------- 藏品卡片 ---------------- */
@@ -380,16 +390,22 @@
     row.appendChild(el("span", "", item.no));
     var status = el("span", "g-st");
     status.appendChild(el("i"));
-    status.appendChild(document.createTextNode(item.displayed ? "已陈列" : "未陈列"));
+    status.appendChild(
+      document.createTextNode(
+        item.displayed ? T("admin.gallery.statusOnline") : T("admin.gallery.statusOffline")
+      )
+    );
     row.appendChild(status);
     info.appendChild(row);
     info.appendChild(el("h3", "g-name", item.name));
     info.appendChild(el("p", "g-meta", metaLine(item)));
 
     var acts = el("div", "g-acts");
-    acts.appendChild(actBtn("edit", "编辑"));
-    acts.appendChild(actBtn("toggle", item.displayed ? "下架" : "上架"));
-    acts.appendChild(actBtn("del", "删除"));
+    acts.appendChild(actBtn("edit", T("common.actions.edit")));
+    acts.appendChild(
+      actBtn("toggle", item.displayed ? T("admin.gallery.btnOffline") : T("admin.gallery.btnOnline"))
+    );
+    acts.appendChild(actBtn("del", T("common.actions.delete")));
     info.appendChild(acts);
 
     card.appendChild(thumb);
@@ -398,7 +414,7 @@
   }
   function noFig() {
     var box = el("div", "g-nofig");
-    box.appendChild(el("b", "", "未拍摄"));
+    box.appendChild(el("b", "", T("admin.gallery.noImage")));
     box.appendChild(el("span", "", "NO IMAGE"));
     return box;
   }
@@ -424,9 +440,9 @@
     // 没连上后台时保留 LOCK 提示，不要被“展柜还空着”覆盖。
     if (state.locked) return;
     if (state.total === 0) {
-      showState("EMPTY", "展柜还空着", "还没有藏品，点右上角「新增藏品」放第一件进来。", false);
+      showState("EMPTY", T("admin.gallery.emptyTitle"), T("admin.gallery.emptyText"), false);
     } else if (list.length === 0) {
-      showState("FILTER", "这个分类本页没有", "换个分类，或点「全部」看看。", false);
+      showState("FILTER", T("admin.gallery.emptyCategory"), T("admin.gallery.emptyCategoryHint"), false);
     } else {
       hideState();
     }
@@ -440,23 +456,27 @@
     });
     if (!item) {
       selNo.textContent = "—";
-      selName.textContent = "未选择";
-      selMeta.textContent = "从左侧点一件藏品。";
+      selName.textContent = T("admin.gallery.selectedNone");
+      selMeta.textContent = T("admin.gallery.selectedHint");
       selSt.innerHTML = '<i aria-hidden="true"></i>—';
       btnEditSel.disabled = true;
       btnToggleSel.disabled = true;
       btnDelSel.disabled = true;
-      btnToggleSel.textContent = "上架";
+      btnToggleSel.textContent = T("admin.gallery.btnOnline");
       return;
     }
     selNo.textContent = item.no;
     selName.textContent = item.name;
     selMeta.textContent = metaLine(item);
-    selSt.innerHTML = '<i aria-hidden="true"></i>' + (item.displayed ? "已陈列" : "未陈列");
+    selSt.innerHTML =
+      '<i aria-hidden="true"></i>' +
+      (item.displayed ? T("admin.gallery.statusOnline") : T("admin.gallery.statusOffline"));
     btnEditSel.disabled = false;
     btnToggleSel.disabled = false;
     btnDelSel.disabled = false;
-    btnToggleSel.textContent = item.displayed ? "下架" : "上架";
+    btnToggleSel.textContent = item.displayed
+      ? T("admin.gallery.btnOffline")
+      : T("admin.gallery.btnOnline");
   }
   function selectItem(id, scroll) {
     state.selectedId = id;
@@ -485,13 +505,13 @@
       btn.type = "button";
       btn.setAttribute("data-slot", String(n));
       btn.appendChild(el("span", "no", n));
-      btn.appendChild(el("span", "nm", found ? found.no : "空"));
+      btn.appendChild(el("span", "nm", found ? found.no : T("admin.gallery.slotEmptyShort")));
       slotMap.appendChild(btn);
       if (found) occupied++;
     }
     occCount.textContent = String(occupied);
     emptyCount.textContent = String(9 - occupied);
-    spTag.textContent = "第 1–9 位";
+    spTag.textContent = T("admin.gallery.slotRangeTag");
   }
 
   function renderRecent() {
@@ -500,7 +520,7 @@
       return String(b.createdAt).localeCompare(String(a.createdAt));
     }).slice(0, 3);
     if (!list.length) {
-      recentList.appendChild(el("p", "empty empty--inline", "还没有藏品。"));
+      recentList.appendChild(el("p", "empty empty--inline", T("admin.gallery.recentEmpty")));
       return;
     }
     list.forEach(function (item) {
@@ -544,9 +564,9 @@
       state.pages = 1;
       state.selectedId = null;
       grid.replaceChildren();
-      showAuth("info", "尚未连接后台", "展柜列表需要管理令牌才能读取。点右上角「管理令牌」填入令牌后保存，页面会自动刷新。");
+      showAuth("info", T("admin.auth.notConnectedTitle"), T("admin.auth.notConnectedText"));
       authToken.hidden = false;
-      showState("LOCK", "需要管理令牌", "填好令牌后会自动读取展柜数据。", false);
+      showState("LOCK", T("admin.gallery.needTokenTitle"), T("admin.gallery.needTokenText"), false);
       renderAll();
       return;
     }
@@ -566,7 +586,7 @@
         if (res.status === 401) { authFailed(); return; }
         if (res.status === 503) { adminMissing(); return; }
         if (!res.ok) throw new Error("HTTP " + res.status);
-        if (!body || !Array.isArray(body.items)) throw new Error("接口响应缺少 items");
+        if (!body || !Array.isArray(body.items)) throw new Error(T("admin.auth.missingItems"));
         state.items = body.items;
         state.total = typeof body.total === "number" ? body.total : body.items.length;
         state.limit = typeof body.limit === "number" ? body.limit : state.limit;
@@ -584,8 +604,15 @@
       .catch(function (err) {
         setLoading(false);
         grid.replaceChildren();
-        showState("ERR", "读取失败", (err && err.message ? err.message : "网络异常") + " · 检查 Worker 与本地数据库是否在运行。", true);
-        toast("读取失败 · 请稍后重试");
+        showState(
+          "ERR",
+          T("admin.gallery.loadFail"),
+          T("admin.gallery.loadFailDetail", {
+            reason: err && err.message ? err.message : T("admin.auth.networkError")
+          }),
+          true
+        );
+        toast(T("admin.gallery.loadFailToast"));
       });
   }
 
@@ -633,13 +660,12 @@
     // 预览地址与前台展柜一致：按 mediaSize 取转换图（orig 时带 size=orig）。
     var src = contentSrc(mediaUrl(key), size);
     editPreview.hidden = false;
-    editPreviewText.textContent = key + " → " + src;
+    editPreviewText.textContent = sizeText(size);
     editPreviewImg.hidden = false;
     editPreviewImg.onload = function () { editPreviewImg.hidden = false; };
     editPreviewImg.onerror = function () {
       editPreviewImg.hidden = true;
-      editPreviewText.textContent =
-        key + " · " + sizeText(size) + " · 图片加载失败（key 可能不存在）";
+      editPreviewText.textContent = T("admin.gallery.previewFailed");
     };
     editPreviewImg.src = src;
   }
@@ -648,7 +674,7 @@
   function openMediaPicker() {
     var picker = window.MyonMediaPicker;
     if (!picker || typeof picker.open !== "function") {
-      toast("媒体选择器未加载，请刷新页面");
+      toast(T("admin.auth.pickerNotLoaded"));
       return;
     }
     picker.open({
@@ -667,7 +693,7 @@
         if (size) state.mediaSize = size;
         $("fMedia").value = item.key;
         updatePreview();
-        toast("已选藏品图片 · " + sizeText(state.mediaSize));
+        toast(T("admin.gallery.toastPickedMedia", { size: sizeText(state.mediaSize) }));
       }
     });
   }
@@ -677,8 +703,8 @@
     state.saving = false;
     if (catCombo) catCombo.close();
     editDlgTab.textContent = item ? "EDIT" : "NEW";
-    editDlgTitle.textContent = item ? "编辑藏品" : "新增藏品";
-    editMode.textContent = item ? "编辑现有藏品" : "新增后默认不上架";
+    editDlgTitle.textContent = item ? T("admin.gallery.dlgTitleEdit") : T("admin.gallery.dlgTitleNew");
+    editMode.textContent = "";
     $("fNo").value = item ? item.no : "";
     $("fName").value = item ? item.name : "";
     $("fCat").value = item ? item.category : defaultCategory();
@@ -693,7 +719,7 @@
     renderCatOptions();
     updatePreview();
     editSubmit.disabled = false;
-    editSubmit.textContent = "保存";
+    editSubmit.textContent = T("common.actions.save");
     if (typeof editDlg.showModal === "function") editDlg.showModal();
     $("fNo").focus();
   }
@@ -721,11 +747,11 @@
     };
   }
   function validateForm(data) {
-    if (!data.no) return { message: "编号不能为空。", field: "fNo" };
-    if (!data.name) return { message: "名称不能为空。", field: "fName" };
-    if (!data.category) return { message: "分类不能为空。", field: "fCat" };
+    if (!data.no) return { message: T("admin.gallery.errNoRequired"), field: "fNo" };
+    if (!data.name) return { message: T("admin.gallery.errNameRequired"), field: "fName" };
+    if (!data.category) return { message: T("admin.gallery.errCatRequired"), field: "fCat" };
     if (data.position < 0 || data.position > 9999) {
-      return { message: "排序需要是 0–9999 的整数。", field: "fPos" };
+      return { message: T("admin.gallery.errPosRange"), field: "fPos" };
     }
     return null;
   }
@@ -764,7 +790,7 @@
     hideFormError();
     state.saving = true;
     editSubmit.disabled = true;
-    editSubmit.textContent = "保存中…";
+    editSubmit.textContent = T("common.actions.saving");
 
     var editing = state.editing;
     var method = editing ? "PATCH" : "POST";
@@ -780,35 +806,46 @@
         if (result.status === 401) { closeEditor(); authFailed(); return; }
         if (result.status === 503) { closeEditor(); adminMissing(); return; }
         if (result.status === 409) {
-          showFormError("编号已被占用，换一个 NO。", "fNo");
+          showFormError(T("admin.gallery.errNoTaken"), "fNo");
           return;
         }
         if (result.status === 400) {
-          showFormError(issueText(result.body) || "字段校验未通过。", issueField(result.body));
+          showFormError(
+            issueText(result.body) || T("admin.gallery.errInvalidFields"),
+            issueField(result.body)
+          );
           return;
         }
         if (!result.ok) throw new Error("HTTP " + result.status);
         var item = result.body && result.body.item ? result.body.item : null;
         if (editing) {
-          toast("已保存 " + data.no + " · 前台同步");
+          toast(T("admin.gallery.toastSaved", { no: data.no }));
           if (item) state.selectedId = item.id;
         } else {
-          toast("已新增 " + data.no + (data.displayed ? " · 已上架" : " · 先未上架"));
+          toast(
+            T(data.displayed ? "admin.gallery.toastAddedOnline" : "admin.gallery.toastAddedOffline", {
+              no: data.no
+            })
+          );
           state.page = 1;
-          state.filter = "全部";
+          state.filter = ALL_CAT;
           if (item) state.selectedId = item.id;
         }
         closeEditor();
         loadData();
       })
       .catch(function (err) {
-        showFormError("保存失败：" + (err && err.message ? err.message : "网络异常"));
-        toast("保存失败 · 请重试");
+        showFormError(
+          T("admin.gallery.errSavePrefix", {
+            reason: err && err.message ? err.message : T("admin.auth.networkError")
+          })
+        );
+        toast(T("admin.gallery.errSaveToast"));
       })
       .then(function () {
         state.saving = false;
         editSubmit.disabled = false;
-        editSubmit.textContent = "保存";
+        editSubmit.textContent = T("common.actions.save");
       });
   }
 
@@ -828,15 +865,15 @@
         if (!result.ok) throw new Error("HTTP " + result.status);
         item.displayed = result.body && result.body.item ? !!result.body.item.displayed : next;
         renderAll();
-        toast(item.displayed ? "已上架 · 前台展柜可见" : "已下架 · 前台已撤下");
+        toast(item.displayed ? T("admin.gallery.toastOnline") : T("admin.gallery.toastOffline"));
       })
-      .catch(function () { toast("操作失败 · 请稍后重试"); });
+      .catch(function () { toast(T("admin.gallery.toastOpFail")); });
   }
 
   function askDelete(item) {
     if (!item) return;
     state.pendingDelete = item;
-    delDlgText.textContent = "删除 " + item.no + "「" + item.name + "」？删除后不可恢复，前台展柜会立刻撤下。";
+    delDlgText.textContent = T("admin.gallery.delConfirmText", { no: item.no, name: item.name });
     if (typeof delDlg.showModal === "function") delDlg.showModal();
   }
   function confirmDelete() {
@@ -854,12 +891,12 @@
         if (result.status === 401) { authFailed(); return; }
         if (result.status === 503) { adminMissing(); return; }
         if (!result.ok && result.status !== 404) throw new Error("HTTP " + result.status);
-        toast("已删除 " + item.no);
+        toast(T("admin.gallery.toastDeleted", { no: item.no }));
         if (state.selectedId === item.id) state.selectedId = null;
         if (state.items.length === 1 && state.page > 1) state.page -= 1;
         loadData();
       })
-      .catch(function () { toast("删除失败 · 请稍后重试"); });
+      .catch(function () { toast(T("admin.gallery.errDeleteToast")); });
   }
 
   /* ---------------- 事件绑定 ---------------- */
@@ -899,7 +936,7 @@
   });
 
   clearFilters.addEventListener("click", function () {
-    state.filter = "全部";
+    state.filter = ALL_CAT;
     state.sort = "slot";
     sortSelect.value = "slot";
     renderCats();
@@ -926,7 +963,7 @@
       if (state.items[i].position === slot) { found = state.items[i]; break; }
     }
     if (found) selectItem(found.id, true);
-    else toast("第 " + slot + " 位是空的 · 在编辑表单里改 position");
+    else toast(T("admin.gallery.toastSlotEmpty", { slot: slot }));
   });
 
   recentList.addEventListener("click", function (event) {

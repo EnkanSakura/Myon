@@ -9,6 +9,10 @@
      - 列表的筛选 / 排序 / 分页全部由服务端完成（全库筛选）。
      ========================================================================== */
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   /* ---------------- 常量与工具 ---------------- */
   var TOKEN_KEY = "myon-admin-token";
   var MAX_BYTES = 8 * 1024 * 1024;
@@ -17,15 +21,15 @@
   var CATEGORY_NAME_MAX = 24;
   var UNCATEGORIZED = "uncategorized";
   var UPLOAD_ERRORS = {
-    unsupported_type: "仅支持 JPEG / PNG / GIF / WebP / AVIF / SVG",
-    too_large: "转换后超过 8MB 上限",
-    empty_file: "文件是空的",
-    file_required: "没有选择文件",
-    invalid_form: "上传表单无效",
-    upload_failed: "服务端上传失败"
+    unsupported_type: T("admin.media.uploadErrors.unsupported_type"),
+    too_large: T("admin.media.uploadErrors.too_large"),
+    empty_file: T("admin.media.uploadErrors.empty_file"),
+    file_required: T("admin.media.uploadErrors.file_required"),
+    invalid_form: T("admin.media.uploadErrors.invalid_form"),
+    upload_failed: T("admin.media.uploadErrors.upload_failed")
   };
-  var AUTH_401 = "管理令牌无效";
-  var AUTH_503 = "服务端未配置管理令牌";
+  var AUTH_401 = T("admin.auth.invalidTitle");
+  var AUTH_503 = T("admin.mediaPicker.serverNoToken");
 
   var pageEl = document.querySelector(".page[data-api]");
   var API = pageEl ? pageEl.getAttribute("data-api") : "";
@@ -188,33 +192,33 @@
   function readJson(res) { return res.json().catch(function () { return {}; }); }
 
   function authFailed() {
-    showAuth("error", "管理令牌无效", "令牌被拒绝，请在右上角「管理令牌」里更新后重新读取。");
+    showAuth("error", T("admin.auth.invalidTitle"), T("admin.auth.invalidText"));
     authToken.hidden = false;
     empty.hidden = false;
     emptyReset.hidden = true;
-    emptyText.textContent = "未授权：管理令牌无效，重新保存令牌后再读取。";
+    emptyText.textContent = T("admin.auth.invalidEmpty");
     toast(AUTH_401);
   }
   function adminMissing() {
-    showAuth("warn", "服务端未配置管理令牌", "后台写接口暂时关闭，联系站点管理员配置后重新加载页面。");
+    showAuth("warn", T("admin.auth.readOnlyTitle"), T("admin.auth.readOnlyText"));
     empty.hidden = false;
     emptyReset.hidden = true;
-    emptyText.textContent = "接口未开放：服务端没有配置管理令牌。";
+    emptyText.textContent = T("admin.auth.readOnlyEmpty");
     toast(AUTH_503);
   }
 
   /** 接口错误 → 可读中文：优先服务端 message / zod issues，其次回退。 */
   function serverMessage(body, fallback) {
-    if (!body) return fallback || "请求失败";
+    if (!body) return fallback || T("admin.media.requestFailed");
     if (typeof body.message === "string" && body.message) return body.message;
     if (body.issues && body.issues.length) {
       return body.issues.map(function (issue) {
-        return (issue.path || "字段") + "：" + issue.message;
+        return (issue.path || T("admin.auth.fieldDefault")) + "：" + issue.message;
       }).join("；");
     }
-    if (body.error === "name_taken") return "已有同名分类";
-    if (body.error === "not_found") return "资源不存在，可能已被删除";
-    return fallback || "请求失败";
+    if (body.error === "name_taken") return T("admin.media.nameTaken");
+    if (body.error === "not_found") return T("admin.media.notFound");
+    return fallback || T("admin.media.requestFailed");
   }
 
   /* ---------------- 展示工具 ---------------- */
@@ -305,7 +309,7 @@
     if (includeEmpty) {
       var opt = document.createElement("option");
       opt.value = "";
-      opt.textContent = "未分类";
+      opt.textContent = T("admin.media.uncategorized");
       frag.appendChild(opt);
     }
     each(state.categories, function (cat) {
@@ -336,7 +340,7 @@
     if (!catChips) return;
     var entries = [];
     var unc = typeof state.uncategorizedCount === "number" ? state.uncategorizedCount : 0;
-    entries.push({ id: UNCATEGORIZED, name: "未分类", count: unc });
+    entries.push({ id: UNCATEGORIZED, name: T("admin.media.uncategorized"), count: unc });
     each(state.categories, function (cat) {
       var count = typeof cat.count === "number" ? cat.count : 0;
       entries.push({ id: cat.id, name: cat.name, count: count });
@@ -371,7 +375,11 @@
       ? state.stats.media.total
       : state.total;
     sumFiles.textContent = String(total);
-    stLine.textContent = "图片 " + counts.img + " · 其它 " + counts.att + " · 合计 " + sizeLabel(counts.size);
+    stLine.textContent = T("admin.media.summaryLine", {
+      img: counts.img,
+      att: counts.att,
+      size: sizeLabel(counts.size)
+    });
     stCount.textContent = String(counts.all);
     var pct = counts.all ? Math.round((counts.img / counts.all) * 100) : 0;
     stImgSeg.style.width = pct + "%";
@@ -388,10 +396,10 @@
   function paintFilterCount() {
     if (!fbCount) return;
     if (refreshing) {
-      fbCount.textContent = "刷新中…";
+      fbCount.textContent = T("admin.media.refreshing");
       return;
     }
-    fbCount.textContent = "全库筛选：" + state.total + " 个";
+    fbCount.textContent = T("admin.media.shownCount", { total: state.total });
   }
 
   function paintPager() {
@@ -446,11 +454,11 @@
       emptyReset.hidden = false;
       var filtered = state.category !== UNCATEGORIZED || !!state.q;
       if (filtered) {
-        emptyText.textContent = "没有符合条件的文件。换个分类或关键词试试。";
-        emptyReset.textContent = "清除筛选";
+        emptyText.textContent = T("admin.media.emptyDefault");
+        emptyReset.textContent = T("common.actions.clearFilter");
       } else {
-        emptyText.textContent = "媒体库还是空的，先上传一张图片。";
-        emptyReset.textContent = "选择文件上传";
+        emptyText.textContent = T("admin.media.emptyLibrary");
+        emptyReset.textContent = T("admin.media.selectFileBtn");
       }
     } else {
       empty.hidden = true;
@@ -461,7 +469,7 @@
   function attBox(item) {
     var box = el("div", "matt");
     box.appendChild(el("b", "", extLabel(item)));
-    box.appendChild(el("span", "", item.mime || "文件"));
+    box.appendChild(el("span", "", item.mime || T("admin.media.fileFallback")));
     return box;
   }
 
@@ -480,7 +488,7 @@
     box.type = "checkbox";
     box.className = "mcheck";
     box.checked = checked;
-    box.setAttribute("aria-label", "选择 " + (item.filename || item.key));
+    box.setAttribute("aria-label", T("admin.media.selectCardAria", { name: item.filename || item.key }));
     box.addEventListener("change", function () {
       if (box.checked) state.selected[item.id] = true;
       else delete state.selected[item.id];
@@ -506,19 +514,21 @@
     var catBadge = el(
       "span",
       "mcat" + (item.categoryId ? "" : " is-empty"),
-      item.categoryName || "未分类"
+      item.categoryName || T("admin.media.uncategorized")
     );
-    catBadge.title = item.categoryId ? "分类：" + item.categoryName : "未分类";
+    catBadge.title = item.categoryId
+      ? T("admin.media.catTitle", { name: item.categoryName })
+      : T("admin.media.uncategorized");
     thumb.appendChild(catBadge);
 
     var mover = el("div", "mover");
-    var copyBtn = el("button", "mo", "复制链接");
+    var copyBtn = el("button", "mo", T("common.actions.copyLink"));
     copyBtn.type = "button";
     copyBtn.setAttribute("data-act", "copy");
-    var metaBtn = el("button", "mo", "分类/别名");
+    var metaBtn = el("button", "mo", T("admin.media.opMeta"));
     metaBtn.type = "button";
     metaBtn.setAttribute("data-act", "meta");
-    var delBtn = el("button", "mo mo--del", "删除");
+    var delBtn = el("button", "mo mo--del", T("common.actions.delete"));
     delBtn.type = "button";
     delBtn.setAttribute("data-act", "del");
     mover.appendChild(copyBtn);
@@ -527,7 +537,7 @@
     thumb.appendChild(mover);
 
     var meta = el("div", "mmeta");
-    meta.appendChild(el("span", "mname", item.filename || item.key || "未命名"));
+    meta.appendChild(el("span", "mname", item.filename || item.key || T("admin.media.unnamed")));
     var aliases = item.aliases || [];
     if (aliases.length) {
       var aliasWrap = el("div", "mtags");
@@ -538,7 +548,7 @@
     }
     var sub = el("span", "msub");
     sub.appendChild(el("span", "", sizeLabel(item.size) + " · " + dateTimeLabel(item.createdAt)));
-    sub.appendChild(el("span", "mref", item.mime || "文件"));
+    sub.appendChild(el("span", "mref", item.mime || T("admin.media.fileFallback")));
     meta.appendChild(sub);
 
     card.appendChild(thumb);
@@ -687,9 +697,9 @@
   function loadData() {
     if (!hasAuth()) {
       setLoading(false);
-      showAuth("info", "尚未连接后台", "媒体库需要管理令牌才能读取。点右上角「管理令牌」填入令牌后保存，页面会自动刷新。");
+      showAuth("info", T("admin.auth.notConnectedTitle"), T("admin.auth.notConnectedText"));
       authToken.hidden = false;
-      lockView("需要管理令牌", "填好令牌后会自动读取媒体库。");
+      lockView(T("admin.media.needTokenTitle"), T("admin.media.needTokenText"));
       paintFilterCount();
       return;
     }
@@ -716,10 +726,18 @@
         if (seq !== listSeq) return;
         var res = result.res;
         var body = result.body;
-        if (res.status === 401) { authFailed(); lockView("未授权", "令牌无效"); return; }
-        if (res.status === 503) { adminMissing(); lockView("接口未开放", "服务端没有配置管理令牌"); return; }
+        if (res.status === 401) {
+          authFailed();
+          lockView(T("admin.media.unauthTitle"), T("admin.media.unauthText"));
+          return;
+        }
+        if (res.status === 503) {
+          adminMissing();
+          lockView(T("admin.media.serviceUnavailTitle"), T("admin.media.serviceUnavailText"));
+          return;
+        }
         if (!res.ok) throw new Error("HTTP " + res.status);
-        if (!body || !Array.isArray(body.items)) throw new Error("接口响应缺少 items");
+        if (!body || !Array.isArray(body.items)) throw new Error(T("admin.auth.missingItems"));
         listCacheSet(url, body);
         listStale = false;
         applyListBody(body, true);
@@ -729,16 +747,18 @@
         setLoading(false);
         if (state.items.length > 0) {
           // 失败时保留旧快照和查询上下文，只就近提示，不把可用结果换成空态
-          toast("读取失败 · 已保留上次结果，稍后重试");
+          toast(T("admin.media.loadFailKeepToast"));
           return;
         }
         grid.replaceChildren();
         empty.hidden = false;
         emptyReset.hidden = false;
-        emptyReset.textContent = "重新读取";
-        emptyText.textContent = "读取失败：" + (err && err.message ? err.message : "网络异常") + " · 检查网络或服务端状态后重试。";
+        emptyReset.textContent = T("admin.media.loadFailRetry");
+        emptyText.textContent = T("admin.media.loadFailEmpty", {
+          reason: err && err.message ? err.message : T("admin.auth.networkError")
+        });
         paintFilterCount();
-        toast("读取失败 · 请稍后重试");
+        toast(T("admin.media.loadFailToast"));
       });
   }
 
@@ -769,19 +789,19 @@
       input.maxLength = CATEGORY_NAME_MAX;
       input.spellcheck = false;
       input.autocomplete = "off";
-      input.setAttribute("aria-label", "分类名称");
+      input.setAttribute("aria-label", T("admin.media.catNameAria"));
       input.addEventListener("input", function () {
         catErr.hidden = true;
       });
       row.appendChild(input);
-      row.appendChild(catActBtn("rename", "保存"));
+      row.appendChild(catActBtn("rename", T("common.actions.save")));
       var up = catActBtn("up", "↑");
       if (index === 0) up.disabled = true;
       row.appendChild(up);
       var down = catActBtn("down", "↓");
       if (index === cats.length - 1) down.disabled = true;
       row.appendChild(down);
-      row.appendChild(catActBtn("del", "删除"));
+      row.appendChild(catActBtn("del", T("common.actions.delete")));
       frag.appendChild(row);
     });
     catList.appendChild(frag);
@@ -791,17 +811,17 @@
     if (!catErr) return;
     catErr.textContent = text;
     catErr.hidden = false;
-    catState.textContent = "操作失败";
+    catState.textContent = T("admin.media.opFailed");
   }
 
   function openCatDlg() {
     if (!hasAuth()) {
-      toast("需要管理令牌才能管理分类");
+      toast(T("admin.media.needTokenCat"));
       return;
     }
     catErr.hidden = true;
     catErr.textContent = "";
-    catState.textContent = "分类只存在 D1 · 图片 URL 不变";
+    catState.textContent = "";
     renderCatList();
     if (typeof catDlg.showModal === "function") {
       if (!catDlg.open) catDlg.showModal();
@@ -838,17 +858,17 @@
     if (!catName) return;
     var name = catName.value.trim();
     if (!name) {
-      showCatError("分类名不能为空");
+      showCatError(T("admin.media.catNameRequired"));
       catName.focus();
       return;
     }
     if (name.length > CATEGORY_NAME_MAX) {
-      showCatError("分类名最多 " + CATEGORY_NAME_MAX + " 字");
+      showCatError(T("admin.media.catNameMax", { max: CATEGORY_NAME_MAX }));
       catName.focus();
       return;
     }
     catAdd.disabled = true;
-    catState.textContent = "添加中…";
+    catState.textContent = T("admin.media.adding");
     request("POST", CATEGORIES_API, { name: name })
       .then(function (res) {
         return readJson(res).then(function (payload) { return { res: res, body: payload }; });
@@ -857,19 +877,19 @@
         if (result.res.status === 401) { closeCatDlg(); authFailed(); return; }
         if (result.res.status === 503) { closeCatDlg(); adminMissing(); return; }
         if (!result.res.ok) {
-          showCatError(serverMessage(result.body, "添加分类失败"));
+          showCatError(serverMessage(result.body, T("admin.media.addCatFail")));
           return;
         }
         var item = result.body && result.body.item;
-        if (!item) throw new Error("接口响应缺少 item");
+        if (!item) throw new Error(T("admin.media.missingItem"));
         catName.value = "";
         catErr.hidden = true;
-        catState.textContent = "已添加「" + item.name + "」";
-        toast("已添加分类 · " + item.name);
+        catState.textContent = T("admin.media.addedCat", { name: item.name });
+        toast(T("admin.media.toastAddedCat", { name: item.name }));
         loadData();
       })
       .catch(function (err) {
-        showCatError((err && err.message) || "添加失败");
+        showCatError((err && err.message) || T("admin.media.addFail"));
       })
       .then(function () {
         catAdd.disabled = false;
@@ -881,30 +901,30 @@
     var input = row.querySelector(".cat-name");
     var name = input ? input.value.trim() : "";
     if (!name) {
-      showCatError("分类名不能为空");
+      showCatError(T("admin.media.catNameRequired"));
       if (input) input.focus();
       return;
     }
     if (name.length > CATEGORY_NAME_MAX) {
-      showCatError("分类名最多 " + CATEGORY_NAME_MAX + " 字");
+      showCatError(T("admin.media.catNameMax", { max: CATEGORY_NAME_MAX }));
       if (input) input.focus();
       return;
     }
-    catState.textContent = "保存分类名…";
+    catState.textContent = T("admin.media.renaming");
     patchCategory(id, { name: name })
       .then(function (result) {
         if (!result) return;
         if (!result.res.ok) {
-          showCatError(serverMessage(result.body, "改名失败"));
+          showCatError(serverMessage(result.body, T("admin.media.renameFail")));
           return;
         }
         catErr.hidden = true;
-        catState.textContent = "已改名为「" + name + "」";
-        toast("分类已改名 · " + name);
+        catState.textContent = T("admin.media.renamedCat", { name: name });
+        toast(T("admin.media.toastRenamedCat", { name: name }));
         loadData();
       })
       .catch(function () {
-        showCatError("改名失败 · 请重试");
+        showCatError(T("admin.media.renameFailRetry"));
       });
   }
 
@@ -928,7 +948,7 @@
     });
     state.categories = list;
     renderCatList();
-    catState.textContent = "保存顺序…";
+    catState.textContent = T("admin.media.reordering");
 
     var chain = Promise.resolve();
     var failed = false;
@@ -939,7 +959,7 @@
           if (!result) { failed = true; return null; }
           if (!result.res.ok) {
             failed = true;
-            showCatError(serverMessage(result.body, "排序保存失败"));
+            showCatError(serverMessage(result.body, T("admin.media.reorderFail")));
           }
           return null;
         });
@@ -949,11 +969,11 @@
       .then(function () {
         if (failed) return;
         catErr.hidden = true;
-        catState.textContent = "顺序已保存";
+        catState.textContent = T("admin.media.reordered");
         loadData();
       })
       .catch(function () {
-        showCatError("排序保存失败 · 请重试");
+        showCatError(T("admin.media.reorderFailed"));
       });
   }
 
@@ -961,8 +981,7 @@
     var cat = categoryById(row.getAttribute("data-id"));
     if (!cat) return;
     state.pendingCatDelete = cat;
-    catDelText.textContent =
-      "删除分类「" + cat.name + "」？该分类下的图片会移到「未分类」，图片文件不会被删除。";
+    catDelText.textContent = T("admin.media.catDelPrompt", { name: cat.name });
     if (typeof catDelDlg.showModal === "function") {
       if (!catDelDlg.open) catDelDlg.showModal();
     } else if (window.confirm(catDelText.textContent)) {
@@ -978,7 +997,7 @@
     }
     if (!cat) return;
     catDelOk.disabled = true;
-    catState.textContent = "删除分类…";
+    catState.textContent = T("admin.media.deletingCat");
     request("DELETE", CATEGORIES_API + "/" + encodeURIComponent(cat.id))
       .then(function (res) {
         return readJson(res).then(function (payload) { return { res: res, body: payload }; });
@@ -987,7 +1006,7 @@
         if (result.res.status === 401) { closeCatDlg(); authFailed(); return; }
         if (result.res.status === 503) { closeCatDlg(); adminMissing(); return; }
         if (!result.res.ok && result.res.status !== 404) {
-          showCatError(serverMessage(result.body, "删除分类失败"));
+          showCatError(serverMessage(result.body, T("admin.media.delCatFail")));
           return;
         }
         var kept = [];
@@ -1000,12 +1019,12 @@
         renderCatChips();
         renderCatSelects();
         catErr.hidden = true;
-        catState.textContent = "已删除分类「" + cat.name + "」";
-        toast("已删除分类 · 图片移到未分类");
+        catState.textContent = T("admin.media.deletedCat", { name: cat.name });
+        toast(T("admin.media.toastDeletedCat"));
         loadData();
       })
       .catch(function () {
-        showCatError("删除分类失败 · 请重试");
+        showCatError(T("admin.media.delCatFailRetry"));
       })
       .then(function () {
         catDelOk.disabled = false;
@@ -1016,20 +1035,21 @@
   function showMetaError(text) {
     metaErr.textContent = text;
     metaErr.hidden = false;
-    metaState.textContent = "保存失败";
+    metaState.textContent = T("admin.media.saveFail");
   }
 
   function openMeta(item) {
     if (!item) return;
     state.pendingMeta = item;
-    metaTarget.textContent = (item.filename || item.key) + " · " + (item.categoryName || "未分类");
+    metaTarget.textContent =
+      (item.filename || item.key) + " · " + (item.categoryName || T("admin.media.uncategorized"));
     fillCategorySelect(metaCategory, item.categoryId || "", true);
     metaAliases.value = (item.aliases || []).join("、");
     metaErr.textContent = "";
     metaErr.hidden = true;
-    metaState.textContent = "只改 D1 元数据 · 图片 URL 不变";
+    metaState.textContent = "";
     metaSave.disabled = false;
-    metaSave.textContent = "保存";
+    metaSave.textContent = T("common.actions.save");
     if (typeof metaDlg.showModal === "function") {
       if (!metaDlg.open) metaDlg.showModal();
     } else {
@@ -1063,7 +1083,7 @@
     if (!item) return;
     var aliases = parseAliasesInput(metaAliases.value);
     if (aliases.length > ALIAS_MAX_COUNT) {
-      showMetaError("别名最多 " + ALIAS_MAX_COUNT + " 个，现在 " + aliases.length + " 个");
+      showMetaError(T("admin.media.aliasTooMany", { max: ALIAS_MAX_COUNT, count: aliases.length }));
       return;
     }
     var tooLong = null;
@@ -1071,14 +1091,14 @@
       if (!tooLong && alias.length > ALIAS_MAX_LENGTH) tooLong = alias;
     });
     if (tooLong) {
-      showMetaError("单个别名最多 " + ALIAS_MAX_LENGTH + " 字：" + tooLong);
+      showMetaError(T("admin.media.aliasTooLong", { max: ALIAS_MAX_LENGTH, alias: tooLong }));
       return;
     }
 
     var categoryId = metaCategory.value || null;
     metaSave.disabled = true;
-    metaSave.textContent = "保存中…";
-    metaState.textContent = "正在写入 D1 元数据…";
+    metaSave.textContent = T("common.actions.saving");
+    metaState.textContent = T("admin.media.savingMeta");
 
     request("PATCH", API + "/" + encodeURIComponent(item.id), {
       categoryId: categoryId,
@@ -1091,11 +1111,13 @@
         if (result.res.status === 401) { closeMeta(); authFailed(); return; }
         if (result.res.status === 503) { closeMeta(); adminMissing(); return; }
         if (!result.res.ok) {
-          showMetaError(serverMessage(result.body, "保存失败（HTTP " + result.res.status + "）"));
+          showMetaError(
+            serverMessage(result.body, T("admin.media.saveFailHttp", { status: result.res.status }))
+          );
           return;
         }
         var next = result.body && result.body.item;
-        if (!next) throw new Error("接口响应缺少 item");
+        if (!next) throw new Error(T("admin.media.missingItem"));
         for (var i = 0; i < state.items.length; i++) {
           if (state.items[i].id === next.id) {
             state.items[i] = next;
@@ -1104,15 +1126,15 @@
         }
         closeMeta();
         renderGrid();
-        toast("已保存 · " + (next.categoryName || "未分类"));
+        toast(T("admin.media.savedMeta", { category: next.categoryName || T("admin.media.uncategorized") }));
         loadData();
       })
       .catch(function (err) {
-        showMetaError((err && err.message) || "网络异常");
+        showMetaError((err && err.message) || T("admin.auth.networkError"));
       })
       .then(function () {
         metaSave.disabled = false;
-        metaSave.textContent = "保存";
+        metaSave.textContent = T("common.actions.save");
       });
   }
 
@@ -1121,8 +1143,8 @@
     if (!items.length) return;
     state.pendingDelete = items.slice();
     delDlgText.textContent = items.length === 1
-      ? "删除 " + (items[0].filename || items[0].key) + "？文件会被删除，引用它的图片会失效。"
-      : "删除选中的 " + items.length + " 个文件？删除后不可恢复。";
+      ? T("admin.media.delSingle", { name: items[0].filename || items[0].key })
+      : T("admin.media.delMulti", { count: items.length });
     if (typeof delDlg.showModal === "function") delDlg.showModal();
   }
 
@@ -1142,9 +1164,11 @@
     function finish() {
       state.busy = false;
       if (authStopped) return;
-      toast(failed
-        ? "已删除 " + deleted + " 个，失败 " + failed + " 个"
-        : "已删除 " + deleted + " 个文件");
+      toast(
+        failed
+          ? T("admin.media.delPartialToast", { deleted: deleted, failed: failed })
+          : T("admin.media.delDoneToast", { deleted: deleted })
+      );
       if (state.items.length === list.length && state.page > 1) state.page -= 1;
       loadData();
     }
@@ -1176,21 +1200,26 @@
     var shown = label || (text.length > 90 ? text.slice(0, 90) + "…" : text);
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(function () {
-        toast("已复制 · " + shown);
+        toast(T("admin.media.copied", { url: shown }));
       }, function () {
-        toast("复制失败 · " + shown);
+        toast(T("admin.media.copyFailed", { url: shown }));
       });
     } else {
-      toast("链接 · " + shown);
+      toast(T("admin.media.linkLabel", { url: shown }));
     }
   }
 
   /* ---------------- 上传 ---------------- */
   function setUploading(on) {
     btnUpload.disabled = on;
-    btnUpload.innerHTML = on
-      ? "上传中…"
-      : '上传 <span class="ar" aria-hidden="true">＋</span>';
+    if (on) {
+      btnUpload.textContent = T("admin.media.uploadingBtn");
+    } else {
+      btnUpload.replaceChildren(document.createTextNode(T("admin.media.actUpload") + " "));
+      var plus = el("span", "ar", "＋");
+      plus.setAttribute("aria-hidden", "true");
+      btnUpload.appendChild(plus);
+    }
     fileInput.disabled = on;
     if (uploadCategory) uploadCategory.disabled = on;
     if (btnCats) btnCats.disabled = on;
@@ -1203,7 +1232,7 @@
     var fill = el("span", "up-fill");
     track.appendChild(fill);
     row.appendChild(track);
-    var status = el("span", "up-st", "等待中");
+    var status = el("span", "up-st", T("admin.media.waiting"));
     row.appendChild(status);
     row._fill = fill;
     row._status = status;
@@ -1228,7 +1257,7 @@
       var pct = Math.round((event.loaded / event.total) * 100);
       onProgress(Math.max(0, Math.min(100, pct)));
     };
-    xhr.onerror = function () { done("网络中断"); };
+    xhr.onerror = function () { done(T("admin.media.networkInterrupted")); };
     xhr.onload = function () {
       var body = {};
       try { body = JSON.parse(xhr.responseText || "{}"); } catch (e) {}
@@ -1236,7 +1265,7 @@
       if (xhr.status === 503) { adminMissing(); done(AUTH_503); return; }
       if (xhr.status === 201 && body.item) { done(null); return; }
       var code = body && body.error;
-      done(UPLOAD_ERRORS[code] || ("上传失败（HTTP " + xhr.status + "）"));
+      done(UPLOAD_ERRORS[code] || T("admin.media.uploadFailHttp", { status: xhr.status }));
     };
     var form = new FormData();
     form.append("file", file, file.name);
@@ -1246,7 +1275,7 @@
 
   function uploadFiles(files) {
     if (state.busy) {
-      toast("正在上传，请稍候");
+      toast(T("admin.media.uploadingWait"));
       return;
     }
     state.busy = true;
@@ -1265,7 +1294,7 @@
       state.busy = false;
       setUploading(false);
       if (authStopped) return;
-      toast("上传结束 · 成功 " + ok + " 张，失败 " + failed + " 张");
+      toast(T("admin.media.uploadDone", { ok: ok, failed: failed }));
       if (ok > 0) {
         // 新文件只在服务端：列表缓存失效后重读第一页
         invalidateList();
@@ -1287,42 +1316,42 @@
       var row = addUploadRow(file);
       if (!file.size) {
         failed++;
-        setRow(row, "失败 · " + UPLOAD_ERRORS.empty_file, "is-err", 0);
+        setRow(row, T("admin.media.failedPrefix", { reason: UPLOAD_ERRORS.empty_file }), "is-err", 0);
         next();
         return;
       }
       if (file.size > 20 * 1024 * 1024) {
         failed++;
-        setRow(row, "失败 · 源文件超过 20MB", "is-err", 0);
+        setRow(row, T("admin.media.failedTooLarge"), "is-err", 0);
         next();
         return;
       }
       if (!uploader) {
         failed++;
-        setRow(row, "失败 · 上传组件未加载", "is-err", 0);
+        setRow(row, T("admin.media.failedNoUploader"), "is-err", 0);
         next();
         return;
       }
 
-      setRow(row, "转换中…", null, 0);
+      setRow(row, T("admin.media.converting"), null, 0);
       uploader
         .prepareImage(file, { gifApi: GIF_API })
         .then(function (prepared) {
           if (prepared.size > MAX_BYTES) {
             throw new Error(UPLOAD_ERRORS.too_large);
           }
-          setRow(row, "上传中 0%", null, 0);
+          setRow(row, T("admin.media.uploadingPct", { pct: 0 }), null, 0);
           return new Promise(function (resolve) {
             xhrUpload(prepared, categoryId, function (pct) {
-              setRow(row, "上传中 " + pct + "%", null, pct);
+              setRow(row, T("admin.media.uploadingPct", { pct: pct }), null, pct);
             }, function (error) {
               if (error) {
                 failed++;
-                setRow(row, "失败 · " + error, "is-err", 100);
+                setRow(row, T("admin.media.failedPrefix", { reason: error }), "is-err", 100);
                 if (error === AUTH_401 || error === AUTH_503) authStopped = true;
               } else {
                 ok++;
-                setRow(row, "完成", "is-ok", 100);
+                setRow(row, T("admin.media.done"), "is-ok", 100);
               }
               resolve();
             });
@@ -1332,7 +1361,9 @@
           failed++;
           setRow(
             row,
-            "失败 · " + ((error && error.message) || "转换失败"),
+            T("admin.media.failedPrefix", {
+              reason: (error && error.message) || T("admin.media.convertFail")
+            }),
             "is-err",
             0,
           );
@@ -1466,7 +1497,7 @@
       if (btn.getAttribute("data-act") === "copy") {
         copyText(
           items.map(function (item) { return absoluteUrl(item.key); }).join("\n"),
-          items.length + " 个链接"
+          T("admin.media.batchLinksLabel", { count: items.length })
         );
       } else {
         askDelete(items);

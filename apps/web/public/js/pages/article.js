@@ -23,14 +23,17 @@
   var toast = document.getElementById('toast'), timer;
   function showToast(text){ toast.textContent = text; toast.classList.add('show'); clearTimeout(timer); timer = setTimeout(function(){ toast.classList.remove('show'); }, 3200); }
 
+  function T(key, params){ return window.MyonI18n ? window.MyonI18n.t(key, params) : key; }
+
   Array.prototype.forEach.call(document.querySelectorAll('.code-h'), function(h){
     var btn = document.createElement('button');
-    btn.type = 'button'; btn.className = 'copy'; btn.textContent = '复制';
+    btn.type = 'button'; btn.className = 'copy'; btn.textContent = T('common.actions.copy');
     btn.addEventListener('click', function(){
       var pre = h.parentElement.querySelector('pre');
       var text = pre ? pre.innerText : '';
       if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text); }
-      showToast('已复制：' + (h.querySelector('.fname') ? h.querySelector('.fname').textContent : '代码'));
+      var name = h.querySelector('.fname') ? h.querySelector('.fname').textContent : T('site.article.codeFallback');
+      showToast(T('site.article.copiedToast', { name: name }));
     });
     h.appendChild(btn);
   });

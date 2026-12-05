@@ -5,7 +5,7 @@ import { env } from 'cloudflare:workers';
 import app from '@myon/back';
 import type { AppBindings } from '@myon/back/types';
 import type { SiteStats, TrafficDay, TrafficSummary } from '@myon/shared';
-import { apiBasePath } from '@myon/shared';
+import { apiBasePath, getMessages, t } from '@myon/shared';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 
 const bindings = env as unknown as AppBindings;
@@ -58,7 +58,7 @@ const bangumi = stats?.bangumi ?? { total: 0, watching: 0 };
 const categories = stats?.categories ?? { posts: [], moments: [] };
 
 /* ---------------- 日期：Asia/Shanghai = UTC+8，无夏令时 ---------------- */
-const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+const weekdays = getMessages().common.weekdays;
 const SHANGHAI_OFFSET = 8 * 60 * 60 * 1000;
 
 /** 把 UTC 时刻换算成北京时间的年月日时分与周几（0 = 周日）。 */
@@ -86,7 +86,11 @@ function formatStamp(value: string | null | undefined): string {
 }
 
 const pageToday = shanghaiParts(new Date());
-const headerDate = `${pageToday.year} 年 ${pageToday.month} 月 ${pageToday.day} 日`;
+const headerDate = t('admin.overview.dateHeader', {
+  year: pageToday.year,
+  month: pageToday.month,
+  day: pageToday.day,
+});
 const headerWeekday = weekdays[(pageToday.weekday + 6) % 7];
 const lastUpdatedText = formatStamp(stats?.lastUpdated);
 
@@ -226,24 +230,33 @@ const peakIndex = days.reduce(
 const peakDay = days[peakIndex];
 const peakText =
   peakPv > 0
-    ? `峰值 ${num(peakPv)} · ${peakDay.date.slice(5).replace('-', '.')} · ${
-        weekdays[weekdayOf(peakDay.date)]
-      }`
-    : '峰值 0 · 暂无访问';
+    ? t('admin.overview.chartPeak', {
+        pv: num(peakPv),
+        date: peakDay.date.slice(5).replace('-', '.'),
+        weekday: weekdays[weekdayOf(peakDay.date)],
+      })
+    : t('admin.overview.chartPeakZero');
 
 const compactMd = (date: string) =>
   `${Number(date.slice(5, 7))}.${date.slice(8, 10)}`;
 const monthDay = (date: string) =>
-  `${Number(date.slice(5, 7))} 月 ${Number(date.slice(8, 10))} 日`;
+  t('admin.overview.chartMonthDay', {
+    month: Number(date.slice(5, 7)),
+    day: Number(date.slice(8, 10)),
+  });
 
-const chartDesc = `${monthDay(days[0].date)} 至 ${monthDay(lastPoint.date)}，PV 合计 ${num(
-  totals.pv,
-)}，UV 合计 ${num(totals.uv)}；今日进行中，累计 ${num(todayDay.pv)} PV。`;
+const chartDesc = t('admin.overview.chartDesc', {
+  start: monthDay(days[0].date),
+  end: monthDay(lastPoint.date),
+  pv: num(totals.pv),
+  uv: num(totals.uv),
+  todayPv: num(todayDay.pv),
+});
 ---
 
 <AdminLayout
-  title="总览"
-  crumb="总览"
+  title={t('admin.overview.title')}
+  crumb={t('admin.overview.title')}
   active="overview"
 >
 <div
@@ -261,10 +274,10 @@ const chartDesc = `${monthDay(days[0].date)} 至 ${monthDay(lastPoint.date)}，P
       <div class="ph-l">
         <div class="kicker">
           <span class="sticker">CONSOLE · 08</span>
-          <span class="sticker sticker--paper">本日进行</span>
+          <span class="sticker sticker--paper">{t('admin.overview.kickerPaper')}</span>
         </div>
-        <h1>总览<span class="dot">。</span></h1>
-        <p class="pdate">{headerDate} <span class="sep">·</span> {headerWeekday} <span class="sep">·</span> 最后更新 {lastUpdatedText} <span class="sep">·</span> 近 {dayCount} 天 PV <b id="pdatePv">{num(totals.pv)}</b> <span class="sep">·</span> UV <b id="pdateUv">{num(totals.uv)}</b></p>
+        <h1>{t('admin.overview.title')}<span class="dot">。</span></h1>
+        <p class="pdate">{headerDate} <span class="sep">·</span> {headerWeekday} <span class="sep">·</span> {t('admin.overview.lastUpdated', { time: lastUpdatedText })} <span class="sep">·</span> {t('admin.overview.recentTraffic', { days: dayCount })} <b id="pdatePv">{num(totals.pv)}</b> <span class="sep">·</span> UV <b id="pdateUv">{num(totals.uv)}</b></p>
       </div>
 
       <div class="ph-r">
@@ -272,8 +285,8 @@ const chartDesc = `${monthDay(days[0].date)} 至 ${monthDay(lastPoint.date)}，P
           <span class="lamp-tab">MAINTENANCE</span>
           <span class="lamp-sq" aria-hidden="true"></span>
           <span class="lamp-txt">
-            <span class="lamp-k">维护模式 / MAINTENANCE</span>
-            <span class="lamp-v" id="maintV">{maintenanceEnabled ? '维护中 · 访客看到维护页' : '营业中 · 访客可访问'}</span>
+            <span class="lamp-k">{t('admin.overview.maintLabel')}</span>
+            <span class="lamp-v" id="maintV">{maintenanceEnabled ? t('admin.overview.maintOn') : t('admin.overview.maintOff')}</span>
           </span>
           <button
             class="switch"
@@ -281,7 +294,7 @@ const chartDesc = `${monthDay(days[0].date)} 至 ${monthDay(lastPoint.date)}，P
             type="button"
             role="switch"
             aria-checked={maintenanceEnabled ? 'false' : 'true'}
-            aria-label="站点营业"
+            aria-label={t('admin.overview.maintSwitchAria')}
             data-on={maintenanceEnabled ? 'false' : 'true'}
           >
             <span class="track"><span class="knob"></span></span>
@@ -289,9 +302,9 @@ const chartDesc = `${monthDay(days[0].date)} 至 ${monthDay(lastPoint.date)}，P
         </div>
 
         <div class="acts">
-          <a class="btn btn--pink" href="/admin/articles">写文章 <span class="ar" aria-hidden="true">＋</span></a>
-          <a class="btn" href="/admin/moments">发动态</a>
-          <a class="btn" href="/admin/media">上传图片</a>
+          <a class="btn btn--pink" href="/admin/articles">{t('admin.overview.actWrite')} <span class="ar" aria-hidden="true">＋</span></a>
+          <a class="btn" href="/admin/moments">{t('admin.overview.actMoment')}</a>
+          <a class="btn" href="/admin/media">{t('admin.overview.actUpload')}</a>
         </div>
       </div>
     </header>
@@ -303,38 +316,38 @@ const chartDesc = `${monthDay(days[0].date)} 至 ${monthDay(lastPoint.date)}，P
         <b id="overviewNoticeTitle"></b>
         <p id="overviewNoticeText"></p>
       </div>
-      <button class="notice-btn" id="overviewTokenBtn" type="button" data-token-open hidden>管理令牌</button>
-      <button class="notice-btn" id="overviewRetryBtn" type="button" hidden>重试</button>
+      <button class="notice-btn" id="overviewTokenBtn" type="button" data-token-open hidden>{t('admin.layout.tokenLabel')}</button>
+      <button class="notice-btn" id="overviewRetryBtn" type="button" hidden>{t('common.actions.retry')}</button>
     </div>
 
     <!-- ---------- 指标 ---------- -->
-    <section class="metrics" aria-label="站点指标">
+    <section class="metrics" aria-label={t('admin.overview.metricsAria')}>
       <div class="metric">
-        <div class="m-k"><i aria-hidden="true"></i>文章 / ARTICLES</div>
+        <div class="m-k"><i aria-hidden="true"></i>{t('admin.overview.mPosts')}</div>
         <div class="m-v">{posts.published}</div>
-        <div class="m-f">已发布 <span class="msep">·</span>草稿 {posts.draft}</div>
+        <div class="m-f">{t('admin.overview.mPostsSub')} <span class="msep">·</span>{t('admin.overview.mPostsDraft', { count: posts.draft })}</div>
       </div>
       <div class="metric">
-        <div class="m-k"><i aria-hidden="true"></i>动态 / NOTES</div>
+        <div class="m-k"><i aria-hidden="true"></i>{t('admin.overview.mMoments')}</div>
         <div class="m-v">{moments.total}</div>
-        <div class="m-f"><span class="msep">·</span>{categories.moments.length} 个分类</div>
+        <div class="m-f"><span class="msep">·</span>{t('admin.overview.mMomentsSub', { count: categories.moments.length })}</div>
       </div>
       <div class="metric">
-        <div class="m-k"><i aria-hidden="true"></i>展柜 / CABINET</div>
+        <div class="m-k"><i aria-hidden="true"></i>{t('admin.overview.mGallery')}</div>
         <div class="m-v">{gallery.total}</div>
-        <div class="m-f">展示中 {gallery.displayed} <span class="msep">·</span>{gallery.categories.length} 个分类</div>
+        <div class="m-f">{t('admin.overview.mGallerySub', { count: gallery.displayed })} <span class="msep">·</span>{t('admin.overview.mMomentsSub', { count: gallery.categories.length })}</div>
       </div>
       <div class="metric">
-        <div class="m-k"><i aria-hidden="true"></i>追番 / BANGUMI</div>
+        <div class="m-k"><i aria-hidden="true"></i>{t('admin.overview.mBangumi')}</div>
         <div class="m-v">{bangumi.total}</div>
-        <div class="m-f">在追 {bangumi.watching} <span class="msep">·</span>共 {bangumi.total} 部</div>
+        <div class="m-f">{t('admin.overview.mBangumiSub', { watching: bangumi.watching })} <span class="msep">·</span>{t('admin.overview.mBangumiTotal', { total: bangumi.total })}</div>
       </div>
     </section>
 
     <!-- ---------- 访问 ---------- -->
     <div class="chart-panel" id="chart" aria-busy="false">
         <svg class="chart-svg" id="chartSvg" viewBox="0 0 1120 236" role="img" aria-labelledby="chartTitle chartDesc">
-          <title id="chartTitle">近 {dayCount} 天访问曲线</title>
+          <title id="chartTitle">{t('admin.overview.chartTitle', { days: dayCount })}</title>
           <desc id="chartDesc">{chartDesc}</desc>
           <defs>
             <pattern id="tone" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(20)">
@@ -361,7 +374,7 @@ const chartDesc = `${monthDay(days[0].date)} 至 ${monthDay(lastPoint.date)}，P
 
             <rect class="co-shadow" id="chartCoShadow" x={CARD_X + 4} y={cardY + 4} width={CARD_W} height={CARD_H}></rect>
             <rect class="co-card" id="chartCoCard" x={CARD_X} y={cardY} width={CARD_W} height={CARD_H}></rect>
-            <text class="co-k" id="chartCoK" x={CARD_X + 10} y={cardY + 18}>今日进行中</text>
+            <text class="co-k" id="chartCoK" x={CARD_X + 10} y={cardY + 18}>{t('admin.overview.chartTodayTag')}</text>
             <text class="co-v" id="chartCoV" x={CARD_X + 10} y={cardY + 37}>{`${num(todayDay.pv)} PV`}</text>
             <path class="co-lead" id="chartCoLead" d={`M${CARD_X + CARD_W},${round1(cardY + CARD_H * 0.65)} L${round1(PLOT.right - 2)},${round1(lastPoint.pvY - 3)}`}></path>
 
@@ -408,16 +421,16 @@ const chartDesc = `${monthDay(days[0].date)} 至 ${monthDay(lastPoint.date)}，P
       </div>
 
     <div class="chart-mark">
-      <span id="chartMarkRange">{compactMd(days[0].date)} – {compactMd(lastPoint.date)} / {dayCount} 天</span>
+      <span id="chartMarkRange">{t('admin.overview.chartRange', { start: compactMd(days[0].date), end: compactMd(lastPoint.date), days: dayCount })}</span>
       <span id="chartMarkPeak">{peakText}</span>
-      <span id="chartMarkToday">今日 {num(todayDay.pv)} PV · {num(todayDay.uv)} UV</span>
+      <span id="chartMarkToday">{t('admin.overview.chartTodaySummary', { pv: num(todayDay.pv), uv: num(todayDay.uv) })}</span>
     </div>
 
     <div class="empty" id="trafficEmpty" hidden>
       <span class="empty-k">TRAFFIC</span>
       <div class="empty-c">
-        <b class="empty-t">暂无访问记录</b>
-        <p class="empty-d">最近 {dayCount} 天还没有前台页面访问记录，有访客打开页面后会显示在这里。</p>
+        <b class="empty-t">{t('admin.overview.trafficEmptyTitle')}</b>
+        <p class="empty-d">{t('admin.overview.trafficEmptyText', { days: dayCount })}</p>
       </div>
     </div>
 

@@ -4,7 +4,7 @@
  * 条目由 Bangumi 同步维护，后台不再提供编辑/删除；只保留手动同步与导出。
  * 样式：public/css/pages/admin-bangumi.css；脚本：public/js/pages/admin-bangumi.js
  */
-import { apiBasePath } from '@myon/shared';
+import { apiBasePath, t } from '@myon/shared';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 
 const bangumiApi = `${apiBasePath}/bangumi`;
@@ -12,8 +12,8 @@ const syncApi = `${apiBasePath}/admin/bangumi/sync`;
 ---
 
 <AdminLayout
-  title="追番"
-  crumb="追番"
+  title={t('admin.bangumi.title')}
+  crumb={t('admin.bangumi.title')}
   active="bangumi"
 >
   <Fragment slot="head">
@@ -31,57 +31,57 @@ const syncApi = `${apiBasePath}/admin/bangumi/sync`;
           <span class="sticker">CONSOLE · 05</span>
           <span class="sticker sticker--paper">BANGUMI SYNC</span>
         </div>
-        <h1>追番<span class="dot">。</span></h1>
-        <p class="pdate">共 <span id="pTotal">—</span> 条记录 <span class="sep">·</span> 只读 · 由 Bangumi 同步维护 <span class="sep">·</span> 最近更新 <b id="latestUpdated">—</b></p>
+        <h1>{t('admin.bangumi.title')}<span class="dot">。</span></h1>
+        <p class="pdate">{t('admin.bangumi.summaryPrefix')} <span id="pTotal">—</span> {t('admin.bangumi.summaryMid')} <span class="sep">·</span> {t('admin.bangumi.summarySync')} <span class="sep">·</span> {t('admin.bangumi.summaryUpdated')} <b id="latestUpdated">—</b></p>
       </div>
 
       <div class="ph-r">
         <div class="acts">
           <button class="btn btn--pink" type="button" id="syncMain">
-            <span id="syncMainLabel">同步 Bangumi</span> <span class="ar" aria-hidden="true">↻</span>
+            <span id="syncMainLabel">{t('admin.bangumi.actSync')}</span> <span class="ar" aria-hidden="true">↻</span>
           </button>
-          <button class="btn" type="button" id="exportBtn">导出记录 <span class="ar" aria-hidden="true">↓</span></button>
+          <button class="btn" type="button" id="exportBtn">{t('admin.bangumi.actExport')} <span class="ar" aria-hidden="true">↓</span></button>
         </div>
       </div>
     </header>
 
     <!-- ---------- 统计 ---------- -->
-    <section class="metrics" aria-label="追番统计">
+    <section class="metrics" aria-label={t('admin.bangumi.metricsAria')}>
       <div class="metric">
-        <div class="m-k"><i aria-hidden="true"></i>看过 / WATCHED</div>
+        <div class="m-k"><i aria-hidden="true"></i>{t('admin.bangumi.mWatched')}</div>
         <div class="m-v" id="mWatched">—</div>
         <div class="m-f" id="mWatchedNote">—</div>
       </div>
       <div class="metric">
-        <div class="m-k"><i aria-hidden="true"></i>在追 / WATCHING</div>
+        <div class="m-k"><i aria-hidden="true"></i>{t('admin.bangumi.mWatching')}</div>
         <div class="m-v" id="mWatching">—</div>
         <div class="m-f" id="mWatchingNote">—</div>
       </div>
       <div class="metric">
-        <div class="m-k"><i aria-hidden="true"></i>想看 / WISH</div>
+        <div class="m-k"><i aria-hidden="true"></i>{t('admin.bangumi.mWish')}</div>
         <div class="m-v" id="mWish">—</div>
         <div class="m-f" id="mWishNote">—</div>
       </div>
     </section>
 
     <!-- ---------- 追番记录 ---------- -->
-    <div class="filterbar" aria-label="筛选追番记录">
-      <div class="fb-chips" role="group" aria-label="按类型筛选">
-        <button class="chip is-on" type="button" data-type="all" aria-pressed="true">全部</button>
-        <button class="chip" type="button" data-type="anime" aria-pressed="false">动画</button>
-        <button class="chip" type="button" data-type="book" aria-pressed="false">书籍</button>
-        <button class="chip" type="button" data-type="music" aria-pressed="false">音乐</button>
-        <button class="chip" type="button" data-type="game" aria-pressed="false">游戏</button>
-        <button class="chip" type="button" data-type="real" aria-pressed="false">三次元</button>
+    <div class="filterbar" aria-label={t('admin.bangumi.filterAria')}>
+      <div class="fb-chips" role="group" aria-label={t('admin.bangumi.filterTypeAria')}>
+        <button class="chip is-on" type="button" data-type="all" aria-pressed="true">{t('common.actions.all')}</button>
+        <button class="chip" type="button" data-type="anime" aria-pressed="false">{t('admin.bangumi.types.anime')}</button>
+        <button class="chip" type="button" data-type="book" aria-pressed="false">{t('admin.bangumi.types.book')}</button>
+        <button class="chip" type="button" data-type="music" aria-pressed="false">{t('admin.bangumi.types.music')}</button>
+        <button class="chip" type="button" data-type="game" aria-pressed="false">{t('admin.bangumi.types.game')}</button>
+        <button class="chip" type="button" data-type="real" aria-pressed="false">{t('admin.bangumi.types.real')}</button>
       </div>
 
-      <span class="fb-count" id="fbCount" aria-live="polite">显示 — 条 · 只读列表</span>
-      <button class="fb-clear" id="clearFilters" type="button">清除</button>
+      <span class="fb-count" id="fbCount" aria-live="polite">{t('admin.bangumi.shownDefault')}</span>
+      <button class="fb-clear" id="clearFilters" type="button">{t('common.actions.clear')}</button>
     </div>
 
     <div class="watch-list" id="watchList" aria-live="polite" aria-busy="true">
       <div class="empty">
-        <div class="empty-c"><p class="empty-d">正在读取追番记录…</p></div>
+        <div class="empty-c"><p class="empty-d">{t('admin.bangumi.loading')}</p></div>
       </div>
     </div>
 

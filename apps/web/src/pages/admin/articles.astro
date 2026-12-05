@@ -1,7 +1,7 @@
 ---
 // 后台 · 文章台账：列表从 /api/v1/admin/posts 读取，页面内完成增删改。
 // 样式：public/css/pages/admin-articles.css；脚本：public/js/pages/admin-articles.js
-import { apiBasePath, mediaImageSizes } from '@myon/shared';
+import { apiBasePath, mediaImageSizes, t } from '@myon/shared';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { mediaUrl } from '../../lib/media';
 
@@ -17,7 +17,7 @@ const mediaSample = mediaUrl('__KEY__');
 const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
 ---
 
-<AdminLayout title="文章" crumb="文章" active="articles">
+<AdminLayout title={t('admin.articles.title')} crumb={t('admin.articles.title')} active="articles">
   <Fragment slot="head">
     <!-- 预览要还原前台文章正文：先加载文章正文样式，再加载本页布局，保证本页排在最后。 -->
     <link rel="stylesheet" href="/css/pages/article.css" />
@@ -41,17 +41,17 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
       <div class="ph-l">
         <div class="kicker">
           <span class="sticker">CONSOLE · 08</span>
-          <span class="sticker sticker--paper">内容 / ARTICLES</span>
+          <span class="sticker sticker--paper">{t('admin.articles.kickerPaper')}</span>
         </div>
-        <h1>文章<span class="dot">。</span></h1>
-        <p class="pdate">共 <span id="sumAll">—</span> 篇 <span class="sep">·</span> 最后更新 <span id="sumUpdated">—</span></p>
+        <h1>{t('admin.articles.title')}<span class="dot">。</span></h1>
+        <p class="pdate">{t('admin.articles.summaryCountPrefix')} <span id="sumAll">—</span> {t('admin.articles.summaryCountUnit')} <span class="sep">·</span> {t('admin.articles.summaryUpdated')} <span id="sumUpdated">—</span></p>
       </div>
 
       <div class="ph-r">
         <div class="acts">
-          <button class="btn btn--pink" id="btnNew" type="button">新建文章 <span class="ar" aria-hidden="true">＋</span></button>
-          <button class="btn" id="btnImport" type="button">导入 Markdown</button>
-          <button class="btn" id="btnExport" type="button">导出</button>
+          <button class="btn btn--pink" id="btnNew" type="button">{t('admin.articles.actNew')} <span class="ar" aria-hidden="true">＋</span></button>
+          <button class="btn" id="btnImport" type="button">{t('admin.articles.actImport')}</button>
+          <button class="btn" id="btnExport" type="button">{t('admin.articles.actExport')}</button>
           <input type="file" id="mdInput" accept=".md,.markdown,text/markdown" hidden />
         </div>
       </div>
@@ -65,47 +65,47 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
         <p id="bannerText"></p>
         <ul class="notice-issues" id="bannerIssues" hidden></ul>
       </div>
-      <button class="notice-btn" id="bannerToken" type="button" data-token-open hidden>管理令牌</button>
-      <button class="notice-btn" id="bannerRetry" type="button" hidden>重试</button>
+      <button class="notice-btn" id="bannerToken" type="button" data-token-open hidden>{t('admin.layout.tokenLabel')}</button>
+      <button class="notice-btn" id="bannerRetry" type="button" hidden>{t('common.actions.retry')}</button>
     </div>
 
     <!-- ---------- 筛选栏 ---------- -->
-    <div class="filterbar" aria-label="筛选文章">
-      <div class="fb-chips" role="group" aria-label="按状态筛选">
-        <button class="chip is-on" type="button" data-status="all" aria-pressed="true">全部</button>
-        <button class="chip" type="button" data-status="published" aria-pressed="false">已发布</button>
-        <button class="chip" type="button" data-status="draft" aria-pressed="false">草稿</button>
-        <button class="chip" type="button" data-status="archived" aria-pressed="false">归档</button>
+    <div class="filterbar" aria-label={t('admin.articles.filterAria')}>
+      <div class="fb-chips" role="group" aria-label={t('admin.articles.filterStatusAria')}>
+        <button class="chip is-on" type="button" data-status="all" aria-pressed="true">{t('common.actions.all')}</button>
+        <button class="chip" type="button" data-status="published" aria-pressed="false">{t('admin.articles.status.published')}</button>
+        <button class="chip" type="button" data-status="draft" aria-pressed="false">{t('admin.articles.status.draft')}</button>
+        <button class="chip" type="button" data-status="archived" aria-pressed="false">{t('admin.articles.status.archived')}</button>
       </div>
 
       <label class="fb-search">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2"/><path d="M15.6 15.6 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <span class="sr-only">搜索文章标题或 slug</span>
+        <span class="sr-only">{t('admin.articles.searchAria')}</span>
         <input id="q" type="search" autocomplete="off" spellcheck="false" />
       </label>
 
-      <label class="fb-sort">分类
+      <label class="fb-sort">{t('admin.articles.labelCategory')}
         <select id="catSel">
-          <option value="all">全部分类</option>
+          <option value="all">{t('admin.articles.allCategories')}</option>
         </select>
       </label>
-      <label class="fb-sort">排序
+      <label class="fb-sort">{t('admin.articles.labelSort')}
         <select id="sortSel">
-          <option value="update">最近更新</option>
-          <option value="title">标题 A→Z</option>
+          <option value="update">{t('admin.articles.sortUpdate')}</option>
+          <option value="title">{t('admin.articles.sortTitle')}</option>
         </select>
       </label>
 
-      <span class="fb-count" id="fbCount" aria-live="polite">显示 —</span>
-      <button class="fb-clear" id="clearFilters" type="button">清除</button>
+      <span class="fb-count" id="fbCount" aria-live="polite">{t('admin.articles.shownDefault')}</span>
+      <button class="fb-clear" id="clearFilters" type="button">{t('common.actions.clear')}</button>
     </div>
 
-    <p class="list-state" id="listState">正在读取文章…</p>
+    <p class="list-state" id="listState">{t('admin.articles.loading')}</p>
 
     <!-- ---------- 表格 ---------- -->
     <div class="tbl-wrap" id="tblWrap" hidden>
       <table class="tbl tbl--articles">
-        <caption class="sr-only">后台文章列表</caption>
+        <caption class="sr-only">{t('admin.articles.tableCaption')}</caption>
         <colgroup>
           <col />
           <col style="width:150px" />
@@ -117,13 +117,13 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
         </colgroup>
         <thead>
           <tr>
-            <th scope="col">标题</th>
-            <th scope="col">slug</th>
-            <th scope="col">分类</th>
-            <th scope="col">状态</th>
-            <th scope="col">更新时间</th>
-            <th scope="col" class="r">字数 / 阅读</th>
-            <th scope="col" class="c-ops r">操作</th>
+            <th scope="col">{t('admin.articles.colTitle')}</th>
+            <th scope="col">{t('admin.articles.colSlug')}</th>
+            <th scope="col">{t('admin.articles.colCategory')}</th>
+            <th scope="col">{t('admin.articles.colStatus')}</th>
+            <th scope="col">{t('admin.articles.colUpdated')}</th>
+            <th scope="col" class="r">{t('admin.articles.colRead')}</th>
+            <th scope="col" class="c-ops r">{t('admin.articles.colOps')}</th>
           </tr>
         </thead>
         <tbody id="rows"></tbody>
@@ -131,34 +131,33 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
     </div>
 
     <div class="empty" id="empty" hidden>
-      <div class="empty-c"><p class="empty-d" id="emptyText">还没有文章。</p></div>
-      <div class="empty-actions"><button class="btn" id="emptyBtn" type="button">新建文章</button></div>
+      <div class="empty-c"><p class="empty-d" id="emptyText">{t('admin.articles.emptyDefault')}</p></div>
+      <div class="empty-actions"><button class="btn" id="emptyBtn" type="button">{t('admin.articles.actNew')}</button></div>
     </div>
 
     <!-- ---------- 分页 ---------- -->
     <div class="pager" id="pager" hidden>
-      <span class="pager-info">第 <b id="pgNow">1</b> 页 <span class="sep">/</span> 共 <b id="pgCount">1</b> 页 <span class="sep">·</span> 每页 20 条 <span class="sep">·</span> 共 <b id="pgTotal">0</b> 条</span>
+      <span class="pager-info">{t('admin.articles.pagerPrefix')} <b id="pgNow">1</b> {t('admin.articles.pagerPage')} <span class="sep">/</span> {t('admin.articles.pagerOf')} <b id="pgCount">1</b> {t('admin.articles.pagerPage')} <span class="sep">·</span> {t('admin.articles.pagerPerPage')} <span class="sep">·</span> {t('admin.articles.pagerOf')} <b id="pgTotal">0</b> {t('admin.articles.pagerTotalSuffix')}</span>
       <div class="pager-btns">
-        <button class="pager-btn" id="pgPrev" type="button" aria-label="上一页" disabled>← 上页</button>
+        <button class="pager-btn" id="pgPrev" type="button" aria-label={t('common.actions.prevPageAria')} disabled>{t('common.actions.prevPageShort')}</button>
         <span class="pager-nums" id="pgNums"></span>
-        <button class="pager-btn" id="pgNext" type="button" aria-label="下一页" disabled>下页 →</button>
+        <button class="pager-btn" id="pgNext" type="button" aria-label={t('common.actions.nextPageAria')} disabled>{t('common.actions.nextPageShort')}</button>
       </div>
     </div>
 
     <div class="page-mark">
-      <span>P.08 / ARTICLES — 台账</span>
-      <span>标题 → slug → 状态 → 字数</span>
+      <span>{t('admin.articles.pageMark')}</span>
     </div>
   </div>
 
   <!-- ---------- 新建 / 编辑文章 ---------- -->
   <dialog class="dlg post-dlg" id="postDlg" aria-labelledby="postDlgTitle">
     <form class="dlg-box post-box" id="postForm" novalidate>
-      <span class="dlg-tab">ARTICLE / 文章</span>
+      <span class="dlg-tab">{t('admin.articles.dlgTab')}</span>
       <div class="post-head">
         <span class="num-badge" id="postDlgNo">NEW</span>
-        <h2 class="post-title" id="postDlgTitle">新建文章</h2>
-        <span class="post-dlg-state" id="postDlgState">未保存</span>
+        <h2 class="post-title" id="postDlgTitle">{t('admin.articles.dlgNewTitle')}</h2>
+        <span class="post-dlg-state" id="postDlgState">{t('admin.articles.dlgUnsaved')}</span>
       </div>
 
       <div class="post-banner" id="formBanner" role="status" hidden>
@@ -173,33 +172,32 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
       <!-- 元数据压成三行，把高度让给正文的编辑 / 预览面板 -->
       <div class="post-fields">
         <div class="pf pf--wide">
-          <label for="fTitle">标题 / TITLE</label>
+          <label for="fTitle">{t('admin.articles.fieldTitle')}</label>
           <input id="fTitle" type="text" maxlength="200" autocomplete="off" required />
         </div>
         <div class="pf">
-          <label for="fSlug">slug / SLUG</label>
+          <label for="fSlug">{t('admin.articles.fieldSlug')}</label>
           <input id="fSlug" type="text" maxlength="120" spellcheck="false" autocomplete="off" required />
-          <p class="pf-hint">小写字母、数字、连字符</p>
+          <p class="pf-hint">{t('admin.articles.slugHint')}</p>
         </div>
         <div class="pf">
-          <label for="fCategory">分类 / CATEGORY</label>
+          <label for="fCategory">{t('admin.articles.fieldCategory')}</label>
           <div class="combo" id="categoryCombo">
             <input id="fCategory" type="text" maxlength="40" autocomplete="off" required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="catList" />
-            <button class="combo-toggle" id="fCategoryToggle" type="button" aria-label="展开已有分类" aria-expanded="false"></button>
-            <div class="combo-list" id="catList" role="listbox" aria-label="已有分类" hidden></div>
+            <button class="combo-toggle" id="fCategoryToggle" type="button" aria-label={t('admin.articles.categoryToggleAria')} aria-expanded="false"></button>
+            <div class="combo-list" id="catList" role="listbox" aria-label={t('admin.articles.categoryListAria')} hidden></div>
           </div>
-          <p class="pf-hint">可从已有分类里选，也可以新建</p>
         </div>
         <div class="pf">
-          <label for="fStatus">状态 / STATUS</label>
+          <label for="fStatus">{t('admin.articles.fieldStatus')}</label>
           <select id="fStatus">
-            <option value="draft">草稿</option>
-            <option value="published">已发布</option>
-            <option value="archived">归档</option>
+            <option value="draft">{t('admin.articles.status.draft')}</option>
+            <option value="published">{t('admin.articles.status.published')}</option>
+            <option value="archived">{t('admin.articles.status.archived')}</option>
           </select>
         </div>
         <div class="pf pf--wide">
-          <label for="fExcerpt">摘要 / EXCERPT</label>
+          <label for="fExcerpt">{t('admin.articles.fieldExcerpt')}</label>
           <textarea id="fExcerpt" rows="2" maxlength="400"></textarea>
         </div>
       </div>
@@ -209,11 +207,11 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
         <section class="md-panel" aria-labelledby="fBodyLabel">
           <div class="md-panel-head">
             <span class="num-badge">01</span>
-            <h2 id="fBodyLabel">编辑器</h2>
+            <h2 id="fBodyLabel">{t('admin.articles.editorHeading')}</h2>
             <span class="md-panel-en">MARKDOWN</span>
           </div>
           <div class="md-panel-body md-panel-body--editor">
-            <label class="sr-only" for="fBody">正文 Markdown 内容</label>
+            <label class="sr-only" for="fBody">{t('admin.articles.editorAria')}</label>
             <textarea class="md-input" id="fBody" maxlength="200000" spellcheck="false"></textarea>
           </div>
         </section>
@@ -221,7 +219,7 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
         <section class="md-panel" aria-labelledby="fPreviewLabel">
           <div class="md-panel-head">
             <span class="num-badge">02</span>
-            <h2 id="fPreviewLabel">预览</h2>
+            <h2 id="fPreviewLabel">{t('admin.articles.previewHeading')}</h2>
             <span class="md-panel-en">LIVE</span>
           </div>
           <div class="md-panel-body md-panel-body--preview is-page">
@@ -232,10 +230,10 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
       </div>
 
       <div class="post-foot">
-        <span class="post-meta" id="postMeta">新增的文章默认存为草稿 · 发布后前台可见</span>
+        <span class="post-meta" id="postMeta">{t('admin.articles.dlgMetaDefault')}</span>
         <div class="post-actions">
-          <button class="p-btn" id="formCancel" type="button">取消</button>
-          <button class="p-btn p-btn--pub" id="formSave" type="submit">创建文章</button>
+          <button class="p-btn" id="formCancel" type="button">{t('common.actions.cancel')}</button>
+          <button class="p-btn p-btn--pub" id="formSave" type="submit">{t('admin.articles.btnCreate')}</button>
         </div>
       </div>
     </form>
@@ -244,16 +242,16 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
   <!-- ---------- 删除确认 ---------- -->
   <dialog class="dlg del-dlg" id="delDlg" aria-labelledby="delDlgTitle">
     <div class="dlg-box">
-      <span class="dlg-tab">DELETE / 删除</span>
+      <span class="dlg-tab">{t('admin.articles.delTab')}</span>
       <div class="del-head">
         <span class="num-badge">!</span>
-        <h2 class="del-title" id="delDlgTitle">删除这篇文章？</h2>
+        <h2 class="del-title" id="delDlgTitle">{t('admin.articles.delTitle')}</h2>
       </div>
-      <p class="del-text">删除后文章会从前台和后台一起消失，操作不可撤销。</p>
+      <p class="del-text">{t('admin.articles.delText')}</p>
       <p class="del-target" id="delTarget"></p>
       <div class="del-f">
-        <button class="p-btn" id="delCancel" type="button">取消</button>
-        <button class="p-btn p-btn--pub" id="delOk" type="button">删除</button>
+        <button class="p-btn" id="delCancel" type="button">{t('common.actions.cancel')}</button>
+        <button class="p-btn p-btn--pub" id="delOk" type="button">{t('common.actions.delete')}</button>
       </div>
     </div>
   </dialog>

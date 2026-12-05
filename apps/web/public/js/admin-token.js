@@ -7,6 +7,10 @@
      页面脚本只管自己的数据请求；这里只负责保存、清除与顶栏的连接状态。
      ========================================================================== */
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   var TOKEN_KEY = "myon-admin-token";
   var CHECK_URL = document.body.getAttribute("data-token-check") || "";
   var AUTH_MODE = document.body.getAttribute("data-auth-mode") || "token";
@@ -29,12 +33,12 @@
   if (!openBtn || !dlg || !form || !input) return;
 
   var STATUS_TEXT = {
-    idle: "未填写",
-    checking: "校验中",
-    ok: "已连接",
-    bad: "令牌无效",
-    readOnly: "服务端只读",
-    offline: "连接失败"
+    idle: T("admin.token.status.idle"),
+    checking: T("admin.token.status.checking"),
+    ok: T("admin.token.status.ok"),
+    bad: T("admin.token.status.bad"),
+    readOnly: T("admin.token.status.readOnly"),
+    offline: T("admin.token.status.offline")
   };
 
   function readToken() {
@@ -66,9 +70,9 @@
     openBtn.setAttribute("data-state", status);
     var label =
       isAccessMode() && status === "ok"
-        ? "Access 已连接"
+        ? T("admin.token.status.accessOk")
         : isAccessMode() && status === "bad"
-          ? "Access 未授权"
+          ? T("admin.token.status.accessBad")
           : STATUS_TEXT[status] || STATUS_TEXT.idle;
     if (stateEl) stateEl.textContent = label;
     if (lamp) lamp.setAttribute("data-on", status === "ok" ? "true" : "false");
@@ -120,10 +124,10 @@
   function openDialog() {
     input.value = readToken();
     if (isAccessMode()) {
-      paintMessage("当前已启用 Cloudflare Access 鉴权，一般无需填写临时令牌");
+      paintMessage(T("admin.token.msg.accessEnabled"));
       paint("checking");
     } else {
-      paintMessage(input.value ? "已填写 · 可重新保存" : "这台浏览器还没有填写令牌");
+      paintMessage(input.value ? T("admin.token.msg.filled") : T("admin.token.msg.empty"));
       if (readToken()) paint("checking");
       else paint("idle");
     }
@@ -142,18 +146,18 @@
     event.preventDefault();
     var token = input.value.trim();
     if (!token) {
-      paintMessage("令牌不能为空");
+      paintMessage(T("admin.token.msg.required"));
       input.focus();
       return;
     }
     if (!writeToken(token)) {
-      paintMessage("无法写入本机存储 · 请检查浏览器设置");
+      paintMessage(T("admin.token.msg.storageFailed"));
       return;
     }
     saveBtn.disabled = true;
-    saveBtn.textContent = "保存中…";
+    saveBtn.textContent = T("admin.token.saving");
     paint("checking");
-    paintMessage("已保存 · 正在刷新页面");
+    paintMessage(T("admin.token.msg.saved"));
     location.reload();
   });
 
@@ -161,7 +165,7 @@
     removeToken();
     input.value = "";
     paint("idle");
-    paintMessage("已清除 · 正在刷新页面");
+    paintMessage(T("admin.token.msg.cleared"));
     location.reload();
   });
 

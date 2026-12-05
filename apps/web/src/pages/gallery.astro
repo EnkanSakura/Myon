@@ -10,6 +10,7 @@ import {
   type GalleryItem,
   type Paginated,
   type SiteStats,
+  t,
   toPublicSiteSettings,
 } from '@myon/shared';
 import SiteLayout from '../layouts/SiteLayout.astro';
@@ -72,7 +73,11 @@ const rots = [
 const ratios = ['1/1', '4/3', '3/4'];
 
 const metaOf = (item: GalleryItem) =>
-  [item.category, item.era, `入藏 ${formatDate(item.createdAt)}`]
+  [
+    item.category,
+    item.era,
+    t('site.gallery.acquiredAt', { date: formatDate(item.createdAt) }),
+  ]
     .filter(Boolean)
     .join(' · ');
 /** 展签只为有 note 的展品生成；空 note 不显示任何浮层。 */
@@ -103,9 +108,9 @@ const cards = items.map((item, index) => {
 ---
 
 <SiteLayout
-  title="展柜"
+  title={t('site.gallery.title')}
   active="gallery"
-  sticker="PAGE 04 / 07 · 展柜"
+  sticker={t('site.gallery.sticker')}
 >
   <Fragment slot="head">
     <link rel="stylesheet" href="/css/pages/gallery.css" />
@@ -116,34 +121,34 @@ const cards = items.map((item, index) => {
 
     <section class="room-head">
       <div>
-        <div class="room-kicker"><span class="sticker">CH.04 收藏</span><span class="sticker sticker--paper">CATALOGUE</span></div>
-        <h1>展柜<span class="hl">。</span></h1>
+        <div class="room-kicker"><span class="sticker">{t('site.gallery.kicker')}</span><span class="sticker sticker--paper">CATALOGUE</span></div>
+        <h1>{t('site.gallery.title')}<span class="hl">。</span></h1>
       </div>
-      <div class="room-stats" aria-label="展柜统计">
-        <div class="stat-box"><span class="k">件数 / ITEMS</span><span class="v">{total}</span></div>
-        <div class="stat-box"><span class="k">分类数 / CATS</span><span class="v">{categoryTotal}</span></div>
-        <div class="stat-box is-pink"><span class="k">展示中 / ON VIEW</span><span class="v">{displayed}</span></div>
+      <div class="room-stats" aria-label={t('site.gallery.statsAria')}>
+        <div class="stat-box"><span class="k">{t('site.gallery.statItems')}</span><span class="v">{total}</span></div>
+        <div class="stat-box"><span class="k">{t('site.gallery.statCats')}</span><span class="v">{categoryTotal}</span></div>
+        <div class="stat-box is-pink"><span class="k">{t('site.gallery.statOnView')}</span><span class="v">{displayed}</span></div>
       </div>
       <span class="chapter" aria-hidden="true">04</span>
     </section>
 
     {items.length > 0 && (
       <>
-        <div class="filterbar" aria-label="筛选展品">
-          <div class="filterbar-tabs" role="group" aria-label="按分类筛选展品">
-            <button class="filterbar-tab is-on" type="button" data-cat="全部" aria-pressed="true">全部</button>
+        <div class="filterbar" aria-label={t('site.gallery.filterAria')}>
+          <div class="filterbar-tabs" role="group" aria-label={t('site.gallery.filterCatAria')}>
+            <button class="filterbar-tab is-on" type="button" data-cat={t('common.actions.all')} aria-pressed="true">{t('common.actions.all')}</button>
             {categoryItems.map((category) => (
               <button class="filterbar-tab" type="button" data-cat={category.name} aria-pressed="false">{category.name}</button>
             ))}
           </div>
-          <div class="filterbar-count" aria-live="polite">显示 <b id="shownNo">{pad(items.length)}</b> / 共 <b id="shownTotal">{pad(displayed)}</b> 件</div>
-          <button class="filterbar-clear" type="button" id="clearFilter" hidden>清除筛选 <span aria-hidden="true">×</span></button>
+          <div class="filterbar-count" aria-live="polite">{t('site.gallery.shownPrefix')} <b id="shownNo">{pad(items.length)}</b> {t('site.gallery.shownMid')} <b id="shownTotal">{pad(displayed)}</b> {t('site.gallery.shownUnit')}</div>
+          <button class="filterbar-clear" type="button" id="clearFilter" hidden>{t('common.actions.clearFilter')} <span aria-hidden="true">×</span></button>
         </div>
       </>
     )}
 
     {items.length > 0 ? (
-      <section class="gal-grid" id="galGrid" data-displayed={displayed} aria-label="展柜陈列">
+      <section class="gal-grid" id="galGrid" data-displayed={displayed} aria-label={t('site.gallery.gridAria')}>
         {cards.map((card) => (
           <figure
             class:list={['ex', card.span]}
@@ -155,12 +160,12 @@ const cards = items.map((item, index) => {
             style={card.main ? undefined : `--rot:${card.rot}`}
           >
             {card.main && <span class="halo" aria-hidden="true" />}
-            <button class="ex-open" type="button" aria-label={`放大查看 ${card.item.no}「${card.item.name}」`}>
+            <button class="ex-open" type="button" aria-label={t('site.gallery.openItemAria', { no: card.item.no, name: card.item.name })}>
               <div class:list={['frame', card.main && 'frame--ink']} style={card.main ? undefined : `--ar:${card.ratio}`}>
                 {card.url ? (
                   <img src={card.url} alt={card.alt} loading={card.main ? 'eager' : 'lazy'} />
                 ) : (
-                  <div class="nofig"><b>未拍摄</b><span>NO IMAGE</span></div>
+                  <div class="nofig"><b>{t('site.gallery.noImage')}</b><span>NO IMAGE</span></div>
                 )}
                 <span class="ex-note">
                   <span class="ex-note-k">{card.item.no} / {card.item.category}{card.item.era ? ` · ${card.item.era}` : ''}</span>
@@ -174,30 +179,30 @@ const cards = items.map((item, index) => {
 
       </section>
     ) : (
-      <section class="gal-empty" aria-label="展柜空态">
-        <span class="sticker sticker--paper">{pageTotal > 0 ? (page > totalPages ? `PAGE ${pad(page)}` : `PAGE ${pad(page)} / ${pad(totalPages)}`) : '空柜 / EMPTY'}</span>
+      <section class="gal-empty" aria-label={t('site.gallery.emptyAria')}>
+        <span class="sticker sticker--paper">{pageTotal > 0 ? (page > totalPages ? `PAGE ${pad(page)}` : `PAGE ${pad(page)} / ${pad(totalPages)}`) : t('site.gallery.emptySticker')}</span>
         <p class="gal-empty-t">
           {pageTotal === 0 ? (
-            <>柜子里还没有陈列中的藏品。<br />等灯亮起来，再来看一眼。</>
+            <>{t('site.gallery.emptyAllLine1')}<br />{t('site.gallery.emptyAllLine2')}</>
           ) : (
-            <>第 {page} 页还没有展品，可能翻过头了。<br />这一页之前共陈列 {pageTotal} 件。</>
+            <>{t('site.gallery.emptyPageLine1', { page })}<br />{t('site.gallery.emptyPageLine2', { total: pageTotal })}</>
           )}
         </p>
         {pageTotal > 0 && page > 1 && (
-          <a class="btn btn--pink" href="?page=1">回到第一页 <span class="ar" aria-hidden="true">↑</span></a>
+          <a class="btn btn--pink" href="?page=1">{t('common.actions.backToFirst')} <span class="ar" aria-hidden="true">↑</span></a>
         )}
       </section>
     )}
 
     {items.length > 0 && (
       <div class="list-foot">
-        <span class="mono">第 {page} / {totalPages} 页 · 共 {pageTotal} 件 · 本页 {items.length} 件</span>
+        <span class="mono">{t('site.gallery.footSummary', { page, totalPages, total: pageTotal, count: items.length })}</span>
         <div class="list-links">
           {hasNext && (
-            <a class="btn btn--pink" href={`?page=${page + 1}`}>更早的藏品 <span class="ar" aria-hidden="true">→</span></a>
+            <a class="btn btn--pink" href={`?page=${page + 1}`}>{t('site.gallery.olderItems')} <span class="ar" aria-hidden="true">→</span></a>
           )}
           {page > 1 && (
-            <a class="arrow-link" href="?page=1">回到第一页 <span class="ar" aria-hidden="true">↑</span></a>
+            <a class="arrow-link" href="?page=1">{t('common.actions.backToFirst')} <span class="ar" aria-hidden="true">↑</span></a>
           )}
         </div>
       </div>
@@ -216,7 +221,7 @@ const cards = items.map((item, index) => {
           ) : (
             <img id="lbImg" alt="" hidden />
           )}
-          <div class="lb-nofig" id="lbNofig" hidden={!!firstUrl}><b>未拍摄</b><span>NO IMAGE</span></div>
+          <div class="lb-nofig" id="lbNofig" hidden={!!firstUrl}><b>{t('site.gallery.noImage')}</b><span>NO IMAGE</span></div>
           <div class="cap"><span id="lbPlate">PLATE 01 / {pad(items.length)}</span><span>{site.name.toUpperCase()} COLLECTION</span></div>
         </div>
       </div>
@@ -224,23 +229,23 @@ const cards = items.map((item, index) => {
         <div class="lb-top">
           <span class="sticker" id="lbNo">{first.no}</span>
           <span class="sticker sticker--paper" id="lbCat">{first.category}</span>
-          <button class="lb-close" type="button" aria-label="关闭">
+          <button class="lb-close" type="button" aria-label={t('common.actions.close')}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
           </button>
         </div>
         <h2 class="lb-title" id="lbTitle">{first.name}</h2>
         <p class="lb-meta" id="lbMeta">{metaOf(first)}</p>
         <div class="lb-label">
-          <div class="lk"><span>展签 / LABEL</span><span>为什么留着它</span></div>
+          <div class="lk"><span>{t('site.gallery.labelHead')}</span><span>{t('site.gallery.labelSub')}</span></div>
           <p class="note kai" id="lbNote">{noteOf(first)}</p>
-          <span class="stamp">藏</span>
+          <span class="stamp">{t('site.gallery.stamp')}</span>
         </div>
         <div class="lb-nav">
-          <button class="btn" type="button" id="lbPrev" aria-label="上一件">← 上一件</button>
+          <button class="btn" type="button" id="lbPrev" aria-label={t('site.gallery.prevItemAria')}>{t('site.gallery.prevItem')}</button>
           <span class="lb-count"><b id="lbIdx">01</b> / <span id="lbTot">{pad(items.length)}</span></span>
-          <button class="btn btn--pink" type="button" id="lbNext" aria-label="下一件">下一件 →</button>
+          <button class="btn btn--pink" type="button" id="lbNext" aria-label={t('site.gallery.nextItemAria')}>{t('site.gallery.nextItem')}</button>
         </div>
-        <div class="lb-hint">← → 换件 · ESC 关闭 · 点击背景关闭</div>
+        <div class="lb-hint">{t('site.gallery.lbHint')}</div>
       </div>
     </div>
   </dialog>

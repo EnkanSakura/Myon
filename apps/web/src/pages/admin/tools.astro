@@ -1,14 +1,14 @@
 ---
 // 后台 · 工具：列表从 /api/v1/admin/tools 读取，页面内完成增删改与启停。
 // 样式：public/css/pages/admin-tools.css；脚本：public/js/pages/admin-tools.js
-import { apiBasePath } from '@myon/shared';
+import { apiBasePath, t } from '@myon/shared';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 
 // 接口地址由服务端渲染给页面脚本，public/js 里不硬编码。
 const toolsApi = `${apiBasePath}/admin/tools`;
 ---
 
-<AdminLayout title="工具" crumb="工具" active="tools">
+<AdminLayout title={t('admin.tools.title')} crumb={t('admin.tools.title')} active="tools">
   <Fragment slot="head">
     <link rel="stylesheet" href="/css/pages/admin-tools.css" />
   </Fragment>
@@ -24,13 +24,13 @@ const toolsApi = `${apiBasePath}/admin/tools`;
           <span class="sticker">CONSOLE · 06</span>
           <span class="sticker sticker--paper">TOOLS / DRAWER</span>
         </div>
-        <h1>工具<span class="dot">。</span></h1>
-        <p class="pdate">共 <span id="pTotal">—</span> 个工具 <span class="sep">·</span> 启用中 <span id="pEnabled">—</span> <span class="sep">·</span> 最近更新 <span id="pUpdated">—</span></p>
+        <h1>{t('admin.tools.title')}<span class="dot">。</span></h1>
+        <p class="pdate">{t('admin.tools.summaryPrefix')} <span id="pTotal">—</span> {t('admin.tools.summaryUnit')} <span class="sep">·</span> {t('admin.tools.summaryEnabled')} <span id="pEnabled">—</span> <span class="sep">·</span> {t('admin.tools.summaryUpdated')} <span id="pUpdated">—</span></p>
       </div>
 
       <div class="ph-r">
         <div class="acts">
-          <button class="btn btn--pink" type="button" id="btnNewTool" disabled>新增工具 <span class="ar" aria-hidden="true">＋</span></button>
+          <button class="btn btn--pink" type="button" id="btnNewTool" disabled>{t('admin.tools.actNew')} <span class="ar" aria-hidden="true">＋</span></button>
         </div>
       </div>
     </header>
@@ -43,40 +43,40 @@ const toolsApi = `${apiBasePath}/admin/tools`;
         <p id="bannerText"></p>
         <ul class="notice-issues" id="bannerIssues" hidden></ul>
       </div>
-      <button class="notice-btn" id="bannerToken" type="button" data-token-open hidden>管理令牌</button>
-      <button class="notice-btn" id="bannerRetry" type="button" hidden>重试</button>
+      <button class="notice-btn" id="bannerToken" type="button" data-token-open hidden>{t('admin.layout.tokenLabel')}</button>
+      <button class="notice-btn" id="bannerRetry" type="button" hidden>{t('common.actions.retry')}</button>
     </div>
 
     <!-- ---------- 统计 ---------- -->
-    <section class="metrics" aria-label="工具统计">
+    <section class="metrics" aria-label={t('admin.tools.metricsAria')}>
       <div class="metric">
-        <div class="m-k"><i aria-hidden="true"></i>工具总数 / TOOLS</div>
+        <div class="m-k"><i aria-hidden="true"></i>{t('admin.tools.mTotal')}</div>
         <div class="m-v" id="mTotal">—</div>
-        <div class="m-f">后台与前台 /tools 共用同一份工具</div>
+        <div class="m-f">{t('admin.tools.mTotalNote')}</div>
       </div>
       <div class="metric">
-        <div class="m-k"><i aria-hidden="true"></i>启用中 / ENABLED</div>
+        <div class="m-k"><i aria-hidden="true"></i>{t('admin.tools.mEnabled')}</div>
         <div class="m-v" id="mEnabled">—</div>
-        <div class="m-f">启用项会出现在前台 /tools</div>
+        <div class="m-f">{t('admin.tools.mEnabledNote')}</div>
       </div>
       <div class="metric">
-        <div class="m-k"><i aria-hidden="true"></i>停用 / DISABLED</div>
+        <div class="m-k"><i aria-hidden="true"></i>{t('admin.tools.mDisabled')}</div>
         <div class="m-v" id="mDisabled">—</div>
-        <div class="m-f">停用只是收起入口 <span class="msep">·</span>不删工具</div>
+        <div class="m-f">{t('admin.tools.mDisabledNote')}</div>
       </div>
       <div class="metric">
-        <div class="m-k"><i aria-hidden="true"></i>最近更新 / UPDATED</div>
+        <div class="m-k"><i aria-hidden="true"></i>{t('admin.tools.mUpdated')}</div>
         <div class="m-v m-v--word" id="mUpdated">—</div>
-        <div class="m-f" id="mUpdatedNote">所有工具的 updatedAt 取最大值</div>
+        <div class="m-f" id="mUpdatedNote">{t('admin.tools.mUpdatedNote')}</div>
       </div>
     </section>
 
     <!-- ---------- 工具列表 ---------- -->
-    <p class="list-state" id="listState">正在读取工具…</p>
+    <p class="list-state" id="listState">{t('admin.tools.loading')}</p>
 
     <div class="tbl-wrap" id="tblWrap" hidden>
         <table class="tbl tools-tbl">
-          <caption class="sr-only">后台工具列表</caption>
+          <caption class="sr-only">{t('admin.tools.tableCaption')}</caption>
           <colgroup>
             <col style="width:62px" />
             <col />
@@ -86,11 +86,11 @@ const toolsApi = `${apiBasePath}/admin/tools`;
           </colgroup>
           <thead>
             <tr>
-              <th scope="col" class="c-no">编号</th>
-              <th scope="col">名称 · 说明</th>
-              <th scope="col">类型</th>
-              <th scope="col" class="c-sw">状态</th>
-              <th scope="col" class="c-ops">操作</th>
+              <th scope="col" class="c-no">{t('admin.tools.colNo')}</th>
+              <th scope="col">{t('admin.tools.colName')}</th>
+              <th scope="col">{t('admin.tools.colKind')}</th>
+              <th scope="col" class="c-sw">{t('admin.tools.colStatus')}</th>
+              <th scope="col" class="c-ops">{t('admin.tools.colOps')}</th>
             </tr>
           </thead>
           <tbody id="rows"></tbody>
@@ -99,8 +99,8 @@ const toolsApi = `${apiBasePath}/admin/tools`;
 
       <div class="empty" id="empty" hidden>
         <span class="empty-k">TOOLS</span>
-        <div class="empty-c"><p class="empty-d" id="emptyText">还没有工具。</p></div>
-        <div class="empty-actions"><button class="btn" id="emptyBtn" type="button">新增工具</button></div>
+        <div class="empty-c"><p class="empty-d" id="emptyText">{t('admin.tools.emptyDefault')}</p></div>
+        <div class="empty-actions"><button class="btn" id="emptyBtn" type="button">{t('admin.tools.actNew')}</button></div>
       </div>
 
   </div>
@@ -108,10 +108,10 @@ const toolsApi = `${apiBasePath}/admin/tools`;
   <!-- ---------- 新增 / 编辑工具 ---------- -->
   <dialog class="dlg tool-dlg" id="toolDlg" aria-labelledby="toolDlgTitle">
     <form class="dlg-box tool-box" id="toolForm" novalidate>
-      <span class="dlg-tab" id="toolDlgTab">TOOL / 工具</span>
+      <span class="dlg-tab" id="toolDlgTab">{t('admin.tools.dlgTabNew')}</span>
       <div class="dlg-h">
-        <span id="toolDlgTitle">新增工具</span>
-        <span id="toolDlgState">未保存</span>
+        <span id="toolDlgTitle">{t('admin.tools.dlgTitleNew')}</span>
+        <span id="toolDlgState">{t('admin.tools.dlgUnsaved')}</span>
       </div>
 
       <div class="notice notice--error" id="formBanner" role="status" hidden>
@@ -125,58 +125,58 @@ const toolsApi = `${apiBasePath}/admin/tools`;
 
       <div class="tool-fields">
         <div class="tf tf--wide">
-          <label for="fName">名称 / NAME</label>
+          <label for="fName">{t('admin.tools.fieldName')}</label>
           <input class="p-in" id="fName" type="text" maxlength="60" autocomplete="off" required />
         </div>
         <div class="tf tf--wide">
-          <label for="fSlug">地址 / SLUG</label>
+          <label for="fSlug">{t('admin.tools.fieldSlug')}</label>
           <input class="p-in" id="fSlug" type="text" maxlength="40" spellcheck="false" autocomplete="off" required />
-          <p class="tf-note">用在 /tools/ 后面 · 只能小写字母、数字、连字符，例：timestamp</p>
+          <p class="tf-note">{t('admin.tools.slugNote')}</p>
         </div>
         <div class="tf tf--wide">
-          <label for="fDesc">一句说明 / DESC</label>
+          <label for="fDesc">{t('admin.tools.fieldDesc')}</label>
           <textarea class="p-in tf-area" id="fDesc" rows="2" maxlength="200"></textarea>
         </div>
         <div class="tf">
-          <label for="fKind">类型 / KIND</label>
+          <label for="fKind">{t('admin.tools.fieldKind')}</label>
           <input class="p-in" id="fKind" type="text" maxlength="80" autocomplete="off" />
         </div>
         <div class="tf">
-          <label for="fKeywords">关键词 / KEYWORDS</label>
+          <label for="fKeywords">{t('admin.tools.fieldKeywords')}</label>
           <input class="p-in" id="fKeywords" type="text" maxlength="200" autocomplete="off" />
         </div>
         <div class="tf">
-          <label for="fKey">内置工具 / TOOL KEY</label>
+          <label for="fKey">{t('admin.tools.fieldKey')}</label>
           <select class="p-in" id="fKey">
-            <option value="">自定义链接</option>
-            <option value="x-downloader">X 视频 / GIF 下载器 · x-downloader</option>
-            <option value="lc-calculator">LC 计算器 · lc-calculator</option>
-            <option value="comic-downloader">漫画下载 · comic-downloader</option>
+            <option value="">{t('admin.tools.keyCustom')}</option>
+            <option value="x-downloader">{t('admin.tools.keyX')}</option>
+            <option value="lc-calculator">{t('admin.tools.keyLc')}</option>
+            <option value="comic-downloader">{t('admin.tools.keyComic')}</option>
           </select>
         </div>
         <div class="tf">
-          <label for="fHref">链接 / HREF</label>
+          <label for="fHref">{t('admin.tools.fieldHref')}</label>
           <input class="p-in" id="fHref" type="text" maxlength="300" spellcheck="false" autocomplete="off" />
         </div>
         <div class="tf tf--pos">
-          <label for="fPosition">排序 / POSITION</label>
+          <label for="fPosition">{t('admin.tools.fieldPosition')}</label>
           <input class="p-in" id="fPosition" type="number" min="0" max="9999" step="1" value="0" />
         </div>
         <div class="tf tf--check">
           <label class="tf-check" for="fEnabled">
             <input id="fEnabled" type="checkbox" checked />
-            <span>启用 · 前台 /tools 可见</span>
+            <span>{t('admin.tools.fieldEnabled')}</span>
           </label>
         </div>
       </div>
 
-      <p class="tf-hint" id="formHint">内置工具选一个 key 即可；「自定义链接」需要填链接。</p>
+      <p class="tf-hint" id="formHint">{t('admin.tools.formHintDefault')}</p>
 
       <div class="dlg-f">
-        <span class="dlg-c" id="formMeta">保存后立即生效</span>
+        <span class="dlg-c" id="formMeta"></span>
         <div class="dlg-a">
-          <button class="p-btn" type="button" id="formCancel">取消</button>
-          <button class="p-btn p-btn--pub" type="submit" id="formSave">创建工具</button>
+          <button class="p-btn" type="button" id="formCancel">{t('common.actions.cancel')}</button>
+          <button class="p-btn p-btn--pub" type="submit" id="formSave">{t('admin.tools.btnCreate')}</button>
         </div>
       </div>
     </form>
@@ -185,18 +185,18 @@ const toolsApi = `${apiBasePath}/admin/tools`;
   <!-- ---------- 删除确认 ---------- -->
   <dialog class="dlg del-dlg" id="delDlg" aria-labelledby="delTitle">
     <div class="dlg-box">
-      <span class="dlg-tab">DELETE / 删除</span>
+      <span class="dlg-tab">{t('admin.tools.delTab')}</span>
       <div class="del-head">
         <span class="num-badge">!</span>
-        <h2 class="del-title" id="delTitle">删除这个工具？</h2>
+        <h2 class="del-title" id="delTitle">{t('admin.tools.delTitle')}</h2>
       </div>
-      <p class="del-text">删除后前台 /tools 会立刻少一个入口，操作不可撤销。</p>
+      <p class="del-text">{t('admin.tools.delText')}</p>
       <p class="del-target" id="delTarget"></p>
       <div class="dlg-f">
-        <span class="dlg-c">只删这一条 · 不影响其他工具</span>
+        <span class="dlg-c"></span>
         <div class="dlg-a">
-          <button class="p-btn" type="button" id="delCancel">取消</button>
-          <button class="p-btn p-btn--pub" type="button" id="delOk">删除</button>
+          <button class="p-btn" type="button" id="delCancel">{t('common.actions.cancel')}</button>
+          <button class="p-btn p-btn--pub" type="button" id="delOk">{t('common.actions.delete')}</button>
         </div>
       </div>
     </div>

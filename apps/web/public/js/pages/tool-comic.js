@@ -15,12 +15,15 @@
   var UNSCRAMBLE = window.MyonComicUnscramble;
   if (!ZIP || !UNSCRAMBLE) return;
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   var API = (root.getAttribute("data-api") || "/api/v1").replace(/\/+$/, "");
   var EPISODE_BASE = "https://championcross.jp/episodes/";
   var IMAGE_CONCURRENCY = 4;
   var MAX_PAGES_PER_REQUEST = 500;
-  var UPSTREAM_HINT =
-    "解析需要服务器能直连 championcross；该站目前限制数据中心网络访问，部署后也可能返回同样错误。";
+  var UPSTREAM_HINT = T("tools.comic.upstreamHint");
 
   function byId(id) {
     return document.getElementById(id);
@@ -106,15 +109,15 @@
   function friendlyError(code) {
     var text = String(code || "");
     if (text.indexOf("invalid_episode_url") !== -1) {
-      return "链接格式不正确，请粘贴 championcross 的章节页地址";
+      return T("tools.comic.errors.invalidUrl");
     }
     if (text.indexOf("chapter_not_free") !== -1) {
-      return "该章节当前不可免费阅读，无法下载";
+      return T("tools.comic.errors.notFree");
     }
     if (text.indexOf("upstream_unavailable") !== -1 || /championcross (page|api) \d+/i.test(text)) {
-      return "无法访问 championcross（网络受限或站点维护），请稍后重试。";
+      return T("tools.comic.errors.upstreamUnavailable");
     }
-    return text || "请求失败，请稍后重试";
+    return text || T("tools.comic.errors.default");
   }
 
   /* ---------------- 界面状态 ---------------- */
@@ -151,7 +154,10 @@
     var chapters = (state.resolved && state.resolved.chapters) || [];
     var count = selectedFreeChapters().length;
     if (els.selected) {
-      els.selected.textContent = "已选 " + count + " / " + chapters.length + " 话";
+      els.selected.textContent = T("tools.comic.selectedCount", {
+        count: count,
+        total: chapters.length,
+      });
     }
     syncUi();
   }
@@ -162,7 +168,8 @@
 
     if (els.resolve) {
       els.resolve.disabled = busyNow || !state.platform;
-      els.resolve.textContent = state.phase === "resolving" ? "解析中…" : "解析";
+      els.resolve.textContent =
+        state.phase === "resolving" ? T("tools.comic.resolving") : T("tools.comic.resolveBtn");
     }
     if (els.platform) els.platform.disabled = busyNow || state.platforms.length === 0;
     if (els.url) els.url.disabled = busyNow;
@@ -173,7 +180,11 @@
     if (els.download) {
       els.download.disabled = busyNow || count === 0;
       els.download.textContent =
-        state.phase === "downloading" ? "下载中…" : count > 0 ? "下载所选 · " + count + " 话" : "下载所选";
+        state.phase === "downloading"
+          ? T("tools.comic.downloading")
+          : count > 0
+            ? T("tools.comic.downloadSelectedCount", { count: count })
+            : T("tools.comic.downloadSelected");
     }
     if (els.cancel) {
       els.cancel.hidden = state.phase !== "downloading";
@@ -194,8 +205,8 @@
     }
     if (els.progressPages) {
       els.progressPages.textContent = pageTotal
-        ? done + " / " + pageTotal + " 页"
-        : fallback || "获取页面中…";
+        ? T("tools.comic.pagesProgress", { done: done, total: pageTotal })
+        : fallback || T("tools.comic.fetchingPages");
     }
     if (els.progressFill) {
       var percent = pageTotal ? Math.round((done / pageTotal) * 100) : 8;
@@ -251,8 +262,13 @@
 
       label.appendChild(box);
       label.appendChild(title);
-      if (chapter.current) label.appendChild(badge("当前", "is-current"));
-      label.appendChild(badge(chapter.free ? "免费" : "需付费", chapter.free ? "is-free" : "is-locked"));
+      if (chapter.current) label.appendChild(badge(T("tools.comic.badgeCurrent"), "is-current"));
+      label.appendChild(
+        badge(
+          chapter.free ? T("tools.comic.badgeFree") : T("tools.comic.badgePaid"),
+          chapter.free ? "is-free" : "is-locked"
+        )
+      );
       item.appendChild(label);
       els.chapters.appendChild(item);
     });
@@ -263,9 +279,11 @@
   function renderResult() {
     var data = state.resolved;
     if (!data || !els.result) return;
-    if (els.series) els.series.textContent = data.seriesTitle || data.episodeTitle || "未命名作品";
+    if (els.series) els.series.textContent = data.seriesTitle || data.episodeTitle || T("tools.comic.unnamedSeries");
     if (els.episode) {
-      els.episode.textContent = "当前章节：" + (data.episodeTitle || data.episodeId || "未知");
+      els.episode.textContent = T("tools.comic.currentEpisode", {
+        title: data.episodeTitle || data.episodeId || T("tools.comic.unknownEpisode"),
+      });
     }
     els.result.hidden = false;
     renderChapters();
@@ -389,7 +407,7 @@
 
   async function downloadChapter(chapter, index, total) {
     var episodeUrl = EPISODE_BASE + chapter.id;
-    setProgress(index + 1, total, chapter.title || chapter.id, 0, 0, "获取页面中…");
+    setProgress(index + 1, total, chapter.title || chapter.id, 0, 0, T("tools.comic.fetchingPages"));
 
     var pagesData = await apiRequest(
       "/tools/comics/" + encodeURIComponent(state.platform) + "/pages",
@@ -470,12 +488,12 @@
 
     if (combine) {
       if (!combinedEntries.length) {
-        throw new Error("没有下载到任何页面。");
+        throw new Error(T("tools.comic.errors.noPages"));
       }
       ZIP.downloadBlob(ZIP.buildZip(combinedEntries), seriesFolder + ".zip");
     } else {
       if (!perChapter.length) {
-        throw new Error("没有下载到任何页面。");
+        throw new Error(T("tools.comic.errors.noPages"));
       }
       for (var itemIndex = 0; itemIndex < perChapter.length; itemIndex += 1) {
         var item = perChapter[itemIndex];
@@ -487,7 +505,7 @@
     state.phase = "idle";
     if (els.progress) els.progress.hidden = true;
     syncUi();
-    showDone("已打包 " + chapters.length + " 话，跳过 " + failedPages + " 页。");
+    showDone(T("tools.comic.doneSummary", { chapters: chapters.length, failed: failedPages }));
   }
 
   function startDownload() {
@@ -522,7 +540,7 @@
         platforms.forEach(function (item) {
           var option = document.createElement("option");
           option.value = item.id;
-          option.textContent = item.enabled ? item.name : item.name + " · 即将支持";
+          option.textContent = item.enabled ? item.name : T("tools.comic.comingSoon", { name: item.name });
           option.disabled = !item.enabled;
           if (item.enabled && !firstEnabled) firstEnabled = item.id;
           if (els.platform) els.platform.appendChild(option);
@@ -531,14 +549,18 @@
         state.platform = firstEnabled;
         if (els.platform) els.platform.value = firstEnabled;
         if (!firstEnabled) {
-          showError("当前没有可用的漫画平台。");
+          showError(T("tools.comic.errors.noPlatform"));
         }
         syncUi();
       })
       .catch(function (error) {
         state.platform = "";
         syncUi();
-        showError("平台列表读取失败：" + String(error && error.message ? error.message : error));
+        showError(
+          T("tools.comic.errors.platformLoadFailed", {
+            reason: String(error && error.message ? error.message : error),
+          })
+        );
       });
   }
 

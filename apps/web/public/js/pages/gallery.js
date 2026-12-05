@@ -11,12 +11,16 @@
   var displayedTotal =
     parseInt(grid.getAttribute('data-displayed') || '0', 10) || items.length;
 
+  var ALL_CAT = window.MyonI18n
+    ? window.MyonI18n.t('common.actions.all')
+    : 'common.actions.all';
+
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
 
   function apply(cat) {
     var n = 0;
     items.forEach(function (it) {
-      var on = cat === '全部' || it.getAttribute('data-cat') === cat;
+      var on = cat === ALL_CAT || it.getAttribute('data-cat') === cat;
       it.hidden = !on;
       if (on) {
         n++;
@@ -25,10 +29,10 @@
         it.classList.add('is-in');
       }
     });
-    grid.classList.toggle('is-filtered', cat !== '全部');
+    grid.classList.toggle('is-filtered', cat !== ALL_CAT);
     shownNo.textContent = pad(n);
     shownTotal.textContent = pad(displayedTotal);
-    if (clearFilter) clearFilter.hidden = cat === '全部';
+    if (clearFilter) clearFilter.hidden = cat === ALL_CAT;
   }
 
   function activate(t) {

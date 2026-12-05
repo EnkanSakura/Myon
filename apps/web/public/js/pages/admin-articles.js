@@ -11,9 +11,17 @@
      列表用接口分页；筛选与搜索只作用于当前页（页面上有说明）。
      ========================================================================== */
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   var TOKEN_KEY = "myon-admin-token";
   var PAGE_SIZE = 20;
-  var STATUS_LABEL = { published: "已发布", draft: "草稿", archived: "归档" };
+  var STATUS_LABEL = {
+    published: T("admin.articles.status.published"),
+    draft: T("admin.articles.status.draft"),
+    archived: T("admin.articles.status.archived")
+  };
   var FIELD_IDS = {
     title: "fTitle",
     slug: "fSlug",
@@ -201,7 +209,7 @@
     }
     each(issues, function (issue) {
       var li = document.createElement("li");
-      li.textContent = (issue.path ? issue.path + "：" : "") + (issue.message || "校验未通过");
+      li.textContent = (issue.path ? issue.path + "：" : "") + (issue.message || T("admin.auth.validationFailed"));
       listEl.appendChild(li);
     });
     listEl.hidden = false;
@@ -326,7 +334,7 @@
 
   function setEmpty(text, actionLabel, fn) {
     emptyText.textContent = text;
-    emptyBtn.textContent = actionLabel || "清除筛选";
+    emptyBtn.textContent = actionLabel || T("common.actions.clearFilter");
     emptyBtn.hidden = !actionLabel;
     emptyAction = fn || null;
     emptyEl.hidden = false;
@@ -342,20 +350,16 @@
   function resetCounts() {
     sumAll.textContent = "—";
     sumUpdated.textContent = "—";
-    fbCount.textContent = "显示 —";
+    fbCount.textContent = T("admin.articles.shownDefault");
   }
 
   function handleNoToken() {
     state.loading = false;
     setLoading(false);
     resetCounts();
-    showBanner(
-      "info",
-      "尚未连接后台",
-      "文章列表需要管理令牌。点右上角「管理令牌」填入令牌后保存，页面会自动刷新。"
-    );
+    showBanner("info", T("admin.auth.notConnectedTitle"), T("admin.auth.notConnectedText"));
     bannerToken();
-    setEmpty("后台还没连上 · 需要管理令牌才能读写文章。", "管理令牌", openToken);
+    setEmpty(T("admin.auth.notConnectedEmpty"), T("admin.layout.tokenLabel"), openToken);
   }
 
   function handleLoadError(err) {
@@ -364,35 +368,29 @@
     resetCounts();
     var status = err && err.status;
     if (status === 401) {
-      showBanner(
-        "error",
-        "管理令牌无效",
-        "令牌被拒绝，请在右上角「管理令牌」里更新后刷新本页。"
-      );
+      showBanner("error", T("admin.auth.invalidTitle"), T("admin.auth.invalidText"));
       bannerToken();
-      setEmpty("管理令牌无效，读不到文章。", "管理令牌", openToken);
+      setEmpty(T("admin.auth.invalidEmpty"), T("admin.layout.tokenLabel"), openToken);
       return;
     }
     if (status === 503) {
-      showBanner(
-        "warn",
-        "服务端未配置管理令牌",
-        "后台写接口暂时关闭，联系站点管理员配置后重新加载页面。"
-      );
-      setEmpty("服务端未配置管理令牌，后台只读。", "重试", function () {
+      showBanner("warn", T("admin.auth.readOnlyTitle"), T("admin.auth.readOnlyText"));
+      setEmpty(T("admin.auth.readOnlyEmpty"), T("common.actions.retry"), function () {
         loadPage(state.page);
       });
       return;
     }
     showBanner(
       "error",
-      status ? "读取文章失败（HTTP " + status + "）" : "读取文章失败",
-      "检查开发服务器是否在运行，或稍后重试；问题持续时查看 Worker 日志。"
+      status
+        ? T("admin.articles.loadFailHttp", { status: status })
+        : T("admin.articles.loadFail"),
+      T("admin.auth.networkError")
     );
-    bannerRetryButton("重试", function () {
+    bannerRetryButton(T("common.actions.retry"), function () {
       loadPage(state.page);
     });
-    setEmpty("文章读取失败 · 网络或服务端异常。", "重试", function () {
+    setEmpty(T("admin.articles.loadFailEmpty"), T("common.actions.retry"), function () {
       loadPage(state.page);
     });
   }
@@ -400,7 +398,7 @@
   function loadPage(page) {
     hideBanner();
     if (!API_URL) {
-      handleLoadError(apiError(0, null, "页面缺少接口地址"));
+      handleLoadError(apiError(0, null, T("admin.auth.missingApiUrl")));
       return;
     }
     var token = (readStore(TOKEN_KEY) || "").trim();
@@ -410,7 +408,12 @@
     }
     var target = Math.max(1, parseInt(page, 10) || 1);
     var offset = (target - 1) * PAGE_SIZE;
-    setLoading(true, target > 1 ? "正在读取第 " + target + " 页…" : "正在读取文章…");
+    setLoading(
+      true,
+      target > 1
+        ? T("admin.articles.loadingPage", { page: target })
+        : T("admin.articles.loading")
+    );
     apiRequest("?limit=" + PAGE_SIZE + "&offset=" + offset)
       .then(function (result) {
         var status = result.res.status;
@@ -418,7 +421,7 @@
         if (status === 503) throw apiError(503, result.data);
         if (!result.res.ok) throw apiError(status, result.data);
         var data = result.data || {};
-        if (!Array.isArray(data.items)) throw apiError(0, data, "响应缺少 items");
+        if (!Array.isArray(data.items)) throw apiError(0, data, T("admin.auth.missingItems"));
         state.posts = data.items;
         state.total = typeof data.total === "number" ? data.total : data.items.length;
         state.page = target;
@@ -459,7 +462,7 @@
     });
     var keep = state.category;
     catSel.replaceChildren();
-    catSel.appendChild(new Option("全部分类", "all"));
+    catSel.appendChild(new Option(T("admin.articles.allCategories"), "all"));
     each(cats, function (cat) {
       catSel.appendChild(new Option(cat, cat));
     });
@@ -556,14 +559,14 @@
 
     var tdTitle = el("td", "c-t");
     if (isPublished(post)) {
-      var link = el("a", null, post.title || "（无标题）");
+      var link = el("a", null, post.title || T("admin.articles.untitled"));
       link.href = "/articles/" + encodeURIComponent(post.slug || "");
       link.target = "_blank";
       link.rel = "noopener";
       tdTitle.appendChild(link);
     } else {
-      var span = el("span", "tlink", post.title || "（无标题）");
-      span.title = statusLabel(post.status) + " · 只有你自己能看到";
+      var span = el("span", "tlink", post.title || T("admin.articles.untitled"));
+      span.title = T("admin.articles.privateHint", { status: statusLabel(post.status) });
       tdTitle.appendChild(span);
     }
 
@@ -571,7 +574,7 @@
     tdSlug.title = post.slug || "";
 
     var tdCat = el("td", "c-cat");
-    tdCat.appendChild(el("span", "tag tag--dark", post.category || "未分类"));
+    tdCat.appendChild(el("span", "tag tag--dark", post.category || T("admin.articles.uncategorized")));
 
     var tdStatus = el("td");
     var st = el("span", "st");
@@ -585,22 +588,32 @@
     tdTime.title = post.updatedAt || "";
 
     var tdRead = el("td", "c-read");
-    tdRead.title = fmtNumber(charCount(post.bodyMd)) + " 字 · 约 " + readingMinutes(post) + " 分钟";
-    tdRead.appendChild(el("b", null, fmtNumber(charCount(post.bodyMd))));
-    tdRead.appendChild(document.createTextNode(" 字 · "));
-    tdRead.appendChild(el("span", null, readingMinutes(post) + " 分钟"));
+    var wordsFormatted = fmtNumber(charCount(post.bodyMd));
+    var mins = readingMinutes(post);
+    tdRead.title = T("admin.articles.readMeta", { words: wordsFormatted, minutes: mins });
+    tdRead.appendChild(el("b", null, wordsFormatted));
+    tdRead.appendChild(document.createTextNode(T("admin.articles.wordSep")));
+    tdRead.appendChild(el("span", null, T("admin.articles.readingMinutes", { minutes: mins })));
 
     var tdOps = el("td", "c-ops");
     var ops = el("div", "row-ops");
-    var editBtn = el("button", "op", post.status === "draft" ? "继续写" : "编辑");
+    var editBtn = el(
+      "button",
+      "op",
+      post.status === "draft" ? T("admin.articles.opContinue") : T("common.actions.edit")
+    );
     editBtn.type = "button";
     editBtn.setAttribute("data-op", "edit");
     editBtn.setAttribute("data-id", post.id);
-    var toggleBtn = el("button", "op", post.status === "published" ? "转为草稿" : "发布");
+    var toggleBtn = el(
+      "button",
+      "op",
+      post.status === "published" ? T("admin.articles.opUnpublish") : T("admin.articles.opPublish")
+    );
     toggleBtn.type = "button";
     toggleBtn.setAttribute("data-op", "toggle");
     toggleBtn.setAttribute("data-id", post.id);
-    var delBtn = el("button", "op op--danger", "删除");
+    var delBtn = el("button", "op op--danger", T("common.actions.delete"));
     delBtn.type = "button";
     delBtn.setAttribute("data-op", "del");
     delBtn.setAttribute("data-id", post.id);
@@ -654,7 +667,7 @@
       var btn = el("button", "pager-btn" + (num === state.page ? " is-on" : ""), String(num));
       btn.type = "button";
       btn.setAttribute("data-page", String(num));
-      btn.setAttribute("aria-label", "第 " + num + " 页");
+      btn.setAttribute("aria-label", T("admin.articles.pageAria", { page: num }));
       if (num === state.page) btn.setAttribute("aria-current", "page");
       btn.addEventListener("click", function () {
         if (num !== state.page) loadPage(num);
@@ -669,15 +682,15 @@
     var list = filteredPosts();
     renderRows(list);
     renderPager();
-    fbCount.textContent = "显示 " + list.length + " 条 · 筛选只作用于本页";
+    fbCount.textContent = T("admin.articles.shownPage", { count: list.length });
 
     if (list.length === 0) {
       if (state.total === 0) {
-        setEmpty("还没有文章。点「新建文章」写下第一篇；也可以用「导入 Markdown」。", "新建文章", function () {
+        setEmpty(T("admin.articles.emptyNoPosts"), T("admin.articles.actNew"), function () {
           openForm(null, {});
         });
       } else {
-        setEmpty("当前页没有符合筛选的文章。翻页或清除筛选再看看。", "清除筛选", resetFilters);
+        setEmpty(T("admin.articles.emptyFiltered"), T("common.actions.clearFilter"), resetFilters);
       }
       return;
     }
@@ -767,28 +780,32 @@
         if (result.res.ok && result.data && result.data.item) {
           replacePost(result.data.item);
           renderAll();
-          toast(next === "published" ? "已发布 · 前台将同步《" + post.title + "》" : "已转为草稿《" + post.title + "》");
+          toast(
+            T(next === "published" ? "admin.articles.toastPublished" : "admin.articles.toastDrafted", {
+              title: post.title
+            })
+          );
           return;
         }
         if (result.res.status === 401) {
           showBanner(
             "error",
-            "切换失败 · 管理令牌无效",
-            "请在右上角「管理令牌」里更新令牌后再试。"
+            T("admin.articles.toggleAuthFailTitle"),
+            T("admin.auth.invalidText")
           );
           bannerToken();
-          toast("切换失败 · 令牌无效");
+          toast(T("admin.articles.toggleAuthFailToast"));
           return;
         }
         if (result.res.status === 404) {
-          toast("文章已不存在 · 正在刷新列表");
+          toast(T("admin.articles.toastToggleNotFound"));
           loadPage(state.page);
           return;
         }
-        toast("切换失败 · HTTP " + result.res.status);
+        toast(T("admin.articles.toastToggleFail", { reason: "HTTP " + result.res.status }));
       })
       .catch(function () {
-        toast("切换失败 · 请检查网络或服务");
+        toast(T("admin.articles.toastToggleFail", { reason: T("admin.auth.checkService") }));
       })
       .then(function () {
         btn.disabled = false;
@@ -811,9 +828,13 @@
     formSave.disabled = on;
     formCancel.disabled = on;
     if (on) {
-      formSave.textContent = state.editing ? "保存中…" : "创建中…";
+      formSave.textContent = state.editing
+        ? T("common.actions.saving")
+        : T("admin.articles.btnCreating");
     } else {
-      formSave.textContent = state.editing ? "保存修改" : "创建文章";
+      formSave.textContent = state.editing
+        ? T("admin.articles.btnSaveEdit")
+        : T("admin.articles.btnCreate");
     }
   }
 
@@ -897,9 +918,11 @@
       fExcerpt.value = post.excerpt || "";
       fBody.value = post.bodyMd || "";
       postDlgNo.textContent = "EDIT";
-      postDlgTitle.textContent = "编辑文章";
-      postDlgState.textContent = "更新于 " + fmtUpdated(post.updatedAt || post.createdAt);
-      postMeta.textContent = "文章 ID · " + post.id;
+      postDlgTitle.textContent = T("admin.articles.dlgEditTitle");
+      postDlgState.textContent = T("admin.articles.dlgUpdatedAt", {
+        time: fmtUpdated(post.updatedAt || post.createdAt)
+      });
+      postMeta.textContent = T("admin.articles.dlgMetaId", { id: post.id });
     } else {
       var data = prefill || {};
       fTitle.value = data.title || "";
@@ -909,9 +932,9 @@
       fExcerpt.value = data.excerpt || "";
       fBody.value = data.bodyMd || "";
       postDlgNo.textContent = "NEW";
-      postDlgTitle.textContent = "新建文章";
-      postDlgState.textContent = "未保存";
-      postMeta.textContent = "新增的文章默认存为草稿 · 发布后前台可见";
+      postDlgTitle.textContent = T("admin.articles.dlgNewTitle");
+      postDlgState.textContent = T("admin.articles.dlgUnsaved");
+      postMeta.textContent = T("admin.articles.dlgMetaDefault");
     }
     setFormBusy(false);
     renderPreview();
@@ -939,15 +962,15 @@
 
   function validateForm(data) {
     var issues = [];
-    if (!data.title) issues.push({ path: "title", message: "标题不能为空" });
-    else if (data.title.length > 200) issues.push({ path: "title", message: "标题最多 200 个字符" });
-    if (!data.slug) issues.push({ path: "slug", message: "slug 不能为空" });
-    else if (!/^[a-z0-9-]+$/.test(data.slug)) issues.push({ path: "slug", message: "只能是小写字母、数字和连字符" });
-    else if (data.slug.length > 120) issues.push({ path: "slug", message: "slug 最多 120 个字符" });
-    if (!data.category) issues.push({ path: "category", message: "分类不能为空" });
-    else if (data.category.length > 40) issues.push({ path: "category", message: "分类最多 40 个字符" });
-    if (data.excerpt.length > 400) issues.push({ path: "excerpt", message: "摘要最多 400 个字符" });
-    if (data.bodyMd.length > 200000) issues.push({ path: "bodyMd", message: "正文最多 200000 个字符" });
+    if (!data.title) issues.push({ path: "title", message: T("admin.articles.errTitleRequired") });
+    else if (data.title.length > 200) issues.push({ path: "title", message: T("admin.articles.validation.titleMax") });
+    if (!data.slug) issues.push({ path: "slug", message: T("admin.articles.errSlugRequired") });
+    else if (!/^[a-z0-9-]+$/.test(data.slug)) issues.push({ path: "slug", message: T("admin.articles.validation.slugFormat") });
+    else if (data.slug.length > 120) issues.push({ path: "slug", message: T("admin.articles.validation.slugMax") });
+    if (!data.category) issues.push({ path: "category", message: T("admin.articles.errCategoryRequired") });
+    else if (data.category.length > 40) issues.push({ path: "category", message: T("admin.articles.validation.categoryMax") });
+    if (data.excerpt.length > 400) issues.push({ path: "excerpt", message: T("admin.articles.validation.excerptMax") });
+    if (data.bodyMd.length > 200000) issues.push({ path: "bodyMd", message: T("admin.articles.validation.bodyMax") });
     return issues;
   }
 
@@ -958,7 +981,7 @@
     var issues = validateForm(data);
     clearFieldMarks();
     if (issues.length) {
-      showFormBanner("error", "字段还没填对", "按下面提示修改后再保存：", issues);
+      showFormBanner("error", T("admin.articles.formInvalidTitle"), T("admin.auth.fixIssues"), issues);
       markFields(issues.map(function (issue) { return issue.path; }));
       focusFirstIssue(issues);
       return;
@@ -978,15 +1001,19 @@
           setFormBusy(false);
           if (typeof postDlg.close === "function") postDlg.close();
           state.editing = null;
-          toast((editing ? "已保存《" : "已创建《") + item.title + "》");
+          toast(
+            T(editing ? "admin.articles.toastSaved" : "admin.articles.toastCreated", {
+              title: item.title
+            })
+          );
           loadPage(1);
           return;
         }
         if (result.res.status === 409) {
           showFormBanner(
             "error",
-            "slug 已被占用",
-            "换一个 slug 再保存：「" + data.slug + "」已经有文章在用。",
+            T("admin.articles.errSlugTakenTitle"),
+            T("admin.articles.errSlugTakenText", { slug: data.slug }),
             [{ path: "slug", message: "slug_taken" }]
           );
           markFields(["slug"]);
@@ -995,23 +1022,27 @@
         }
         if (result.res.status === 400) {
           var serverIssues = (result.data && result.data.issues) || [];
-          showFormBanner("error", "保存失败 · 字段校验未通过", "修正下列字段后重新保存：", serverIssues);
+          showFormBanner("error", T("admin.articles.errSaveInvalid"), T("admin.auth.fixFields"), serverIssues);
           markFields(serverIssues.map(function (issue) { return issue.path; }));
           focusFirstIssue(serverIssues);
           return;
         }
         if (result.res.status === 401) {
-          showFormBanner("error", "保存失败 · 管理令牌无效", "请在右上角「管理令牌」里更新令牌后重试。");
+          showFormBanner("error", T("admin.articles.errSaveAuth"), T("admin.auth.invalidText"));
           return;
         }
         if (result.res.status === 503) {
-          showFormBanner("warn", "保存失败 · 服务端未配置管理令牌", "后台写接口暂时关闭，联系站点管理员配置后重新加载页面。");
+          showFormBanner("warn", T("admin.articles.errSaveReadOnly"), T("admin.auth.readOnlyText"));
           return;
         }
-        showFormBanner("error", "保存失败（HTTP " + result.res.status + "）", "服务端返回异常，稍后重试；问题持续时查看 Worker 日志。");
+        showFormBanner(
+          "error",
+          T("admin.articles.errSaveHttp", { status: result.res.status }),
+          T("admin.auth.networkError")
+        );
       })
       .catch(function () {
-        showFormBanner("error", "保存失败 · 网络异常", "检查开发服务器是否在运行，或稍后重试。");
+        showFormBanner("error", T("admin.articles.errSaveNetwork"), T("admin.auth.checkNetwork"));
       })
       .then(function () {
         state.saving = false;
@@ -1022,9 +1053,12 @@
   /* ---------------- 删除 ---------------- */
   function openDelete(post) {
     state.deleting = post;
-    delTarget.textContent = "《" + (post.title || "无标题") + "》 · slug: " + (post.slug || "—") + " · " + statusLabel(post.status);
+    delTarget.textContent =
+      "《" + (post.title || T("admin.articles.untitledShort")) +
+      "》 · slug: " + (post.slug || "—") +
+      " · " + statusLabel(post.status);
     delOk.disabled = false;
-    delOk.textContent = "删除";
+    delOk.textContent = T("common.actions.delete");
     if (typeof delDlg.showModal === "function") delDlg.showModal();
   }
 
@@ -1037,18 +1071,18 @@
     var post = state.deleting;
     if (!post) return;
     delOk.disabled = true;
-    delOk.textContent = "删除中…";
+    delOk.textContent = T("admin.articles.delBusy");
     apiRequest("/" + encodeURIComponent(post.id), { method: "DELETE" })
       .then(function (result) {
         if (result.res.ok) {
           closeDelete();
-          toast("已删除《" + post.title + "》");
+          toast(T("admin.articles.toastDeleted", { title: post.title }));
           loadPage(state.page);
           return;
         }
         if (result.res.status === 404) {
           closeDelete();
-          toast("文章已不存在 · 正在刷新列表");
+          toast(T("admin.articles.toastToggleNotFound"));
           loadPage(state.page);
           return;
         }
@@ -1056,21 +1090,21 @@
           closeDelete();
           showBanner(
             "error",
-            "删除失败 · 管理令牌无效",
-            "请在右上角「管理令牌」里更新令牌后再试。"
+            T("admin.articles.delAuthFailTitle"),
+            T("admin.auth.invalidText")
           );
           bannerToken();
-          toast("删除失败 · 令牌无效");
+          toast(T("admin.articles.delAuthFailToast"));
           return;
         }
         delOk.disabled = false;
-        delOk.textContent = "删除";
-        toast("删除失败 · HTTP " + result.res.status);
+        delOk.textContent = T("common.actions.delete");
+        toast(T("admin.articles.toastDeleteFail", { reason: "HTTP " + result.res.status }));
       })
       .catch(function () {
         delOk.disabled = false;
-        delOk.textContent = "删除";
-        toast("删除失败 · 请检查网络或服务");
+        delOk.textContent = T("common.actions.delete");
+        toast(T("admin.articles.toastDeleteFail", { reason: T("admin.auth.checkService") }));
       });
   }
 
@@ -1098,7 +1132,7 @@
     reader.onload = function () {
       var text = String(reader.result || "");
       var name = file.name.replace(/\.(md|markdown)$/i, "");
-      var title = name.replace(/[-_]+/g, " ").trim() || "导入的文章";
+      var title = name.replace(/[-_]+/g, " ").trim() || T("admin.articles.importedTitle");
       openForm(null, {
         title: title,
         slug: slugify(name) || "imported-post",
@@ -1106,10 +1140,10 @@
         excerpt: stripMarkdown(text).slice(0, 120),
         bodyMd: text
       });
-      toast("已读取 " + file.name + " · 确认字段后保存");
+      toast(T("admin.articles.toastImported", { name: file.name }));
     };
     reader.onerror = function () {
-      toast("读取文件失败 · 换一个 Markdown 试试");
+      toast(T("admin.articles.toastImportFail"));
     };
     reader.readAsText(file);
     mdInput.value = "";
@@ -1117,7 +1151,7 @@
 
   function exportPosts() {
     if (!state.posts.length) {
-      toast("当前页没有可导出的文章");
+      toast(T("admin.articles.toastExportEmpty"));
       return;
     }
     var data = state.posts.map(function (post) {
@@ -1147,7 +1181,7 @@
     setTimeout(function () {
       URL.revokeObjectURL(url);
     }, 1200);
-    toast("已导出当前页 " + data.length + " 篇文章 · myon-articles.json");
+    toast(T("admin.articles.toastExported", { count: data.length }));
   }
 
   /* ---------------- 事件绑定 ---------------- */

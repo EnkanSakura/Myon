@@ -14,27 +14,30 @@ import {
   type BangumiSubjectType,
   bangumiSubjectTypeLabels,
   bangumiSubjectTypes,
+  getMessages,
   type Paginated,
   type SiteStats,
+  t,
 } from '@myon/shared';
 import SiteLayout from '../layouts/SiteLayout.astro';
 import { formatDate } from '../lib/format';
 import { mediaUrl } from '../lib/media';
 
 const TZ = 'Asia/Shanghai';
-const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+const WEEKDAYS_MON = getMessages().common.weekdays;
+const weekdayLabel = (dow: number) => WEEKDAYS_MON[(dow + 6) % 7] ?? '';
 const STATUS_LABEL: Record<BangumiStatus, string> = {
-  watching: '进行中',
-  watched: '已完成',
-  wish: '想看',
-  paused: '暂缓',
+  watching: t('site.bangumi.status.watching'),
+  watched: t('site.bangumi.status.watched'),
+  wish: t('site.bangumi.status.wish'),
+  paused: t('site.bangumi.status.paused'),
 };
 const TYPE_STATUS: Record<BangumiSubjectType, string> = {
-  anime: '在追',
-  book: '在读',
-  music: '在听',
-  game: '在玩',
-  real: '在看',
+  anime: t('site.bangumi.typeStatus.anime'),
+  book: t('site.bangumi.typeStatus.book'),
+  music: t('site.bangumi.typeStatus.music'),
+  game: t('site.bangumi.typeStatus.game'),
+  real: t('site.bangumi.typeStatus.real'),
 };
 const PAGE_SIZE = 24;
 
@@ -132,47 +135,53 @@ function progressOf(show: BangumiShow) {
   const label =
     show.subjectType === 'book'
       ? total > 0
-        ? `第 ${watched} 卷 / 共 ${total} 卷`
-        : `已读 ${watched} 卷`
+        ? t('site.bangumi.progress.bookWithTotal', { watched, total })
+        : t('site.bangumi.progress.bookOnly', { watched })
       : show.subjectType === 'music'
         ? total > 0
-          ? `第 ${watched} 曲 / 共 ${total} 曲`
-          : `已听 ${watched} 曲`
+          ? t('site.bangumi.progress.musicWithTotal', { watched, total })
+          : t('site.bangumi.progress.musicOnly', { watched })
         : show.subjectType === 'game'
           ? percent === null
-            ? '进度待定'
-            : `进度 ${percent}%`
+            ? t('site.bangumi.progress.gamePending')
+            : t('site.bangumi.progress.gamePercent', { percent })
           : total > 0
-            ? `${watched} / ${total} 集`
-            : `已看 ${watched} 集`;
+            ? t('site.bangumi.progress.epWithTotal', { watched, total })
+            : t('site.bangumi.progress.epOnly', { watched });
   return {
     total,
     watched,
     percent,
     label,
     short: total > 0 ? `${watched}/${total}` : `${watched}`,
-    meta: `${TYPE_STATUS[show.subjectType] ?? '进行中'} · ${label} · 评分 ${scoreLabel(show.score)}`,
+    meta: t('site.bangumi.progress.meta', {
+      status: TYPE_STATUS[show.subjectType] ?? STATUS_LABEL.watching,
+      label,
+      score: scoreLabel(show.score),
+    }),
   };
 }
 
 function nextAirFor(show: BangumiShow, today: DateParts) {
   const air = shanghaiParts(show.nextAirAt);
   const progress = progressOf(show);
-  if (!air) return { left: '下一话 · 待定', right: progress.short };
+  if (!air)
+    return { left: t('site.bangumi.nextAir.tbd'), right: progress.short };
   const diff = daysBetween(today, air);
   // 同步只拿到放送星期时记当天 00:00（UTC+8）：只显示星期，不显示时刻。
   const timeKnown = air.hour !== 0 || air.minute !== 0;
   const time = `${pad2(air.hour)}:${pad2(air.minute)}`;
+  const when = `${weekdayLabel(weekdayOf(air))}${timeKnown ? ` ${time}` : ''}`;
   return {
-    left: `下一话 · ${WEEKDAYS[weekdayOf(air)]}${timeKnown ? ` ${time}` : ''}`,
+    left: t('site.bangumi.nextAir.scheduled', { when }),
     right:
       diff < 0
-        ? '已放送 · 待更新'
+        ? t('site.bangumi.nextAir.aired')
         : diff === 0
-          ? '今天'
+          ? t('site.bangumi.nextAir.today')
           : diff === 1
-            ? '明天'
-            : `还有 ${diff} 天`,
+            ? t('site.bangumi.nextAir.tomorrow')
+            : t('site.bangumi.nextAir.inDays', { days: diff }),
   };
 }
 
@@ -278,7 +287,9 @@ const itemTotal = activeType ? categoryPage.total : overviewRecent.total;
 const items = activeType ? categoryPage.items : overviewRecent.items;
 const totalPages = Math.max(1, Math.ceil(itemTotal / PAGE_SIZE));
 const hasNext = activeType ? offset + items.length < itemTotal : false;
-const pageLabel = activeType ? bangumiSubjectTypeLabels[activeType] : '总览';
+const pageLabel = activeType
+  ? bangumiSubjectTypeLabels[activeType]
+  : t('site.bangumi.overview');
 
 const today = readDateParts(new Date());
 const todayKey = dateKey(today);
@@ -300,7 +311,7 @@ const week: DayCell[] = Array.from({ length: 7 }, (_, index) => {
   return {
     key,
     label: `${pad2(parts.month)}.${pad2(parts.day)}`,
-    weekday: WEEKDAYS[weekdayOf(parts)],
+    weekday: weekdayLabel(weekdayOf(parts)),
     isToday: key === todayKey,
     shows: [],
   };
@@ -355,7 +366,10 @@ const records = items.map((show) => ({
   next: nextAirFor(show, today),
   cover: coverUrlFor(show),
   updated: formatDate(show.updatedAt),
-  rating: typeof show.score === 'number' ? show.score.toFixed(0) : '未评分',
+  rating:
+    typeof show.score === 'number'
+      ? show.score.toFixed(0)
+      : t('site.bangumi.unrated'),
   comment: show.comment?.trim() ?? '',
 }));
 const latestUpdatedAt = items.reduce<string | null>((latest, item) => {
@@ -365,7 +379,7 @@ const latestUpdatedAt = items.reduce<string | null>((latest, item) => {
 }, null);
 const latestUpdated = latestUpdatedAt ? formatDate(latestUpdatedAt) : '—';
 const links = [
-  { type: null, label: '总览', count: total },
+  { type: null, label: t('site.bangumi.overview'), count: total },
   ...typeCounts.map((entry) => ({
     type: entry.type,
     label: entry.label,
@@ -374,7 +388,7 @@ const links = [
 ];
 ---
 
-<SiteLayout title="追番" active="bangumi" sticker="PAGE 05 / 07 · 追番">
+<SiteLayout title={t('site.bangumi.title')} active="bangumi" sticker={t('site.bangumi.sticker')}>
   <Fragment slot="head">
     <link rel="stylesheet" href="/css/pages/bangumi.css" />
   </Fragment>
@@ -384,30 +398,30 @@ const links = [
       <header class="room-head">
         <div>
           <div class="room-kicker">
-            <span class="sticker">CH.05 放送</span>
-            <span class="sticker sticker--paper sticker--rot">{today.month} 月号</span>
+            <span class="sticker">{t('site.bangumi.kicker')}</span>
+            <span class="sticker sticker--paper sticker--rot">{t('site.bangumi.monthBadge', { month: today.month })}</span>
             <span class="sticker sticker--paper">{pageLabel}</span>
           </div>
-          <h1>追番<span class="hl">。</span></h1>
+          <h1>{t('site.bangumi.title')}<span class="hl">。</span></h1>
         </div>
         <div class="room-stats">
           <div class="stat-box is-pink">
-            <span class="k">{activeType ? '本类 / TYPE' : '总收藏 / TOTAL'}</span>
-            <span class="v">{categoryTotal}<small>条</small></span>
+            <span class="k">{activeType ? t('site.bangumi.statType') : t('site.bangumi.statTotal')}</span>
+            <span class="v">{categoryTotal}<small>{t('site.bangumi.unit')}</small></span>
           </div>
           <div class="stat-box">
-            <span class="k">进行中 / DOING</span>
-            <span class="v">{categoryWatching}<small>条</small></span>
+            <span class="k">{t('site.bangumi.statDoing')}</span>
+            <span class="v">{categoryWatching}<small>{t('site.bangumi.unit')}</small></span>
           </div>
           <div class="stat-box">
-            <span class="k">最近更新 / UPDATED</span>
+            <span class="k">{t('site.bangumi.statUpdated')}</span>
             <span class="v v--word">{latestUpdated}</span>
           </div>
         </div>
         <span class="chapter" aria-hidden="true">05</span>
       </header>
 
-      <nav class="filterbar" aria-label="按类型筛选">
+      <nav class="filterbar" aria-label={t('site.bangumi.filterAria')}>
         <div class="filterbar-tabs">
           {links.map((link) => {
             const href = link.type ? `/bangumi?type=${link.type}` : '/bangumi';
@@ -425,7 +439,7 @@ const links = [
           })}
         </div>
         <span class="filterbar-count">
-          共 <b>{itemTotal}</b> 条
+          {t('site.bangumi.countPrefix')} <b>{itemTotal}</b> {t('site.bangumi.countUnit')}
         </span>
       </nav>
 
@@ -434,11 +448,11 @@ const links = [
           <section class="sec" aria-labelledby="recentTitle">
             <div class="sec-head">
               <div class="sec-title">
-                <h2 id="recentTitle">最近更新</h2>
+                <h2 id="recentTitle">{t('site.bangumi.recentTitle')}</h2>
                 <span class="sticker">RECENT</span>
               </div>
               <div class="sec-side">
-                <span class="mono">跨分类 · 按更新时间</span>
+                <span class="mono">{t('site.bangumi.recentMeta')}</span>
               </div>
             </div>
             {records.length > 0 ? (
@@ -456,11 +470,11 @@ const links = [
                       <span class="record-kicker">
                         <span class="sticker">{record.type}</span>
                         <span class="record-status">{record.status}</span>
-                        <span class="record-score">我的评分 {record.rating}</span>
+                        <span class="record-score">{t('site.bangumi.myScore', { rating: record.rating })}</span>
                       </span>
                       <b class="record-title">{record.show.title}</b>
                       <span class="record-meta">
-                        {record.progress.label} · 更新 {record.updated}
+                        {record.progress.label} · {t('site.bangumi.updatedAt', { date: record.updated })}
                       </span>
                       {activeType === 'anime' && (
                         <span class="record-next">{record.next.left} · {record.next.right}</span>
@@ -471,20 +485,20 @@ const links = [
                 ))}
               </div>
             ) : (
-              <div class="records-empty">还没有追番记录。同步 Bangumi 之后会出现在这里。</div>
+              <div class="records-empty">{t('site.bangumi.emptyAll')}</div>
             )}
           </section>
 
           <aside class="panel-box archive" aria-labelledby="archiveTitle">
             <span class="panel-tab">STATUS / ARCHIVE</span>
             <div class="archive-in">
-              <h2 id="archiveTitle">状态存档</h2>
+              <h2 id="archiveTitle">{t('site.bangumi.archiveTitle')}</h2>
               <ol class="seasons">
                 {statusBuckets.map((bucket) => (
                   <li>
                     <span class="srow">
                       <span class="sname">{bucket.label}</span>
-                      <span class="smeta">{bucket.count} 条</span>
+                      <span class="smeta">{t('site.bangumi.bucketCount', { count: bucket.count })}</span>
                     </span>
                   </li>
                 ))}
@@ -509,11 +523,11 @@ const links = [
                     <span class="record-kicker">
                       <span class="sticker">{record.type}</span>
                       <span class="record-status">{record.status}</span>
-                      <span class="record-score">我的评分 {record.rating}</span>
+                      <span class="record-score">{t('site.bangumi.myScore', { rating: record.rating })}</span>
                     </span>
                     <b class="record-title">{record.show.title}</b>
                     <span class="record-meta">
-                      {record.progress.label} · 更新 {record.updated}
+                      {record.progress.label} · {t('site.bangumi.updatedAt', { date: record.updated })}
                     </span>
                     {activeType === 'anime' && (
                       <span class="record-next">{record.next.left} · {record.next.right}</span>
@@ -525,8 +539,8 @@ const links = [
             </div>
           ) : (
             <div class="records-empty">
-              这一栏还没有记录。
-              <a class="arrow-link" href="/bangumi">回总览 <span class="ar" aria-hidden="true">→</span></a>
+              {t('site.bangumi.emptyCategory')}
+              <a class="arrow-link" href="/bangumi">{t('site.bangumi.backToOverview')} <span class="ar" aria-hidden="true">→</span></a>
             </div>
           )}
 
@@ -534,15 +548,15 @@ const links = [
             <section class="sec" aria-labelledby="scheduleTitle">
               <div class="sec-head">
                 <div class="sec-title">
-                  <h2 id="scheduleTitle">本周时刻表</h2>
+                  <h2 id="scheduleTitle">{t('site.bangumi.scheduleTitle')}</h2>
                   <span class="sticker sticker--paper">{weekRange}</span>
                 </div>
                 <div class="sec-side">
-                  <span class="mono">第 {weekNumber} 周 · 均为 UTC+8</span>
+                  <span class="mono">{t('site.bangumi.scheduleWeek', { week: weekNumber })}</span>
                 </div>
               </div>
               <div class="week-grid">
-                <div class="schedule" role="table" aria-label="本周放送时刻表">
+                <div class="schedule" role="table" aria-label={t('site.bangumi.scheduleTableAria')}>
                   {week.map((day) => (
                     <div class:list={['d', { 'is-today': day.isToday }]} role="row">
                       <div class="dh">
@@ -552,7 +566,7 @@ const links = [
                       {day.shows.length > 0 ? (
                         day.shows.map((show) => (
                           <div class="show">
-                            <span class="st">{show.time ? `${show.time} · 放送` : '本日放送'}</span>
+                            <span class="st">{show.time ? t('site.bangumi.airWithTime', { time: show.time }) : t('site.bangumi.airToday')}</span>
                             <span class="sn">{show.title}</span>
                           </div>
                         ))
@@ -563,12 +577,12 @@ const links = [
                   ))}
                 </div>
                 <aside class="week-side">
-                  <span class="sticker sticker--ink">ON AIR · {scheduleItems.length} 部</span>
+                  <span class="sticker sticker--ink">{t('site.bangumi.onAirBadge', { count: scheduleItems.length })}</span>
                 </aside>
               </div>
               <p class="week-foot">
-                <span>本周放送 {weekShowCount} 话</span>
-                <span>放送时间以 Bangumi 收录为准</span>
+                <span>{t('site.bangumi.weekFootCount', { count: weekShowCount })}</span>
+                <span>{t('site.bangumi.weekFootSource')}</span>
               </p>
             </section>
           )}
@@ -578,17 +592,17 @@ const links = [
       {!isOverview && itemTotal > 0 && (
         <div class="list-foot">
           <span class="mono">
-            第 {page} / {totalPages} 页 · 本页 {items.length} 条 · 共 {itemTotal} 条
+            {t('site.bangumi.footSummary', { page, totalPages, count: items.length, total: itemTotal })}
           </span>
           <div class="list-links">
             {hasNext && (
               <a class="btn btn--pink" href={`/bangumi?type=${activeType}&page=${page + 1}`}>
-                更多记录 <span class="ar" aria-hidden="true">→</span>
+                {t('site.bangumi.moreRecords')} <span class="ar" aria-hidden="true">→</span>
               </a>
             )}
             {page > 1 && (
               <a class="arrow-link" href={`/bangumi?type=${activeType}&page=1`}>
-                回到第一页 <span class="ar" aria-hidden="true">↑</span>
+                {t('common.actions.backToFirst')} <span class="ar" aria-hidden="true">↑</span>
               </a>
             )}
           </div>

@@ -1,6 +1,10 @@
 (function () {
   "use strict";
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   /* ---------------- 维护模式：真实开关 ---------------- */
   var TOKEN_KEY = "myon-admin-token";
   var pageEl = document.querySelector(".page[data-settings-api]");
@@ -42,10 +46,14 @@
       maintSwitch.setAttribute("data-on", String(open));
     }
     if (maintV) {
-      maintV.textContent = on ? "维护中 · 访客看到维护页" : "营业中 · 访客可访问";
+      maintV.textContent = on ? T("admin.overview.maintOn") : T("admin.overview.maintOff");
     }
     if (sideLamp) sideLamp.setAttribute("data-on", String(open));
-    if (sideLampText) sideLampText.textContent = on ? "维护中" : "营业中";
+    if (sideLampText) {
+      sideLampText.textContent = on
+        ? T("admin.layout.statusMaintenance")
+        : T("admin.layout.statusOpen");
+    }
   }
 
   function currentMaintenance() {
@@ -56,16 +64,16 @@
     if (maintBusy) return;
     var token = readToken();
     if (!token && !isAccessAuth()) {
-      toast("需要管理令牌 · 点右上角「管理令牌」");
+      toast(T("admin.auth.needTokenOpenToast"));
       return;
     }
     if (!SETTINGS_API) {
-      toast("页面缺少设置接口地址");
+      toast(T("admin.overview.maintMissingApi"));
       return;
     }
     maintBusy = true;
     if (maintSwitch) maintSwitch.disabled = true;
-    if (maintV) maintV.textContent = "切换中…";
+    if (maintV) maintV.textContent = T("admin.overview.maintSwitching");
     var headers = {
       accept: "application/json",
       "content-type": "application/json"
@@ -87,21 +95,37 @@
         if (result.ok && result.body && result.body.settings) {
           var enabled = result.body.settings.maintenance_enabled === "true";
           paintMaintenance(enabled);
-          toast(enabled ? "已进入维护模式 · 前台显示维护页" : "已恢复营业 · 前台可正常访问");
+          toast(
+            enabled
+              ? T("admin.overview.maintEnabledToast")
+              : T("admin.overview.maintDisabledToast")
+          );
           return;
         }
         if (result.status === 401) {
-          toast("切换失败 · " + (isAccessAuth() ? "Access 会话无效" : "管理令牌无效"));
+          toast(
+            T("admin.overview.maintFailPrefix", {
+              reason: isAccessAuth()
+                ? T("admin.overview.maintFailAuthAccess")
+                : T("admin.overview.maintFailAuthToken")
+            })
+          );
           return;
         }
         if (result.status === 503) {
-          toast("切换失败 · 服务端未配置管理鉴权");
+          toast(
+            T("admin.overview.maintFailPrefix", {
+              reason: T("admin.overview.maintFailReadOnly")
+            })
+          );
           return;
         }
-        toast("切换失败 · HTTP " + result.status);
+        toast(T("admin.overview.maintFailPrefix", { reason: "HTTP " + result.status }));
       })
       .catch(function () {
-        toast("切换失败 · 请检查网络或服务");
+        toast(
+          T("admin.overview.maintFailPrefix", { reason: T("admin.auth.checkService") })
+        );
       })
       .then(function () {
         maintBusy = false;
@@ -161,7 +185,7 @@
   var CARD_W = 112;
   var CARD_H = 46;
   var CARD_X = PLOT.right - 118;
-  var weekdays = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+  var weekdays = (window.MyonI18n && window.MyonI18n.get("common.weekdays")) || [];
 
   function setChartState(state) {
     if (!chart) return;
@@ -220,7 +244,10 @@
   }
 
   function monthDay(date) {
-    return Number(date.slice(5, 7)) + " 月 " + Number(date.slice(8, 10)) + " 日";
+    return T("admin.overview.chartMonthDay", {
+      month: Number(date.slice(5, 7)),
+      day: Number(date.slice(8, 10))
+    });
   }
 
   function svgEl(tag, attrs, text) {
@@ -384,21 +411,36 @@
     if (pdatePv) pdatePv.textContent = num(totals.pv);
     if (pdateUv) pdateUv.textContent = num(totals.uv);
     if (chartDesc) {
-      chartDesc.textContent = monthDay(days[0].date) + " 至 " + monthDay(lastPoint.date) +
-        "，PV 合计 " + num(totals.pv) + "，UV 合计 " + num(totals.uv) +
-        "；今日进行中，累计 " + num(todayDay.pv) + " PV。";
+      chartDesc.textContent = T("admin.overview.chartDesc", {
+        start: monthDay(days[0].date),
+        end: monthDay(lastPoint.date),
+        pv: num(totals.pv),
+        uv: num(totals.uv),
+        todayPv: num(todayDay.pv)
+      });
     }
     if (chartMarkRange) {
-      chartMarkRange.textContent = compactMd(days[0].date) + " – " + compactMd(lastPoint.date) + " / " + dayCount + " 天";
+      chartMarkRange.textContent = T("admin.overview.chartRange", {
+        start: compactMd(days[0].date),
+        end: compactMd(lastPoint.date),
+        days: dayCount
+      });
     }
     if (chartMarkPeak) {
       var peakDay = days[peakIndex];
       chartMarkPeak.textContent = peakPv > 0
-        ? "峰值 " + num(peakPv) + " · " + peakDay.date.slice(5).replace("-", ".") + " · " + weekdays[weekdayOf(peakDay.date)]
-        : "峰值 0 · 暂无访问";
+        ? T("admin.overview.chartPeak", {
+            pv: num(peakPv),
+            date: peakDay.date.slice(5).replace("-", "."),
+            weekday: weekdays[weekdayOf(peakDay.date)] || ""
+          })
+        : T("admin.overview.chartPeakZero");
     }
     if (chartMarkToday) {
-      chartMarkToday.textContent = "今日 " + num(todayDay.pv) + " PV · " + num(todayDay.uv) + " UV";
+      chartMarkToday.textContent = T("admin.overview.chartTodaySummary", {
+        pv: num(todayDay.pv),
+        uv: num(todayDay.uv)
+      });
     }
     if (trafficEmpty) {
       trafficEmpty.hidden = Number(totals.pv) > 0;
@@ -413,8 +455,8 @@
       showNotice(
         "info",
         "INFO",
-        "访问曲线需要管理令牌",
-        "当前以只读方式打开总览；点右上角「管理令牌」连接后即可加载近 30 天访问曲线并切换维护模式。",
+        T("admin.overview.trafficNeedTokenTitle"),
+        T("admin.overview.trafficNeedTokenText"),
         { token: true }
       );
       return;
@@ -447,10 +489,10 @@
           showNotice(
             "error",
             "ERR 401",
-            isAccessAuth() ? "Access 会话无效" : "管理令牌无效",
+            isAccessAuth() ? T("admin.auth.accessInvalidTitle") : T("admin.auth.invalidTitle"),
             isAccessAuth()
-              ? "未能验证当前 Cloudflare Access 会话，请刷新页面重新登录后重试。"
-              : "服务端拒绝了本机保存的管理令牌，请重新填写后再试。",
+              ? T("admin.auth.accessInvalidText")
+              : T("admin.overview.trafficInvalidTokenText"),
             { token: !isAccessAuth(), retry: isAccessAuth() }
           );
           return;
@@ -459,8 +501,8 @@
           showNotice(
             "warn",
             "READONLY",
-            "服务端未配置管理鉴权",
-            "访问曲线接口已保护，服务端配置好 Access 或管理令牌后才能读取。",
+            T("admin.overview.maintFailReadOnly"),
+            T("admin.overview.trafficReadOnlyText"),
             { retry: true }
           );
           return;
@@ -468,8 +510,8 @@
         showNotice(
           "error",
           "ERR " + result.status,
-          "访问曲线加载失败",
-          "接口返回 HTTP " + result.status + "，请稍后重试。",
+          T("admin.overview.trafficLoadFailTitle"),
+          T("admin.overview.trafficLoadFailText", { status: result.status }),
           { retry: true }
         );
       })
@@ -478,8 +520,8 @@
         showNotice(
           "error",
           "OFFLINE",
-          "无法连接访问曲线接口",
-          "请检查网络或本地服务状态后重试。",
+          T("admin.overview.trafficOfflineTitle"),
+          T("admin.overview.trafficOfflineText"),
           { retry: true }
         );
       });

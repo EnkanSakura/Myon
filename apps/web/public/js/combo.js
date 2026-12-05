@@ -19,6 +19,10 @@
 (function () {
   "use strict";
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   function resolve(value) {
     if (!value) return null;
     if (typeof value !== "string") return value;
@@ -45,7 +49,7 @@
     var allowCreate = options.allowCreate !== false && filterable;
     var readOnly = options.readOnly === true;
     var silentInput = options.silentInput === true;
-    var emptyText = options.emptyText || "没有可选值，直接输入新内容";
+    var emptyText = options.emptyText || T("common.combo.emptyEditable");
     var activeIndex = -1;
     var suppressFocusOpen = false;
 
@@ -167,7 +171,7 @@
         create.setAttribute("role", "option");
         create.setAttribute("data-value", typed);
         create.appendChild(
-          el("span", "combo-item-label", "使用「" + typed + "」"),
+          el("span", "combo-item-label", T("common.combo.useTyped", { value: typed })),
         );
         create.appendChild(el("span", "combo-item-en", "NEW"));
         create.addEventListener("mousedown", function (event) {
@@ -349,7 +353,7 @@
     var toggle = el("button", "combo-toggle");
     toggle.type = "button";
     toggle.tabIndex = -1;
-    toggle.setAttribute("aria-label", "展开选项");
+    toggle.setAttribute("aria-label", T("common.combo.toggleAria"));
 
     var list = el("span", "combo-list");
     list.hidden = true;
@@ -452,7 +456,7 @@
       onSelect: function (value) {
         commit(value);
       },
-      emptyText: "没有可选项",
+      emptyText: T("common.combo.emptyReadonly"),
     });
 
     syncDisplay();

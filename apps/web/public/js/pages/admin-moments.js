@@ -1,6 +1,10 @@
 (function () {
   "use strict";
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   /* ================= 常量 ================= */
   var TOKEN_KEY = "myon-admin-token";
   var PAGE_LIMIT = 20;
@@ -46,9 +50,9 @@
     var t = Date.parse(value);
     if (Number.isNaN(t)) return "—";
     var diff = Date.now() - t;
-    if (diff < 60 * 1000) return "刚刚";
-    if (diff < 60 * 60 * 1000) return Math.floor(diff / 60000) + " 分钟前";
-    if (diff < 24 * 60 * 60 * 1000) return Math.floor(diff / 3600000) + " 小时前";
+    if (diff < 60 * 1000) return T("common.time.justNow");
+    if (diff < 60 * 60 * 1000) return T("common.time.minutesAgo", { count: Math.floor(diff / 60000) });
+    if (diff < 24 * 60 * 60 * 1000) return T("common.time.hoursAgo", { count: Math.floor(diff / 3600000) });
     var d = new Date(t);
     return d.getFullYear() + "." + pad2(d.getMonth() + 1) + "." + pad2(d.getDate());
   }
@@ -114,7 +118,7 @@
   function sizeText(size) {
     var image = window.MyonImage;
     if (image && typeof image.describe === "function") return image.describe(size);
-    return String(size) === "orig" ? "原图" : "长边 " + size + "px";
+    return String(size) === "orig" ? T("common.image.orig") : T("common.image.edgePx", { size: size });
   }
 
   /** 接口数据 → 表单可编辑的配图数组；兼容只有 mediaKey 的老动态。 */
@@ -271,7 +275,7 @@
 
   /* ================= 接口 ================= */
   function api(method, url, body) {
-    if (!url) return Promise.reject(new Error("页面缺少接口地址"));
+    if (!url) return Promise.reject(new Error(T("admin.auth.missingApiUrl")));
     var headers = { accept: "application/json" };
     var token = (readStore(TOKEN_KEY) || "").trim();
     if (token) headers["x-admin-token"] = token;
@@ -292,11 +296,11 @@
   function handleAuth(result) {
     if (!result) return false;
     if (result.status === 401) {
-      showBanner("error", "管理令牌无效", "令牌被服务端拒绝。点右上角「管理令牌」更新后重试。");
+      showBanner("error", T("admin.auth.invalidTitle"), T("admin.auth.invalidText"));
       return true;
     }
     if (result.status === 503) {
-      showBanner("warn", "服务端未配置管理令牌", "后台写接口暂时关闭，联系站点管理员配置后重新加载页面。");
+      showBanner("warn", T("admin.auth.readOnlyTitle"), T("admin.auth.readOnlyText"));
       return true;
     }
     return false;
@@ -305,7 +309,7 @@
   function issueLines(data) {
     var issues = data && data.issues ? data.issues : [];
     return issues.map(function (issue) {
-      return (issue.path || "字段") + "：" + issue.message;
+      return (issue.path || T("admin.auth.fieldDefault")) + "：" + issue.message;
     });
   }
 
@@ -329,9 +333,15 @@
 
     var time = el("div", "nr-time");
     time.appendChild(el("span", "nr-when", fmtDateTime(item.createdAt)));
-    if (item.pinned) time.appendChild(el("span", "pin-tag", "置顶"));
+    if (item.pinned) time.appendChild(el("span", "pin-tag", T("admin.moments.pinTag")));
     var isPrivate = item.visibility === "private";
-    time.appendChild(el("span", isPrivate ? "self-tag is-private" : "self-tag", isPrivate ? "仅自己" : "公开"));
+    time.appendChild(
+      el(
+        "span",
+        isPrivate ? "self-tag is-private" : "self-tag",
+        isPrivate ? T("admin.moments.visPrivate") : T("admin.moments.visPublic")
+      )
+    );
 
     var body = el("div", "nr-body", item.body);
 
@@ -342,7 +352,7 @@
       var img = document.createElement("img");
       // 列表缩略图走低清预览（长边 240px），不拉原图。
       img.src = previewSrc(src, 240);
-      img.alt = "动态配图缩略";
+      img.alt = T("admin.moments.thumbAlt");
       img.loading = "lazy";
       thumb.appendChild(img);
       if (itemMedia.length > 1) {
@@ -357,11 +367,14 @@
     catCell.appendChild(el("span", "tag tag--dark", item.category));
 
     var acts = el("div", "nr-acts");
-    acts.appendChild(actBtn("edit", "编辑"));
-    var pinBtn = actBtn("pin", item.pinned ? "取消置顶" : "置顶");
+    acts.appendChild(actBtn("edit", T("common.actions.edit")));
+    var pinBtn = actBtn(
+      "pin",
+      item.pinned ? T("admin.moments.opUnpin") : T("admin.moments.opPin")
+    );
     if (item.pinned) pinBtn.classList.add("is-on");
     acts.appendChild(pinBtn);
-    acts.appendChild(actBtn("del", "删除"));
+    acts.appendChild(actBtn("del", T("common.actions.delete")));
 
     row.appendChild(time);
     row.appendChild(body);
@@ -387,21 +400,21 @@
       emptyNotes.hidden = false;
       btnResetFilter.hidden = true;
       if (state.loadError) {
-        emptyTitle.textContent = "列表读不出来";
+        emptyTitle.textContent = T("admin.moments.emptyLoadFail");
         emptyText.textContent = state.loadError;
       } else if (!hasToken() || !state.countsKnown) {
-        emptyTitle.textContent = "还没有读到动态";
-        emptyText.textContent = "填写管理令牌后，这里会显示真实数据。";
+        emptyTitle.textContent = T("admin.auth.notConnectedTitle");
+        emptyText.textContent = T("admin.auth.notConnectedText");
       } else {
-        emptyTitle.textContent = "还没有动态";
-        emptyText.textContent = "点右上角「发动态」写第一条。";
+        emptyTitle.textContent = T("admin.moments.emptyTitle");
+        emptyText.textContent = T("admin.moments.emptyText");
       }
       return;
     }
     if (shownCount === 0) {
       emptyNotes.hidden = false;
-      emptyTitle.textContent = "没有符合条件的动态";
-      emptyText.textContent = "换个分类，或者清空搜索词。";
+      emptyTitle.textContent = T("admin.moments.emptyFilteredTitle");
+      emptyText.textContent = T("admin.moments.emptyFilteredText");
       btnResetFilter.hidden = false;
       return;
     }
@@ -417,7 +430,7 @@
       row.hidden = !ok;
       if (ok) shown += 1;
     });
-    setText("shownNotes", "显示 " + shown + " 条 · 筛选只作用于本页");
+    setText("shownNotes", T("admin.moments.shownCount", { count: shown }));
     updateEmpty(rows.length, shown);
   }
 
@@ -520,7 +533,7 @@
       renderRows();
       renderStats();
       renderPager();
-      showBanner("info", "尚未连接后台", "动态列表和发布都需要管理令牌。点右上角「管理令牌」填入令牌后保存，页面会自动刷新。");
+      showBanner("info", T("admin.auth.notConnectedTitle"), T("admin.auth.notConnectedText"));
       return;
     }
     state.loading = true;
@@ -548,8 +561,14 @@
       state.items = [];
       state.total = 0;
       state.countsKnown = false;
-      state.loadError = "读取列表失败：" + ((err && err.message) || "网络或服务端异常");
-      showBanner("error", "读取列表失败", (err && err.message) || "网络或服务端异常，请稍后重试。");
+      state.loadError = T("admin.moments.errLoadPrefix", {
+        reason: (err && err.message) || T("admin.auth.networkError")
+      });
+      showBanner(
+        "error",
+        T("admin.moments.errLoadList"),
+        (err && err.message) || T("admin.auth.networkError")
+      );
       renderRows();
       renderStats();
     }).then(function () {
@@ -571,7 +590,9 @@
 
   function paintPinned() {
     pinPick.setAttribute("aria-pressed", String(state.pinned));
-    pinPick.textContent = state.pinned ? "已置顶 · 点击取消" : "置顶这条";
+    pinPick.textContent = state.pinned
+      ? T("admin.moments.pinToggleOn")
+      : T("admin.moments.pinToggle");
   }
 
   /** 配图列表：每张一行，可单独改尺寸 / 移除。 */
@@ -583,7 +604,7 @@
       row.setAttribute("data-key", entry.key);
 
       var img = document.createElement("img");
-      img.alt = "第 " + (index + 1) + " 张配图";
+      img.alt = T("admin.moments.attachImgAlt", { index: index + 1 });
       img.loading = "lazy";
       img.src = contentSrc(mediaSrc(entry.key), entry.size || DEFAULT_MEDIA_SIZE);
       row.appendChild(img);
@@ -597,7 +618,7 @@
 
       var select = document.createElement("select");
       select.className = "moment-size-select";
-      select.setAttribute("aria-label", "第 " + (index + 1) + " 张配图的长边像素");
+      select.setAttribute("aria-label", T("admin.moments.attachSizeAria", { index: index + 1 }));
       IMAGE_SIZES.forEach(function (size) {
         var option = document.createElement("option");
         option.value = size;
@@ -611,7 +632,7 @@
       });
       row.appendChild(select);
 
-      var remove = el("button", "moment-act moment-attach-remove", "移除");
+      var remove = el("button", "moment-act moment-attach-remove", T("admin.moments.opRemove"));
       remove.type = "button";
       remove.addEventListener("click", function () {
         state.media.splice(index, 1);
@@ -626,9 +647,14 @@
 
   function paintPublishLabel() {
     btnPublish.disabled = state.busy;
-    btnPublish.innerHTML = state.editingId
-      ? '保存修改 <span class="ar" aria-hidden="true">→</span>'
-      : '发布 <span class="ar" aria-hidden="true">→</span>';
+    btnPublish.replaceChildren(
+      document.createTextNode(
+        (state.editingId ? T("admin.moments.btnSaveEdit") : T("admin.moments.btnPublish")) + " "
+      )
+    );
+    var arrow = el("span", "ar", "→");
+    arrow.setAttribute("aria-hidden", "true");
+    btnPublish.appendChild(arrow);
   }
 
   function setDlgState(text) {
@@ -663,8 +689,12 @@
     paintPinned();
     paintMedia();
     syncCounter();
-    if (momentDlgTitle) momentDlgTitle.textContent = editing ? "编辑动态" : "发动态";
-    setDlgState(editing ? "编辑中" : "未发布");
+    if (momentDlgTitle) {
+      momentDlgTitle.textContent = editing
+        ? T("admin.moments.dlgTitleEdit")
+        : T("admin.moments.dlgTitleNew");
+    }
+    setDlgState(editing ? T("admin.moments.dlgStateEdit") : T("admin.moments.dlgStateNew"));
     paintPublishLabel();
     if (momentDlg) {
       if (typeof momentDlg.showModal === "function") {
@@ -703,17 +733,21 @@
     var body = noteText.value.trim();
     var category = noteCategory.value.trim();
     if (!body) {
-      showFormBanner("error", "正文不能为空", "先写点什么再发布。");
+      showFormBanner("error", T("admin.moments.errBodyRequired"), T("admin.moments.errBodyRequiredText"));
       noteText.focus();
       return null;
     }
     if (body.length > MAX_BODY) {
-      showFormBanner("error", "正文超长", "最多 " + MAX_BODY + " 字，现在 " + body.length + " 字。");
+      showFormBanner(
+        "error",
+        T("admin.moments.errBodyTooLong"),
+        T("admin.moments.errBodyTooLongText", { max: MAX_BODY, count: body.length })
+      );
       noteText.focus();
       return null;
     }
     if (!category) {
-      showFormBanner("error", "分类不能为空", "填一个分类后再发布。");
+      showFormBanner("error", T("admin.moments.errCategoryRequired"), T("admin.moments.errCategoryRequiredText"));
       noteCategory.focus();
       return null;
     }
@@ -740,11 +774,12 @@
     if (!payload) return;
 
     var isEdit = !!state.editingId;
+    var actionLabel = isEdit ? T("admin.moments.actionSave") : T("admin.moments.actionPublish");
     var editingId = state.editingId;
     state.busy = true;
     paintPublishLabel();
-    btnPublish.textContent = isEdit ? "保存中…" : "发布中…";
-    setDlgState(isEdit ? "保存中…" : "发布中…");
+    btnPublish.textContent = isEdit ? T("common.actions.saving") : T("admin.moments.publishing");
+    setDlgState(isEdit ? T("common.actions.saving") : T("admin.moments.publishing"));
     hideFormBanner();
 
     var req = isEdit
@@ -754,27 +789,28 @@
     req.then(function (res) {
       if (res.status === 401) {
         handleAuth(res);
-        showFormBanner("error", "保存失败 · 管理令牌无效", "点右上角「管理令牌」更新后重试。");
+        showFormBanner("error", T("admin.moments.errSaveAuth"), T("admin.auth.invalidText"));
         return;
       }
       if (res.status === 503) {
         handleAuth(res);
-        showFormBanner("warn", "保存失败 · 服务端未配置管理令牌", "后台写接口暂时关闭，联系站点管理员配置后重试。");
+        showFormBanner("warn", T("admin.moments.errSaveReadOnly"), T("admin.auth.readOnlyText"));
         return;
       }
       if (res.status === 400) {
+        var invalidTitle = T("admin.moments.errSaveInvalid", { action: actionLabel });
         showFormBanner(
           "error",
-          (isEdit ? "保存失败" : "发布失败") + " · 字段校验未通过",
-          "修正下列字段后再试：",
+          invalidTitle,
+          T("admin.auth.fixFields"),
           issueLines(res.data)
         );
-        toast((isEdit ? "保存失败" : "发布失败") + " · 字段校验未通过");
+        toast(invalidTitle);
         return;
       }
       if (!res.ok) throw new Error("HTTP " + res.status);
       var item = res.data && res.data.item;
-      if (!item || !item.id) throw new Error("接口响应缺少 item 字段");
+      if (!item || !item.id) throw new Error(T("admin.moments.missingItem"));
 
       hideBanner();
       state.q = "";
@@ -782,7 +818,7 @@
       noteSearch.value = "";
       paintImgToggle();
       setFilter("all");
-      toast(isEdit ? "已保存修改" : "已发布 · 前台同步");
+      toast(isEdit ? T("admin.moments.toastUpdated") : T("admin.moments.toastPublished"));
       finishDialog();
 
       if (isEdit) {
@@ -811,12 +847,18 @@
         loadList(false);
       }
     }).catch(function (err) {
-      showFormBanner("error", isEdit ? "保存失败" : "发布失败", (err && err.message) || "网络或服务端异常，请稍后重试。");
-      toast((isEdit ? "保存失败" : "发布失败") + " · 请重试");
+      showFormBanner(
+        "error",
+        T("admin.moments.errActionFail", { action: actionLabel }),
+        (err && err.message) || T("admin.auth.networkError")
+      );
+      toast(T("admin.moments.errActionFailShort", { action: actionLabel }));
     }).then(function () {
       state.busy = false;
       paintPublishLabel();
-      if (momentDlg && momentDlg.open) setDlgState(isEdit ? "编辑中" : "未发布");
+      if (momentDlg && momentDlg.open) {
+        setDlgState(isEdit ? T("admin.moments.dlgStateEdit") : T("admin.moments.dlgStateNew"));
+      }
     });
   }
 
@@ -824,7 +866,7 @@
   function openMediaPicker() {
     var picker = window.MyonMediaPicker;
     if (!picker || typeof picker.open !== "function") {
-      toast("媒体选择器未加载，请刷新页面");
+      toast(T("admin.auth.pickerNotLoaded"));
       return;
     }
     picker.open({
@@ -856,7 +898,7 @@
             };
           });
         paintMedia();
-        toast("已更新配图 · " + state.media.length + " 张");
+        toast(T("admin.moments.toastMediaUpdated", { count: state.media.length }));
       }
     });
   }
@@ -884,12 +926,12 @@
     api("PATCH", MOMENTS_API + "/" + encodeURIComponent(item.id), payload).then(function (res) {
       if (handleAuth(res)) return;
       if (!res.ok) throw new Error("HTTP " + res.status);
-      toast(item.pinned ? "已取消置顶" : "已置顶 · 列表按置顶重排");
+      toast(item.pinned ? T("admin.moments.toastUnpinned") : T("admin.moments.toastPinned"));
       loadList(false);
     }).catch(function (err) {
       btn.disabled = false;
-      showBanner("error", "置顶操作失败", (err && err.message) || "请稍后重试");
-      toast("置顶操作失败 · 请重试");
+      showBanner("error", T("admin.moments.errPinTitle"), (err && err.message) || T("admin.auth.networkError"));
+      toast(T("admin.moments.toastPinFail"));
     }).then(function () {
       state.busy = false;
       paintPublishLabel();
@@ -899,13 +941,13 @@
   function openConfirm(item) {
     state.pendingDelete = { id: item.id, body: item.body };
     if (!confirmDlg) return;
-    confirmTitle.textContent = "删除这条动态？";
+    confirmTitle.textContent = T("admin.moments.delTitle");
     confirmMeta.textContent = snippet(item.body, 40);
     confirmState.textContent = "";
     confirmOk.disabled = false;
     if (typeof confirmDlg.showModal === "function") {
       if (!confirmDlg.open) confirmDlg.showModal();
-    } else if (window.confirm("删除这条动态？" + snippet(item.body, 40))) {
+    } else if (window.confirm(T("admin.moments.delTitle") + snippet(item.body, 40))) {
       doDelete();
     }
   }
@@ -914,24 +956,24 @@
     var pending = state.pendingDelete;
     if (!pending) return;
     confirmOk.disabled = true;
-    confirmState.textContent = "删除中…";
+    confirmState.textContent = T("admin.moments.delBusy");
     api("DELETE", MOMENTS_API + "/" + encodeURIComponent(pending.id)).then(function (res) {
       if (handleAuth(res)) {
         confirmOk.disabled = false;
-        confirmState.textContent = "未授权 · 需要令牌";
+        confirmState.textContent = T("admin.moments.delUnauth");
         return;
       }
       if (!res.ok) throw new Error("HTTP " + res.status);
       state.pendingDelete = null;
       if (confirmDlg && typeof confirmDlg.close === "function") confirmDlg.close();
       if (state.items.length <= 1 && state.offset > 0) state.offset = Math.max(0, state.offset - state.limit);
-      toast("已删除 · 前台列表同步");
+      toast(T("admin.moments.toastDeleted"));
       loadList(false);
     }).catch(function (err) {
       confirmOk.disabled = false;
-      confirmState.textContent = "删除失败 · 请重试";
-      showBanner("error", "删除失败", (err && err.message) || "请稍后重试");
-      toast("删除失败 · 请重试");
+      confirmState.textContent = T("admin.moments.delFail");
+      showBanner("error", T("admin.moments.errDelTitle"), (err && err.message) || T("admin.auth.networkError"));
+      toast(T("admin.moments.delFail"));
     });
   }
 
@@ -980,7 +1022,7 @@
     btnClearImages.addEventListener("click", function () {
       state.media = [];
       paintMedia();
-      toast("已移除全部配图");
+      toast(T("admin.moments.toastClearedMedia"));
     });
   }
 

@@ -13,8 +13,10 @@ import {
   apiBasePath,
   defaultSiteSettings,
   formatPageTitle,
+  t,
   toPublicSiteSettings,
 } from '@myon/shared';
+import I18nScript from '../components/I18nScript.astro';
 import SiteBar from '../components/SiteBar.astro';
 import ThemeTokens from '../components/ThemeTokens.astro';
 import 'katex/dist/katex.min.css';
@@ -33,11 +35,11 @@ const linkPreviewApi = `${apiBasePath}/link-preview`;
 const pageTitle = formatPageTitle(title, site);
 
 const nav = [
-  { id: 'articles', href: '/articles', label: '文章' },
-  { id: 'moments', href: '/moments', label: '动态' },
-  { id: 'gallery', href: '/gallery', label: '展柜' },
-  { id: 'bangumi', href: '/bangumi', label: '追番' },
-  { id: 'tools', href: '/tools', label: '工具' },
+  { id: 'articles', href: '/articles', label: t('common.nav.articles') },
+  { id: 'moments', href: '/moments', label: t('common.nav.moments') },
+  { id: 'gallery', href: '/gallery', label: t('common.nav.gallery') },
+  { id: 'bangumi', href: '/bangumi', label: t('common.nav.bangumi') },
+  { id: 'tools', href: '/tools', label: t('common.nav.tools') },
 ] as const;
 ---
 
@@ -69,14 +71,15 @@ const nav = [
     <link rel="stylesheet" href="/css/combo.css" />
     <ThemeTokens themeColor={site.themeColor} metaColor={site.themeColor} />
     <slot name="head" />
+    <I18nScript namespaces={['common', 'site', 'tools']} />
     <script is:inline src="/js/combo.js"></script>
   </head>
   <body data-link-preview-api={linkPreviewApi}>
     <header class="topbar">
-      <a class="brand" href="/" aria-label={`${site.name} 首页`}>
+      <a class="brand" href="/" aria-label={t('common.nav.homeAria', { name: site.name })}>
         <b>{site.name.toUpperCase()}</b><span>{site.subtitle} / {new Date().getFullYear()}</span>
       </a>
-      <nav class="nav" aria-label="主导航">
+      <nav class="nav" aria-label={t('common.nav.mainLabel')}>
         {
           nav.map((item) => (
             <a href={item.href} aria-current={item.id === active ? 'page' : undefined}>
@@ -87,8 +90,8 @@ const nav = [
       </nav>
       <div class="page-sticker">{sticker}</div>
       <div class="topmeta">
-        <span><i class="lamp"></i>营业中</span>
-        <a href="/admin">后台</a>
+        <span><i class="lamp"></i>{t('common.nav.open')}</span>
+        <a href="/admin">{t('common.nav.admin')}</a>
       </div>
     </header>
 

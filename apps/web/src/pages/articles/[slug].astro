@@ -11,6 +11,7 @@ import {
   defaultSiteSettings,
   type PostDetailResponse,
   type PostListItem,
+  t,
   toPublicSiteSettings,
 } from '@myon/shared';
 import SiteLayout from '../../layouts/SiteLayout.astro';
@@ -82,16 +83,18 @@ if (post) {
 }
 
 const formatDate = (value: string | null) =>
-  value ? value.slice(0, 10).replaceAll('-', '.') : '未发布';
+  value
+    ? value.slice(0, 10).replaceAll('-', '.')
+    : t('site.article.unpublished');
 const charCount = post
   ? post.bodyMd.replace(/\s/g, '').length.toLocaleString('en-US')
   : '0';
 ---
 
 <SiteLayout
-  title={post ? post.title : '文章不存在'}
+  title={post ? post.title : t('site.article.notFoundTitle')}
   active="articles"
-  sticker="PAGE 02 / 07 · 文章"
+  sticker={t('site.article.sticker')}
 >
   <Fragment slot="head">
     <link rel="stylesheet" href="/css/pages/article.css" />
@@ -107,17 +110,15 @@ const charCount = post
             <div class="art-kicker">
               <span class="sticker">{post.category}</span>
               <span class="sticker sticker--paper">{formatDate(post.publishedAt)}</span>
-              <span class="sticker sticker--paper">{post.readingMinutes} 分钟</span>
-              <span class="sticker sticker--paper">{charCount} 字</span>
+              <span class="sticker sticker--paper">{t('site.article.readingMinutes', { minutes: post.readingMinutes })}</span>
+              <span class="sticker sticker--paper">{t('site.article.charCount', { count: charCount })}</span>
             </div>
             <h1>{post.title}</h1>
             {post.excerpt && <p class="dek">{post.excerpt}</p>}
             <div class="byline">
               <span class="who">{site.author}</span>
               <span class="sep">/</span>
-              <span>写于 {formatDate(post.publishedAt)}</span>
-              <span class="sep">/</span>
-              <span>数据：D1 · 图片：R2</span>
+              <span>{t('site.article.writtenAt', { date: formatDate(post.publishedAt) })}</span>
               <a class="tag" href="/articles">{post.category}</a>
             </div>
             <span class="chapter" aria-hidden="true">02</span>
@@ -129,28 +130,28 @@ const charCount = post
               <div class="art-end">
                 {neighbors.prev && (
                   <a class="r" href={`/articles/${neighbors.prev.slug}`}>
-                    <span class="k">← 上一篇</span>
+                    <span class="k">{t('site.article.prevPost')}</span>
                     <span class="t">{neighbors.prev.title}</span>
                   </a>
                 )}
                 {neighbors.next && (
                   <a href={`/articles/${neighbors.next.slug}`}>
-                    <span class="k">下一篇 →</span>
+                    <span class="k">{t('site.article.nextPost')}</span>
                     <span class="t">{neighbors.next.title}</span>
                   </a>
                 )}
               </div>
               <div class="backline">
-                <a href="/articles">← 回到文章索引</a>
+                <a href="/articles">{t('site.article.backToIndex')}</a>
                 <span>
-                  第 {neighbors.index} 篇 / 共 {neighbors.total} 篇
+                  {t('site.article.position', { index: neighbors.index, total: neighbors.total })}
                 </span>
-                <a href="/">首页</a>
+                <a href="/">{t('common.nav.home')}</a>
               </div>
             </article>
 
-            <aside class="toc" aria-label="目录">
-              <div class="tc"><span>目录 / CONTENTS</span><b>P.02</b></div>
+            <aside class="toc" aria-label={t('site.article.tocAria')}>
+              <div class="tc"><span>{t('site.article.tocHeader')}</span><b>P.02</b></div>
               <ol>
                 {post.toc.map((entry, i) => (
                   <li>
@@ -161,7 +162,7 @@ const charCount = post
                   </li>
                 ))}
               </ol>
-              <div class="pct">阅读进度<b id="pct">0%</b></div>
+              <div class="pct">{t('site.article.readProgress')}<b id="pct">0%</b></div>
             </aside>
           </div>
         </div>
@@ -169,10 +170,10 @@ const charCount = post
     ) : (
       <main class="room">
         <div class="wrap art-missing">
-          <h1>这篇还没写下。</h1>
-          <p class="art-missing-d">文章可能已经删掉，或者还没发布。</p>
+          <h1>{t('site.article.missingHeading')}</h1>
+          <p class="art-missing-d">{t('site.article.missingDesc')}</p>
           <p class="art-missing-back">
-            <a class="art-missing-link" href="/articles">← 回到文章索引</a>
+            <a class="art-missing-link" href="/articles">{t('site.article.backToIndex')}</a>
           </p>
         </div>
       </main>

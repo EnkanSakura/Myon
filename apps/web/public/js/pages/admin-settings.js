@@ -11,6 +11,10 @@
      只有一个全局状态（页头 saveState）和一个页面级提示条（#setBanner）。
      ========================================================================== */
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   /* ---------------- 常量与工具 ---------------- */
   var TOKEN_KEY = "myon-admin-token";
   var THEME_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
@@ -169,7 +173,7 @@
   }
   function dirty() {
     if (!state.ready) return;
-    setStatus("有未保存的修改", true);
+    setStatus(T("admin.settings.stateUnsaved"), true);
   }
   function setEditable(on) {
     each(document.querySelectorAll("[data-setting]"), function (el) {
@@ -201,7 +205,7 @@
     }
     if (showError) {
       themeColorText.closest(".fld").classList.add("is-invalid");
-      themeColorErr.textContent = "主题色需要是 #RRGGBB 形式的十六进制颜色";
+      themeColorErr.textContent = T("admin.settings.validation.themeColor");
       themeColorErr.hidden = false;
     }
     return false;
@@ -256,7 +260,7 @@
     if (!input) return;
     var picker = window.MyonMediaPicker;
     if (!picker || typeof picker.open !== "function") {
-      toast("媒体选择器未加载，请刷新页面");
+      toast(T("admin.auth.pickerNotLoaded"));
       return;
     }
     picker.open({
@@ -270,7 +274,7 @@
         input.value = MEDIA_BASE + item.key;
         clearImageError(inputId);
         dirty();
-        toast("已从媒体库选择图片");
+        toast(T("admin.settings.pickedImageToast"));
       }
     });
   }
@@ -336,7 +340,7 @@
     btn.type = "button";
     btn.className = "row-del";
     btn.setAttribute("data-setting", "");
-    btn.textContent = "删除";
+    btn.textContent = T("common.actions.delete");
     btn.addEventListener("click", function () {
       row.remove();
       syncRowState("link");
@@ -356,7 +360,7 @@
   }
 
   function makeMoveButton(row, direction) {
-    var label = direction < 0 ? "上移" : "下移";
+    var label = direction < 0 ? T("admin.settings.moveUp") : T("admin.settings.moveDown");
     var btn = document.createElement("button");
     btn.type = "button";
     btn.className = "row-move";
@@ -435,7 +439,7 @@
     var handle = document.createElement("span");
     handle.className = "row-grip";
     handle.setAttribute("aria-hidden", "true");
-    handle.title = "拖拽排序";
+    handle.title = T("admin.settings.dragSort");
 
     handle.addEventListener("mousedown", function (event) {
       if (!state.ready || event.button !== 0 || dragState || !row.parentNode) return;
@@ -498,16 +502,20 @@
     var row = document.createElement("div");
     row.className = "row row--link";
     row.appendChild(makeDragHandle(row));
-    row.appendChild(makeRowField("联系方式 " + (index + 1) + " 标签", "label", link.label, 24));
+    row.appendChild(
+      makeRowField(T("admin.settings.linkRowLabelAria", { index: index + 1 }), "label", link.label, 24)
+    );
     var iconFld = makeRowField(
-      "联系方式 " + (index + 1) + " 图标（Iconify 名称，留空自动识别）",
+      T("admin.settings.linkRowIconAria", { index: index + 1 }),
       "icon",
       link.icon,
       80
     );
     var iconInput = iconFld.querySelector("input");
     row.appendChild(iconFld);
-    row.appendChild(makeRowField("联系方式 " + (index + 1) + " 链接", "href", link.href, 300));
+    row.appendChild(
+      makeRowField(T("admin.settings.linkRowHrefAria", { index: index + 1 }), "href", link.href, 300)
+    );
     row.appendChild(makeRowActions(row));
 
     // 链接 / 图标改对后即刻消掉行内报错
@@ -575,7 +583,7 @@
   function addLinkRow() {
     var count = homeLinksRows.querySelectorAll(".row").length;
     if (count >= HOME_LINKS_MAX) {
-      toast("联系方式最多 " + HOME_LINKS_MAX + " 条");
+      toast(T("admin.settings.linksMaxToast", { max: HOME_LINKS_MAX }));
       return;
     }
     homeLinksRows.appendChild(buildLinkRow(normalizeLink({}), count));
@@ -675,14 +683,14 @@
     var color = themeColorText.value.trim();
     if (!THEME_COLOR_RE.test(color)) {
       themeColorText.closest(".fld").classList.add("is-invalid");
-      themeColorErr.textContent = "主题色需要是 #RRGGBB 形式的十六进制颜色";
+      themeColorErr.textContent = T("admin.settings.validation.themeColor");
       themeColorErr.hidden = false;
       ok = false;
     }
     var rss = footerRss.value.trim();
     if (!RSS_RE.test(rss)) {
       footerRss.closest(".fld").classList.add("is-invalid");
-      footerRssErr.textContent = "RSS 地址需要以 / 开头或 http(s):// 开头";
+      footerRssErr.textContent = T("admin.settings.validation.rss");
       footerRssErr.hidden = false;
       ok = false;
     }
@@ -690,7 +698,7 @@
     var cover = homeCoverImage.value.trim();
     if (!COVER_RE.test(cover)) {
       homeCoverImage.closest(".fld").classList.add("is-invalid");
-      homeCoverImageErr.textContent = "封面图需要是 / 开头的站内路径或 http(s):// 链接";
+      homeCoverImageErr.textContent = T("admin.settings.validation.cover");
       homeCoverImageErr.hidden = false;
       ok = false;
     }
@@ -699,14 +707,14 @@
     var figureA = homeFigureA.value.trim();
     if (figureA && !COVER_RE.test(figureA)) {
       homeFigureA.closest(".fld").classList.add("is-invalid");
-      homeFigureAErr.textContent = "装饰图 A 需要是 / 开头的站内路径或 http(s):// 链接";
+      homeFigureAErr.textContent = T("admin.settings.validation.figureA");
       homeFigureAErr.hidden = false;
       ok = false;
     }
     var figureB = homeFigureB.value.trim();
     if (figureB && !COVER_RE.test(figureB)) {
       homeFigureB.closest(".fld").classList.add("is-invalid");
-      homeFigureBErr.textContent = "装饰图 B 需要是 / 开头的站内路径或 http(s):// 链接";
+      homeFigureBErr.textContent = T("admin.settings.validation.figureB");
       homeFigureBErr.hidden = false;
       ok = false;
     }
@@ -718,19 +726,19 @@
       var icon = row.querySelector('[data-key="icon"]').value.trim();
       if (!label) {
         row.classList.add("is-invalid");
-        homeLinksErr.textContent = "第 " + (index + 1) + " 条联系方式缺标签";
+        homeLinksErr.textContent = T("admin.settings.validation.linkLabel", { index: index + 1 });
         homeLinksErr.hidden = false;
         ok = false;
       }
       if (!LINK_RE.test(href)) {
         row.classList.add("is-invalid");
-        homeLinksErr.textContent = "第 " + (index + 1) + " 条链接需要以 /、http(s)://、mailto: 或 # 开头";
+        homeLinksErr.textContent = T("admin.settings.validation.linkHref", { index: index + 1 });
         homeLinksErr.hidden = false;
         ok = false;
       }
       if (icon && !ICON_RE.test(icon)) {
         row.classList.add("is-invalid");
-        homeLinksErr.textContent = "第 " + (index + 1) + " 条图标需要是 Iconify 名称，例如 ri:rss-fill";
+        homeLinksErr.textContent = T("admin.settings.validation.linkIcon", { index: index + 1 });
         homeLinksErr.hidden = false;
         ok = false;
       }
@@ -749,7 +757,7 @@
 
   /* ---------------- 接口请求 ---------------- */
   function request(method, body) {
-    if (!API_URL) return Promise.reject(new Error("页面缺少设置接口地址"));
+    if (!API_URL) return Promise.reject(new Error(T("admin.overview.maintMissingApi")));
     var headers = { accept: "application/json" };
     var token = (readStore(TOKEN_KEY) || "").trim();
     if (token) headers["x-admin-token"] = token;
@@ -773,41 +781,49 @@
     hideBanner();
 
     if (!token && !isAccessAuth()) {
-      setStatus("未连接 · 需要管理令牌", true);
-      showBanner("info", "尚未连接后台", "点右上角「管理令牌」填入令牌后保存，页面会自动刷新并读取站点设置。");
+      setStatus(T("admin.settings.stateDisconnected"), true);
+      showBanner("info", T("admin.auth.notConnectedTitle"), T("admin.auth.notConnectedText"));
       showTokenButton(true);
       return;
     }
 
-    setStatus("正在读取设置…", false);
+    setStatus(T("admin.settings.stateLoading"), false);
     request("GET").then(function (res) {
       if (res.status === 401) {
-        setStatus("未授权 · 令牌无效", true);
-        showBanner("error", "管理令牌无效", "令牌被拒绝，请在右上角「管理令牌」里更新后重试。");
+        setStatus(T("admin.settings.stateUnauth"), true);
+        showBanner("error", T("admin.auth.invalidTitle"), T("admin.auth.invalidText"));
         showTokenButton(true);
         return;
       }
       if (res.status === 503) {
-        setStatus("只读 · 服务端未配置管理令牌", true);
-        showBanner("warn", "服务端未配置管理令牌，当前只读", "联系站点管理员配置后重新加载页面。");
+        setStatus(T("admin.settings.stateReadOnly"), true);
+        showBanner("warn", T("admin.auth.readOnlyTitle"), T("admin.auth.readOnlyText"));
         return;
       }
       if (!res.ok) {
-        setStatus("读取失败 · HTTP " + res.status, true);
-        showBanner("error", "读取设置失败（HTTP " + res.status + "）", "稍后重试；问题持续时查看 Worker 日志。");
+        setStatus(T("admin.settings.stateLoadFailHttp", { status: res.status }), true);
+        showBanner(
+          "error",
+          T("admin.settings.loadFailHttp", { status: res.status }),
+          T("admin.auth.networkError")
+        );
         return;
       }
       return readJson(res).then(function (data) {
-        if (!data || !data.settings) throw new Error("接口响应缺少 settings 字段");
+        if (!data || !data.settings) throw new Error(T("admin.settings.missingSettings"));
         applySettings(data.settings);
         state.ready = true;
         setEditable(true);
-        setStatus("已读取 · " + timeNow(), false);
+        setStatus(T("admin.settings.stateLoaded", { time: timeNow() }), false);
         hideBanner();
       });
     }).catch(function (err) {
-      setStatus("连接失败 · 请检查服务", true);
-      showBanner("error", "无法读取设置", err && err.message ? err.message : "网络或服务端异常，请稍后重试。");
+      setStatus(T("admin.settings.stateConnectFail"), true);
+      showBanner(
+        "error",
+        T("admin.settings.loadFail"),
+        err && err.message ? err.message : T("admin.auth.networkError")
+      );
     });
   }
 
@@ -815,7 +831,7 @@
   function saveSettings() {
     if (!state.ready || state.saving) return;
     if (!validateForm()) {
-      toast("有字段格式不对 · 未保存");
+      toast(T("admin.settings.saveInvalidToast"));
       return;
     }
 
@@ -828,14 +844,14 @@
       if (data[key] !== prev) patch[key] = data[key];
     });
     if (Object.keys(patch).length === 0) {
-      toast("没有需要保存的修改");
-      setStatus("已读取 · 没有修改", false);
+      toast(T("admin.settings.saveNoChangesToast"));
+      setStatus(T("admin.settings.stateNoChanges"), false);
       return;
     }
 
     state.saving = true;
     saveBtn.disabled = true;
-    saveBtn.textContent = "保存中…";
+    saveBtn.textContent = T("common.actions.saving");
 
     request("PUT", patch).then(function (res) {
       return readJson(res).then(function (body) {
@@ -845,36 +861,44 @@
       if (result.status === 401) {
         state.ready = false;
         setEditable(false);
-        setStatus("未授权 · 令牌无效", true);
-        showBanner("error", "保存失败 · 管理令牌无效", "请在右上角「管理令牌」里更新令牌后重试。");
+        setStatus(T("admin.settings.stateUnauth"), true);
+        showBanner("error", T("admin.settings.saveAuthTitle"), T("admin.auth.invalidText"));
         showTokenButton(true);
-        toast("保存失败 · 令牌无效");
+        toast(T("admin.settings.saveAuthToast"));
         return;
       }
       if (result.status === 503) {
         state.ready = false;
         setEditable(false);
-        setStatus("只读 · 服务端未配置管理令牌", true);
-        showBanner("warn", "服务端未配置管理令牌，当前只读", "联系站点管理员配置后重新加载页面。");
-        toast("保存失败 · 服务端未配置管理令牌");
+        setStatus(T("admin.settings.stateReadOnly"), true);
+        showBanner("warn", T("admin.auth.readOnlyTitle"), T("admin.auth.readOnlyText"));
+        toast(T("admin.settings.saveReadOnlyToast"));
         return;
       }
       if (result.status === 400) {
         var issues = result.body && result.body.issues ? result.body.issues : [];
-        showBanner("error", "保存失败 · 字段校验未通过", "修正下列字段后重新保存：", issues);
+        showBanner("error", T("admin.settings.saveInvalidTitle"), T("admin.auth.fixFields"), issues);
         markIssues(issues);
-        toast("保存失败 · " + (issues[0] ? issues[0].path + " 校验未通过" : "字段校验未通过"));
+        toast(
+          issues[0]
+            ? T("admin.settings.saveInvalidFieldToast", { field: issues[0].path })
+            : T("admin.settings.saveInvalidGenericToast")
+        );
         return;
       }
       if (!result.ok) {
-        setStatus("保存失败 · HTTP " + result.status, true);
-        showBanner("error", "保存失败（HTTP " + result.status + "）", "服务端返回异常，稍后重试；问题持续时查看 Worker 日志。");
-        toast("保存失败 · HTTP " + result.status);
+        setStatus(T("admin.settings.stateSaveFailHttp", { status: result.status }), true);
+        showBanner(
+          "error",
+          T("admin.settings.saveHttpTitle", { status: result.status }),
+          T("admin.auth.networkError")
+        );
+        toast(T("admin.settings.saveHttpToast", { status: result.status }));
         return;
       }
-      if (!result.body || !result.body.settings) throw new Error("接口响应缺少 settings 字段");
+      if (!result.body || !result.body.settings) throw new Error(T("admin.settings.missingSettings"));
       applySettings(result.body.settings);
-      setStatus("最后保存 " + timeNow(), false);
+      setStatus(T("admin.settings.stateSaved", { time: timeNow() }), false);
       hideBanner();
       var homeChanged = Object.keys(patch).some(function (key) {
         return key.indexOf("home_cover") === 0 || key.indexOf("home_p2_") === 0;
@@ -884,18 +908,22 @@
       });
       toast(
         endChanged
-          ? "设置已保存 · 首页尾页已更新"
+          ? T("admin.settings.savedEndToast")
           : homeChanged
-            ? "设置已保存 · 首页图片已更新"
-            : "设置已保存"
+            ? T("admin.settings.savedHomeToast")
+            : T("admin.settings.savedToast")
       );
     }).catch(function (err) {
-      setStatus("保存失败 · 请重试", true);
-      showBanner("error", "保存失败", err && err.message ? err.message : "网络或服务端异常，请稍后重试。");
-      toast("保存失败 · 请重试");
+      setStatus(T("admin.settings.stateSaveFail"), true);
+      showBanner(
+        "error",
+        T("admin.settings.saveFailTitle"),
+        err && err.message ? err.message : T("admin.auth.networkError")
+      );
+      toast(T("admin.settings.saveFailToast"));
     }).then(function () {
       state.saving = false;
-      saveBtn.textContent = "保存设置";
+      saveBtn.textContent = T("admin.settings.btnSave");
       saveBtn.disabled = !state.ready;
     });
   }

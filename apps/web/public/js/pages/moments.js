@@ -1,6 +1,10 @@
 (function () {
   'use strict';
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   var stream = document.getElementById('stream');
   var moments = [].slice.call(stream.querySelectorAll('.moment'));
   var tabs = [].slice.call(
@@ -58,7 +62,7 @@
     stream.classList.toggle('is-void', count === 0);
     stream.classList.toggle('is-filtered', state.tag !== 'all' || onlyImg.checked);
     if (count === 0 && emptyCond) {
-      emptyCond.textContent = (state.tag === 'all' ? '全部' : state.tag) + (onlyImg.checked ? ' · 只看带图' : '');
+      emptyCond.textContent = (state.tag === 'all' ? T('common.actions.all') : state.tag) + (onlyImg.checked ? ' · ' + T('site.moments.onlyImage') : '');
     }
     paint();
   }
@@ -140,7 +144,7 @@
     var tm = card.querySelector('.tm');
     var body = card.querySelector('.moment-body');
     var figs = [].slice.call(card.querySelectorAll('.frame img'));
-    var category = card.getAttribute('data-tag') || '未分类';
+    var category = card.getAttribute('data-tag') || T('site.moments.uncategorized');
 
     mvNo.textContent = no ? no.textContent : 'N° —';
     mvTime.textContent = tm ? tm.textContent : '';
@@ -148,9 +152,9 @@
     mvBody.textContent = body ? body.textContent : '';
     mvKind.textContent = figs.length
       ? figs.length > 1
-        ? 'FIGURE · ' + figs.length + ' 张'
-        : 'FIGURE · 带图'
-      : 'NOTE · 手记';
+        ? T('site.moments.kindMulti', { count: figs.length })
+        : T('site.moments.kindSingle')
+      : T('site.moments.kindNote');
 
     mvFigs.replaceChildren();
     figs.forEach(function (img, index) {
@@ -158,7 +162,7 @@
       figure.className = 'mv-fig frame';
       var full = document.createElement('img');
       full.src = img.getAttribute('src') || '';
-      full.alt = img.getAttribute('alt') || '动态配图';
+      full.alt = img.getAttribute('alt') || T('site.moments.photoAltFallback');
       full.loading = 'lazy';
       full.decoding = 'async';
       figure.appendChild(full);

@@ -87,7 +87,17 @@
      预览里的公式用页面加载的 KaTeX（window.MyonKatex，见后台两个编辑页的
      模块脚本）；取不到时退回原始 $…$ 文本，不假装渲染成功。
      生成的结构与服务端 packages/back/src/markdown.ts 保持一致。 */
-  var ALERT_LABELS = { NOTE: '注意', TIP: '提示', IMPORTANT: '重要', WARNING: '警告', CAUTION: '谨慎' };
+  function T(key, params){
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
+  var ALERT_LABELS = {
+    NOTE: T('common.markdown.alerts.NOTE'),
+    TIP: T('common.markdown.alerts.TIP'),
+    IMPORTANT: T('common.markdown.alerts.IMPORTANT'),
+    WARNING: T('common.markdown.alerts.WARNING'),
+    CAUTION: T('common.markdown.alerts.CAUTION')
+  };
 
   function renderMath(tex, display){
     var katex = window.MyonKatex;
@@ -105,7 +115,7 @@
   }
 
   function alertHtml(type, inner){
-    var label = ALERT_LABELS[type] || '注意';
+    var label = ALERT_LABELS[type] || ALERT_LABELS.NOTE;
     return '<div class="alert alert--' + type.toLowerCase() + '">' +
       '<div class="alert-head"><span class="alert-kind">' + type + '</span>' +
       '<span class="alert-label">' + label + '</span></div>' +
@@ -124,7 +134,7 @@
       '<span class="repo-card-stats">' +
       '<span class="repo-card-stat"><span aria-hidden="true">★</span><b data-repo-stat="stars">—</b></span>' +
       '<span class="repo-card-stat"><span aria-hidden="true">⑂</span><b data-repo-stat="forks">—</b></span>' +
-      '</span><span class="repo-card-go">打开 →</span></a>';
+      '</span><span class="repo-card-go">' + escText(T('common.actions.openArrow')) + '</span></a>';
   }
 
   /* 外部网站卡片：服务端先输出基础卡，页面里的 link-preview.js 再异步补标题/描述。 */
@@ -141,7 +151,7 @@
       '<span class="site-card-globe" data-link-globe>↗</span></span>' +
       '<span class="site-card-main">' +
       '<span class="site-card-top"><span class="site-card-site" data-link-site>' + escText(host) + '</span>' +
-      '<span class="site-card-go">打开 →</span></span>' +
+      '<span class="site-card-go">' + escText(T('common.actions.openArrow')) + '</span></span>' +
       '<b class="site-card-title" data-link-title>' + escText(url) + '</b>' +
       '<span class="site-card-desc" data-link-desc hidden></span>' +
       '<span class="site-card-domain" data-link-domain>' + escText(host) + '</span>' +
@@ -205,7 +215,7 @@
             cursor += 1;
           }
           if (level === 0) {
-            out += hold('<span class="spoiler" tabindex="0" role="button" aria-label="剧透内容，悬停或点击展开">' +
+            out += hold('<span class="spoiler" tabindex="0" role="button" aria-label="' + escAttr(T('common.markdown.spoilerAria')) + '">' +
               inline(content, { tokens: tokens, depth: depth + 1 }) + '</span>');
             i = cursor + 1;
             continue;

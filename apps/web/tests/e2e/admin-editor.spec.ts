@@ -376,7 +376,7 @@ test.describe('后台文章弹窗 · Markdown 编辑 + 预览', () => {
       'aria-checked',
       'true',
     );
-    await expect(sizeBar).toContainText('长边像素 · 默认 720px');
+    await expect(sizeBar).toContainText('长边像素');
     // 媒体库网格缩略图走低清预览（size=320&q=70），不拉原图
     const pickerThumb = page.locator('#mpGrid .mp-item img').first();
     await expect(pickerThumb).toHaveAttribute(

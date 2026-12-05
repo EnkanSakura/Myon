@@ -8,17 +8,21 @@
      - JPEG / PNG：浏览器 Canvas 转 WebP（q85，最长边 2560px）
      ========================================================================== */
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   var TOKEN_KEY = "myon-admin-token";
   var WEBP_QUALITY = 0.85;
   var MAX_SIDE = 2560;
   var MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
   var GIF_ERRORS = {
-    img2webp_not_configured: "服务端没有配置 GIF 转码令牌",
-    img2webp_failed: "GIF 转码服务请求失败",
-    img2webp_invalid_content_type: "GIF 转码服务返回的不是 WebP",
-    gif_required: "不是有效的 GIF 文件",
-    gif_too_large: "GIF 超过 20MB 上限",
-    gif_webp_too_large: "转换后的 WebP 超过 8MB 上限"
+    img2webp_not_configured: T("common.image.uploadErrors.img2webp_not_configured"),
+    img2webp_failed: T("common.image.uploadErrors.img2webp_failed"),
+    img2webp_invalid_content_type: T("common.image.uploadErrors.img2webp_invalid_content_type"),
+    gif_required: T("common.image.uploadErrors.gif_required"),
+    gif_too_large: T("common.image.uploadErrors.gif_too_large"),
+    gif_webp_too_large: T("common.image.uploadErrors.gif_webp_too_large")
   };
 
   function readToken() {
@@ -77,7 +81,7 @@
       };
       image.onerror = function () {
         URL.revokeObjectURL(url);
-        reject(new Error("图片解码失败"));
+        reject(new Error(T("common.image.uploadErrors.decodeFailed")));
       };
       image.src = url;
     });
@@ -86,17 +90,17 @@
   function canvasToWebp(canvas) {
     return new Promise(function (resolve, reject) {
       if (typeof canvas.toBlob !== "function") {
-        reject(new Error("浏览器不支持 Canvas 转 WebP"));
+        reject(new Error(T("common.image.uploadErrors.noCanvasToBlob")));
         return;
       }
       canvas.toBlob(
         function (blob) {
           if (!blob) {
-            reject(new Error("浏览器没有生成 WebP"));
+            reject(new Error(T("common.image.uploadErrors.noWebpOutput")));
             return;
           }
           if (blob.type && blob.type !== "image/webp") {
-            reject(new Error("浏览器不支持 WebP 编码"));
+            reject(new Error(T("common.image.uploadErrors.noWebpEncode")));
             return;
           }
           resolve(blob);
@@ -121,7 +125,7 @@
       var context = canvas.getContext("2d");
       if (!context) {
         bitmap.release();
-        throw new Error("浏览器无法创建图片画布");
+        throw new Error(T("common.image.uploadErrors.noCanvasContext"));
       }
       context.drawImage(bitmap.source, 0, 0, width, height);
       bitmap.release();
@@ -141,10 +145,10 @@
   function gifToWebp(file, gifApi) {
     var token = readToken();
     if (!token && !isAccessAuth()) {
-      return Promise.reject(new Error("请先填写管理令牌"));
+      return Promise.reject(new Error(T("common.image.uploadErrors.needToken")));
     }
     if (!gifApi) {
-      return Promise.reject(new Error("GIF 转码接口未配置"));
+      return Promise.reject(new Error(T("common.image.uploadErrors.gifApiMissing")));
     }
     var form = new FormData();
     form.append("file", file, file.name || "image.gif");
@@ -167,7 +171,10 @@
         } catch (error) {
           code = "";
         }
-        throw new Error(GIF_ERRORS[code] || "GIF 转码失败（HTTP " + result.response.status + "）");
+        throw new Error(
+          GIF_ERRORS[code] ||
+            T("common.image.uploadErrors.gifFailedHttp", { status: result.response.status })
+        );
       }
       var blob = new Blob([result.body], { type: "image/webp" });
       return new File([blob], webpName(file.name), {
@@ -184,7 +191,7 @@
   function prepareImage(file, options) {
     options = options || {};
     if (!file) {
-      return Promise.reject(new Error("没有选择文件"));
+      return Promise.reject(new Error(T("common.image.uploadErrors.noFile")));
     }
     if (
       file.type === "image/webp" ||
@@ -199,7 +206,7 @@
     if (isRaster(file)) {
       return toWebp(file);
     }
-    return Promise.reject(new Error("仅支持 JPEG / PNG / GIF / WebP / AVIF / SVG"));
+    return Promise.reject(new Error(T("common.image.uploadErrors.unsupportedFormat")));
   }
 
   window.MyonImageUpload = {

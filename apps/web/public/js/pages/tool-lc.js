@@ -9,11 +9,15 @@
   var root = document.getElementById('lcTool');
   if (!root) return;
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   var QUANTITIES = ['l', 'c', 'f'];
   var RESULT_LABELS = {
-    f: '谐振频率 f',
-    l: '所需电感 L',
-    c: '所需电容 C',
+    f: T('tools.lc.results.f'),
+    l: T('tools.lc.results.l'),
+    c: T('tools.lc.results.c'),
   };
 
   /* ---------- 单位表与换算（对齐旧站 utils/lc.ts） ---------- */

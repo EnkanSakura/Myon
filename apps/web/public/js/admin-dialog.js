@@ -6,6 +6,10 @@
 (function () {
   'use strict';
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   var confirmDialog = null;
   var pendingDialog = null;
   var observed = false;
@@ -69,14 +73,20 @@
     dialog.setAttribute('data-dismiss-guard', 'off');
     dialog.innerHTML =
       '<div class="dlg-box">' +
-      '<span class="dlg-tab">CONFIRM / 未保存</span>' +
-      '<div class="dlg-h"><span id="adminDiscardTitle">放弃修改？</span><span>UNSAVED</span></div>' +
-      '<p class="dlg-c" id="adminDiscardText">当前弹窗里有未保存的修改，关闭后这些内容会丢失。</p>' +
-      '<div class="dlg-f"><span class="dlg-c">只关闭当前弹窗，不影响页面其它内容</span>' +
+      '<span class="dlg-tab"></span>' +
+      '<div class="dlg-h"><span id="adminDiscardTitle"></span><span id="adminDiscardStatus"></span></div>' +
+      '<p class="dlg-c" id="adminDiscardText"></p>' +
+      '<div class="dlg-f"><span class="dlg-c"></span>' +
       '<div class="dlg-a">' +
-      '<button class="p-btn" id="adminDiscardStay" type="button">继续编辑</button>' +
-      '<button class="p-btn p-btn--pub" id="adminDiscardLeave" type="button">放弃修改</button>' +
+      '<button class="p-btn" id="adminDiscardStay" type="button"></button>' +
+      '<button class="p-btn p-btn--pub" id="adminDiscardLeave" type="button"></button>' +
       '</div></div></div>';
+    dialog.querySelector('.dlg-tab').textContent = T('common.discardDialog.tab');
+    dialog.querySelector('#adminDiscardTitle').textContent = T('common.discardDialog.title');
+    dialog.querySelector('#adminDiscardStatus').textContent = T('common.discardDialog.status');
+    dialog.querySelector('#adminDiscardText').textContent = T('common.discardDialog.text');
+    dialog.querySelector('#adminDiscardStay').textContent = T('common.discardDialog.stay');
+    dialog.querySelector('#adminDiscardLeave').textContent = T('common.discardDialog.leave');
     document.body.appendChild(dialog);
     dialog
       .querySelector('#adminDiscardStay')
@@ -106,10 +116,11 @@
     if (text) {
       var title = dialog.getAttribute('aria-labelledby');
       var titleNode = title ? document.getElementById(title) : null;
-      text.textContent =
-        '「' +
-        ((titleNode && titleNode.textContent) || '当前弹窗') +
-        '」里有未保存的修改，关闭后这些内容会丢失。';
+      text.textContent = T('common.discardDialog.textNamed', {
+        name:
+          (titleNode && titleNode.textContent) ||
+          T('common.discardDialog.fallbackName'),
+      });
     }
     if (typeof prompt.showModal === 'function') {
       if (!prompt.open) prompt.showModal();

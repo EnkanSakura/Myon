@@ -10,6 +10,7 @@ import {
   apiBasePath,
   type ToolItem,
   type ToolListResponse,
+  t,
 } from '@myon/shared';
 import SiteLayout from '../../layouts/SiteLayout.astro';
 
@@ -40,11 +41,11 @@ if (item && item.toolKey === null && item.href) {
 const index = item ? items.findIndex((tool) => tool.id === item.id) : -1;
 const no = index >= 0 ? String(index + 1).padStart(2, '0') : '—';
 const total = items.length;
-const pageTitle = item ? item.name : '工具不存在';
+const pageTitle = item ? item.name : t('tools.detail.notFoundTitle');
 const toolKey = item?.toolKey ?? null;
 ---
 
-<SiteLayout title={pageTitle} sticker="PAGE 06 / 07 · 工具" active="tools">
+<SiteLayout title={pageTitle} sticker={t('tools.detail.sticker')} active="tools">
   <Fragment slot="head">
     <link rel="stylesheet" href="/css/pages/tools.css" />
   </Fragment>
@@ -58,23 +59,23 @@ const toolKey = item?.toolKey ?? null;
             <header class="room-head tool-head">
               <div>
                 <div class="room-kicker">
-                  <a class="arrow-link tool-back" href="/tools">← 返回工具索引</a>
+                  <a class="arrow-link tool-back" href="/tools">{t('tools.detail.backToIndex')}</a>
                   <span class="sticker sticker--paper" title={item.kind}>{item.kind || 'TOOL'}</span>
                 </div>
                 <h1>{item.name}<span class="hl">。</span></h1>
               </div>
               <div class="room-stats">
-                <div class="stat-box is-pink"><span class="k">编号 / NO</span><span class="v">{no}</span></div>
-                <div class="stat-box"><span class="k">工具总数 / TOOLS</span><span class="v">{total}<small>件</small></span></div>
+                <div class="stat-box is-pink"><span class="k">{t('tools.detail.statNo')}</span><span class="v">{no}</span></div>
+                <div class="stat-box"><span class="k">{t('tools.detail.statTotal')}</span><span class="v">{total}<small>{t('tools.detail.unit')}</small></span></div>
               </div>
               <span class="chapter" aria-hidden="true">06</span>
             </header>
 
-            <section class="panel-box bench tool-bench" aria-label={`${item.name} 工作台`}>
+            <section class="panel-box bench tool-bench" aria-label={t('tools.detail.benchAria', { name: item.name })}>
               <span class="panel-tab">TOOL {no}</span>
               <div class="bench-in">
                 <div class="bench-cap">
-                  <span class="bk">WORKBENCH / 工作台</span>
+                  <span class="bk">{t('tools.detail.benchCap')}</span>
                   <span class="mono">/tools/{item.slug}</span>
                 </div>
 
@@ -82,22 +83,22 @@ const toolKey = item?.toolKey ?? null;
                   <section class="bench-body x-tool" id="xTool" data-api={apiBasePath}>
                     <div class="tool-form x-form">
                       <label class="field field--grow">
-                        <span class="flabel">推文链接 / TWEET URL</span>
+                        <span class="flabel">{t('tools.x.urlLabel')}</span>
                         <input
                           class="input"
                           id="xUrl"
                           type="text"
                           autocomplete="off"
                           spellcheck="false"
-                          aria-label="推文链接"
+                          aria-label={t('tools.x.urlAria')}
                         />
                       </label>
                       <div class="field field--action">
-                        <span class="flabel" aria-hidden="true">解析 / RESOLVE</span>
-                        <button class="btn btn--pink" type="button" id="xResolve">解析 <span class="ar" aria-hidden="true">→</span></button>
+                        <span class="flabel" aria-hidden="true">{t('tools.x.resolveLabel')}</span>
+                        <button class="btn btn--pink" type="button" id="xResolve">{t('tools.x.resolveBtn')} <span class="ar" aria-hidden="true">→</span></button>
                       </div>
                     </div>
-                    <p class="tool-hint">支持 x.com / twitter.com 的推文链接，也可直接输入推文 ID。</p>
+                    <p class="tool-hint">{t('tools.x.hint')}</p>
                     <div class="tool-error" id="xError" role="alert" hidden>
                       <span class="te-k">ERR</span>
                       <span id="xErrorText"></span>
@@ -119,24 +120,24 @@ const toolKey = item?.toolKey ?? null;
                         </div>
                       </div>
                       <div class="x-media" id="xMedia"></div>
-                      <div class="tool-empty" id="xEmpty" hidden>这条推文没有可下载的媒体</div>
+                      <div class="tool-empty" id="xEmpty" hidden>{t('tools.x.emptyMedia')}</div>
                     </div>
-                    <p class="tool-note"><b>NOTE</b> 解析与中转下载由服务端完成；若本地网络受限，请优先使用「服务器中转」。仅用于个人学习与备份，请尊重原作者版权。</p>
+                    <p class="tool-note"><b>NOTE</b> {t('tools.x.note')}</p>
                   </section>
                 ) : toolKey === 'lc-calculator' ? (
                   <section class="bench-body lc-bench" id="lcTool" data-api={apiBasePath}>
                     <div class="lc-card">
                       <div class="lc-cap">
-                        <h2>谐振换算</h2>
-                        <p>填写 L、C、f 中的任意两个，下方自动显示第三个的计算结果。</p>
+                        <h2>{t('tools.lc.resonanceTitle')}</h2>
+                        <p>{t('tools.lc.resonanceDesc')}</p>
                       </div>
                       <div class="tool-form lc-form">
                         <div class="field field--grow">
-                          <label class="flabel" for="lcL">电感 L</label>
+                          <label class="flabel" for="lcL">{t('tools.lc.labelL')}</label>
                           <div class="input-unit">
-                            <input class="input" id="lcL" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="电感 L" />
+                            <input class="input" id="lcL" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label={t('tools.lc.labelL')} />
                             <div class="selwrap">
-                              <select id="lcLUnit" aria-label="电感单位">
+                              <select id="lcLUnit" aria-label={t('tools.lc.unitLAria')}>
                                 <option value="H">H</option>
                                 <option value="mH">mH</option>
                                 <option value="uH" selected>µH</option>
@@ -148,11 +149,11 @@ const toolKey = item?.toolKey ?? null;
                           </div>
                         </div>
                         <div class="field field--grow">
-                          <label class="flabel" for="lcC">电容 C</label>
+                          <label class="flabel" for="lcC">{t('tools.lc.labelC')}</label>
                           <div class="input-unit">
-                            <input class="input" id="lcC" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="电容 C" />
+                            <input class="input" id="lcC" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label={t('tools.lc.labelC')} />
                             <div class="selwrap">
-                              <select id="lcCUnit" aria-label="电容单位">
+                              <select id="lcCUnit" aria-label={t('tools.lc.unitCAria')}>
                                 <option value="F">F</option>
                                 <option value="mF">mF</option>
                                 <option value="uF">µF</option>
@@ -164,11 +165,11 @@ const toolKey = item?.toolKey ?? null;
                           </div>
                         </div>
                         <div class="field field--grow">
-                          <label class="flabel" for="lcF">频率 f</label>
+                          <label class="flabel" for="lcF">{t('tools.lc.labelF')}</label>
                           <div class="input-unit">
-                            <input class="input" id="lcF" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="频率 f" />
+                            <input class="input" id="lcF" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label={t('tools.lc.labelF')} />
                             <div class="selwrap">
-                              <select id="lcFUnit" aria-label="频率单位">
+                              <select id="lcFUnit" aria-label={t('tools.lc.unitFAria')}>
                                 <option value="Hz">Hz</option>
                                 <option value="kHz">kHz</option>
                                 <option value="MHz" selected>MHz</option>
@@ -179,8 +180,8 @@ const toolKey = item?.toolKey ?? null;
                           </div>
                         </div>
                         <div class="field field--action">
-                          <span class="flabel" aria-hidden="true">重算 / RECALC</span>
-                          <button class="btn btn--pink" type="button" id="lcRecalc" disabled title="将计算结果填回对应输入框，并清空另外两个量">重算</button>
+                          <span class="flabel" aria-hidden="true">{t('tools.lc.recalcLabel')}</span>
+                          <button class="btn btn--pink" type="button" id="lcRecalc" disabled title={t('tools.lc.recalcTitle')}>{t('tools.lc.recalcBtn')}</button>
                         </div>
                       </div>
                       <div class="lc-result" id="lcResult" hidden>
@@ -191,16 +192,16 @@ const toolKey = item?.toolKey ?? null;
 
                     <div class="lc-card">
                       <div class="lc-cap">
-                        <h2>频率匹配计算</h2>
-                        <p>保持电感不变，调整电容把谐振频率从 f₁ 调到 f₂。</p>
+                        <h2>{t('tools.lc.matchTitle')}</h2>
+                        <p>{t('tools.lc.matchDesc')}</p>
                       </div>
                       <div class="tool-form lc-form lc-form--match">
                         <div class="field field--grow">
-                          <label class="flabel" for="lcMatchC">当前电容 C₁</label>
+                          <label class="flabel" for="lcMatchC">{t('tools.lc.labelMatchC')}</label>
                           <div class="input-unit">
-                            <input class="input" id="lcMatchC" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="当前电容 C₁" />
+                            <input class="input" id="lcMatchC" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label={t('tools.lc.labelMatchC')} />
                             <div class="selwrap">
-                              <select id="lcMatchCUnit" aria-label="电容单位">
+                              <select id="lcMatchCUnit" aria-label={t('tools.lc.unitCAria')}>
                                 <option value="F">F</option>
                                 <option value="mF">mF</option>
                                 <option value="uF">µF</option>
@@ -212,11 +213,11 @@ const toolKey = item?.toolKey ?? null;
                           </div>
                         </div>
                         <div class="field field--grow">
-                          <label class="flabel" for="lcMatchFrom">当前频率 f₁</label>
+                          <label class="flabel" for="lcMatchFrom">{t('tools.lc.labelMatchFrom')}</label>
                           <div class="input-unit">
-                            <input class="input" id="lcMatchFrom" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="当前频率 f₁" />
+                            <input class="input" id="lcMatchFrom" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label={t('tools.lc.labelMatchFrom')} />
                             <div class="selwrap">
-                              <select id="lcMatchFromUnit" aria-label="当前频率单位">
+                              <select id="lcMatchFromUnit" aria-label={t('tools.lc.unitFromAria')}>
                                 <option value="Hz">Hz</option>
                                 <option value="kHz">kHz</option>
                                 <option value="MHz" selected>MHz</option>
@@ -227,11 +228,11 @@ const toolKey = item?.toolKey ?? null;
                           </div>
                         </div>
                         <div class="field field--grow">
-                          <label class="flabel" for="lcMatchTo">目标频率 f₂</label>
+                          <label class="flabel" for="lcMatchTo">{t('tools.lc.labelMatchTo')}</label>
                           <div class="input-unit">
-                            <input class="input" id="lcMatchTo" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="目标频率 f₂" />
+                            <input class="input" id="lcMatchTo" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label={t('tools.lc.labelMatchTo')} />
                             <div class="selwrap">
-                              <select id="lcMatchToUnit" aria-label="目标频率单位">
+                              <select id="lcMatchToUnit" aria-label={t('tools.lc.unitToAria')}>
                                 <option value="Hz">Hz</option>
                                 <option value="kHz">kHz</option>
                                 <option value="MHz" selected>MHz</option>
@@ -243,33 +244,33 @@ const toolKey = item?.toolKey ?? null;
                         </div>
                       </div>
                       <div class="lc-result" id="lcMatchResult" hidden>
-                        <div class="res-cap"><span class="mono">目标电容 C₂</span></div>
+                        <div class="res-cap"><span class="mono">{t('tools.lc.targetC')}</span></div>
                         <div class="res-time" id="lcMatchText"></div>
                       </div>
                     </div>
 
-                    <p class="tool-note"><b>NOTE</b> 换算在浏览器内完成，不联网、不上传，也不写 D1 / R2。</p>
+                    <p class="tool-note"><b>NOTE</b> {t('tools.lc.note')}</p>
                   </section>
                 ) : toolKey === 'comic-downloader' ? (
                   <section class="bench-body comic-bench" id="comicTool" data-api={apiBasePath}>
                     <div class="tool-form comic-form">
                       <div class="field">
-                        <label class="flabel" for="comicPlatform">平台 / PLATFORM</label>
+                        <label class="flabel" for="comicPlatform">{t('tools.comic.platformLabel')}</label>
                         <div class="selwrap">
-                          <select id="comicPlatform" aria-label="漫画平台"></select>
+                          <select id="comicPlatform" aria-label={t('tools.comic.platformAria')}></select>
                           <svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg>
                         </div>
                       </div>
                       <label class="field field--grow">
-                        <span class="flabel">章节链接 / EPISODE URL</span>
-                        <input class="input" id="comicUrl" type="text" autocomplete="off" spellcheck="false" aria-label="章节链接" />
+                        <span class="flabel">{t('tools.comic.urlLabel')}</span>
+                        <input class="input" id="comicUrl" type="text" autocomplete="off" spellcheck="false" aria-label={t('tools.comic.urlAria')} />
                       </label>
                       <div class="field field--action">
-                        <span class="flabel" aria-hidden="true">解析 / RESOLVE</span>
-                        <button class="btn btn--pink" type="button" id="comicResolve">解析 <span class="ar" aria-hidden="true">→</span></button>
+                        <span class="flabel" aria-hidden="true">{t('tools.comic.resolveLabel')}</span>
+                        <button class="btn btn--pink" type="button" id="comicResolve">{t('tools.comic.resolveBtn')} <span class="ar" aria-hidden="true">→</span></button>
                       </div>
                     </div>
-                    <p class="tool-hint">Champion Cross：请输入 /episodes/ 开头的章节页地址（不是作品目录页）。</p>
+                    <p class="tool-hint">{t('tools.comic.hint')}</p>
                     <div class="tool-error" id="comicError" role="alert" hidden>
                       <span class="te-k">ERR</span><span id="comicErrorText"></span>
                     </div>
@@ -279,17 +280,17 @@ const toolKey = item?.toolKey ?? null;
                         <p id="comicEpisode"></p>
                       </div>
                       <div class="comic-presets">
-                        <button class="comic-preset" type="button" data-preset="current">仅当前章节</button>
-                        <button class="comic-preset" type="button" data-preset="around">当前前后各 5 章</button>
-                        <button class="comic-preset" type="button" data-preset="all">全部免费章节</button>
-                        <button class="comic-preset" type="button" data-preset="none">清空选择</button>
+                        <button class="comic-preset" type="button" data-preset="current">{t('tools.comic.presetCurrent')}</button>
+                        <button class="comic-preset" type="button" data-preset="around">{t('tools.comic.presetAround')}</button>
+                        <button class="comic-preset" type="button" data-preset="all">{t('tools.comic.presetAll')}</button>
+                        <button class="comic-preset" type="button" data-preset="none">{t('tools.comic.presetNone')}</button>
                         <span class="comic-selected" id="comicSelected"></span>
                       </div>
                       <ul class="comic-chapters" id="comicChapters"></ul>
                       <div class="comic-actions">
-                        <label class="comic-check"><input type="checkbox" id="comicCombine" checked /> 合并为一个 ZIP</label>
-                        <button class="btn btn--pink" type="button" id="comicDownload">下载所选</button>
-                        <button class="btn" type="button" id="comicCancel" hidden>取消</button>
+                        <label class="comic-check"><input type="checkbox" id="comicCombine" checked /> {t('tools.comic.combineZip')}</label>
+                        <button class="btn btn--pink" type="button" id="comicDownload">{t('tools.comic.downloadSelected')}</button>
+                        <button class="btn" type="button" id="comicCancel" hidden>{t('common.actions.cancel')}</button>
                       </div>
                       <div class="comic-progress" id="comicProgress" hidden>
                         <div class="cp-cap"><span id="comicProgressLabel"></span><span id="comicProgressPages"></span></div>
@@ -299,15 +300,15 @@ const toolKey = item?.toolKey ?? null;
                         <span class="te-k">DONE</span><span id="comicDoneText"></span>
                       </div>
                     </div>
-                    <p class="tool-note"><b>NOTE</b> 图片在浏览器中本地解密并打包，不会上传到服务器；仅支持当前可免费阅读的章节；请遵守目标网站服务条款，仅用于个人备份。</p>
+                    <p class="tool-note"><b>NOTE</b> {t('tools.comic.note')}</p>
                   </section>
                 ) : (
                   <div class="bench-body">
                     <div class="bench-empty">
-                      <span class="sticker sticker--paper">NO PANEL / 未配置</span>
-                      <h2>这个工具还没有工作台<span class="hl">。</span></h2>
-                      <p>后台登记的 toolKey 不是内置工作台；可以到后台「工具」里重新选择，或去工具索引看看其他抽屉。</p>
-                      <a class="arrow-link" href="/tools">返回工具索引 <span class="ar" aria-hidden="true">→</span></a>
+                      <span class="sticker sticker--paper">{t('tools.detail.noPanelBadge')}</span>
+                      <h2>{t('tools.detail.noPanelHeading')}<span class="hl">。</span></h2>
+                      <p>{t('tools.detail.noPanelDesc')}</p>
+                      <a class="arrow-link" href="/tools">{t('tools.detail.backToIndexPlain')} <span class="ar" aria-hidden="true">→</span></a>
                     </div>
                   </div>
                 )}
@@ -316,14 +317,14 @@ const toolKey = item?.toolKey ?? null;
 
           </>
         ) : (
-          <section class="panel-box bench tools-missing" aria-label="工具不存在">
+          <section class="panel-box bench tools-missing" aria-label={t('tools.detail.notFoundAria')}>
             <span class="panel-tab">404 / TOOL</span>
             <div class="bench-in">
               <div class="bench-empty">
-                <span class="sticker sticker--paper">NO DRAWER / 空台</span>
-                <h1>工具不存在<span class="hl">。</span></h1>
-                <p>这个地址没有对应的工具；可能已经删掉、改了 slug，或者还没有启用。</p>
-                <a class="arrow-link" href="/tools">返回工具索引 <span class="ar" aria-hidden="true">→</span></a>
+                <span class="sticker sticker--paper">{t('tools.detail.notFoundBadge')}</span>
+                <h1>{t('tools.detail.notFoundHeading')}<span class="hl">。</span></h1>
+                <p>{t('tools.detail.notFoundDesc')}</p>
+                <a class="arrow-link" href="/tools">{t('tools.detail.backToIndexPlain')} <span class="ar" aria-hidden="true">→</span></a>
               </div>
             </div>
           </section>

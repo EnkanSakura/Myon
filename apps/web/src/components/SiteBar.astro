@@ -7,7 +7,7 @@
  * 技术支持与备案号允许包含多个 <a>：后端 `/api/v1/site` 已做白名单过滤，
  * 这里用 set:html 输出；没有写链接的纯文本仍按原样式渲染，备案号自动包外链。
  */
-import type { PublicSiteSettings } from '@myon/shared';
+import { type PublicSiteSettings, t } from '@myon/shared';
 
 interface Props {
   settings: PublicSiteSettings;
@@ -22,7 +22,7 @@ const copyright = ['©', String(new Date().getFullYear()), settings.author]
   .join(' ');
 ---
 
-<footer class="sitebar" aria-label="页脚">
+<footer class="sitebar" aria-label={t('common.footer.ariaLabel')}>
   <div class="sb-left">
     <slot name="left">
       <span class="sb-copy">{copyright}</span>
@@ -49,7 +49,7 @@ const copyright = ['©', String(new Date().getFullYear()), settings.author]
   </div>
 
   <div class="sb-right">
-    {settings.footerRss && <a class="sb-rss" href={settings.footerRss}>RSS 订阅</a>}
+    {settings.footerRss && <a class="sb-rss" href={settings.footerRss}>{t('common.footer.rss')}</a>}
     {
       settings.footerEmail && (
         <a class="sb-mail" href={`mailto:${settings.footerEmail}`}>

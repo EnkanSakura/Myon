@@ -12,7 +12,7 @@ import {
  *
  * 这里只放「部署后可能还会改」的运行配置（站点身份、页脚、首页图片、联系方式、后记、维护开关）。
  * 首页固定文案、页头标签/说明、统计块、尾页标题/导语都不再进 KV：
- * 文案在 `i18n/zh-CN.json`，结构在 `site.config.json`，改文案走代码发布。
+ * 文案在 `i18n/zh-CN/`，结构在 `site.config.json`，改文案走代码发布。
  */
 
 export const siteSettingKeys = [

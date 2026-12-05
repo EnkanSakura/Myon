@@ -4,7 +4,12 @@
 // 封面贴纸便签/尾页标题导语）在 @myon/shared 的 i18n 与 site.config.json，不在这里编辑。
 // 首页可编辑项：封面图、第 2 页装饰图、联系方式（home_links）。
 // 样式：public/css/pages/admin-settings.css；脚本：public/js/pages/admin-settings.js
-import { apiBasePath, defaultHomeLinks, defaultThemeColor } from '@myon/shared';
+import {
+  apiBasePath,
+  defaultHomeLinks,
+  defaultThemeColor,
+  t,
+} from '@myon/shared';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { mediaUrl } from '../../lib/media';
 
@@ -21,8 +26,8 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
 ---
 
 <AdminLayout
-  title="设置"
-  crumb="设置"
+  title={t('admin.settings.title')}
+  crumb={t('admin.settings.title')}
   active="settings"
 >
   <Fragment slot="head">
@@ -36,17 +41,17 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
       <div class="ph-l">
         <div class="kicker">
           <span class="sticker">CONSOLE · SETTINGS</span>
-          <span class="sticker sticker--paper">站点配置</span>
+          <span class="sticker sticker--paper">{t('admin.settings.kickerPaper')}</span>
         </div>
-        <h1>设置<span class="dot">。</span></h1>
-        <p class="pdate">站点 <span class="sep">·</span> 首页 <span class="sep">·</span> 外观 <span class="sep">·</span> 页脚 <span class="sep">·</span> 尾页</p>
+        <h1>{t('admin.settings.title')}<span class="dot">。</span></h1>
+        <p class="pdate">{t('admin.settings.catSite')} <span class="sep">·</span> {t('admin.settings.catHome')} <span class="sep">·</span> {t('admin.settings.catTheme')} <span class="sep">·</span> {t('admin.settings.catFooter')} <span class="sep">·</span> {t('admin.settings.catEndShort')}</p>
       </div>
 
       <div class="ph-r">
         <div class="acts">
-          <button class="btn btn--pink" id="saveBtn" type="button" disabled>保存设置</button>
+          <button class="btn btn--pink" id="saveBtn" type="button" disabled>{t('admin.settings.btnSave')}</button>
         </div>
-        <p class="ph-note" id="saveState">读取中…</p>
+        <p class="ph-note" id="saveState">{t('admin.settings.reading')}</p>
       </div>
     </header>
 
@@ -58,45 +63,45 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
         <p id="setBannerText"></p>
         <ul class="notice-issues" id="setIssues" hidden></ul>
       </div>
-      <button class="notice-btn" id="setTokenBtn" type="button" data-token-open hidden>管理令牌</button>
+      <button class="notice-btn" id="setTokenBtn" type="button" data-token-open hidden>{t('admin.layout.tokenLabel')}</button>
     </div>
 
     <!-- ==================== 站点 ==================== -->
     <section class="set-cat" aria-labelledby="cat-site">
       <div class="set-cat-h">
         <span class="set-cat-mark" aria-hidden="true"></span>
-        <h2 id="cat-site">站点</h2>
+        <h2 id="cat-site">{t('admin.settings.catSite')}</h2>
         <span class="set-cat-en">SITE</span>
-        <span class="set-cat-note">名称、作者与描述</span>
+        <span class="set-cat-note">{t('admin.settings.catSiteNote')}</span>
       </div>
 
       <div class="set-grid">
         <section class="sp sp--wide" aria-labelledby="sp-basic">
           <div class="sp-head">
             <span class="num-badge">01</span>
-            <h2 id="sp-basic">基本信息</h2>
+            <h2 id="sp-basic">{t('admin.settings.spBasic')}</h2>
             <span class="sp-en">BASIC</span>
           </div>
           <div class="sp-body">
             <div class="fields">
               <div class="fld">
-                <label for="siteName">站点名 / NAME</label>
+                <label for="siteName">{t('admin.settings.fieldSiteName')}</label>
                 <input id="siteName" name="site_name" type="text" maxlength="60" spellcheck="false" autocomplete="off" data-setting>
               </div>
               <div class="fld">
-                <label for="siteSubtitle">副标题 / SUBTITLE</label>
+                <label for="siteSubtitle">{t('admin.settings.fieldSubtitle')}</label>
                 <input id="siteSubtitle" name="site_subtitle" type="text" maxlength="60" spellcheck="false" autocomplete="off" data-setting>
               </div>
               <div class="fld">
-                <label for="siteAuthor">作者 / AUTHOR</label>
+                <label for="siteAuthor">{t('admin.settings.fieldAuthor')}</label>
                 <input id="siteAuthor" name="site_author" type="text" maxlength="60" spellcheck="false" autocomplete="off" data-setting>
               </div>
               <div class="fld fld--wide">
-                <label for="siteDescription">描述 / DESCRIPTION</label>
+                <label for="siteDescription">{t('admin.settings.fieldDesc')}</label>
                 <input id="siteDescription" name="site_description" type="text" maxlength="200" spellcheck="false" autocomplete="off" data-setting>
               </div>
             </div>
-            <p class="hint">站点名与副标题会拼进每页的 head-title（页面名 · 站点名 副标题）；作者用于页脚版权与后记落款。</p>
+            <p class="hint">{t('admin.settings.hintBasic')}</p>
           </div>
         </section>
       </div>
@@ -106,30 +111,30 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
     <section class="set-cat" aria-labelledby="cat-home">
       <div class="set-cat-h">
         <span class="set-cat-mark" aria-hidden="true"></span>
-        <h2 id="cat-home">首页</h2>
+        <h2 id="cat-home">{t('admin.settings.catHome')}</h2>
         <span class="set-cat-en">HOME</span>
-        <span class="set-cat-note">图片与联系方式</span>
+        <span class="set-cat-note">{t('admin.settings.catHomeNote')}</span>
       </div>
 
       <div class="set-grid">
         <section class="sp sp--wide" aria-labelledby="sp-home">
           <div class="sp-head">
             <span class="num-badge">02</span>
-            <h2 id="sp-home">首页</h2>
+            <h2 id="sp-home">{t('admin.settings.spHome')}</h2>
             <span class="sp-en">HOME</span>
           </div>
           <div class="sp-body">
             <div class="hf">
               <div class="hf-head">
-                <b>封面图</b>
+                <b>{t('admin.settings.coverTitle')}</b>
                 <span>COVER IMAGE</span>
-                <span class="hf-note">第一页封面，兼作装饰图回退</span>
+                <span class="hf-note">{t('admin.settings.coverNote')}</span>
               </div>
               <div class="fields">
                 <div class="fld fld--wide">
-                  <label for="homeCoverImage">图片路径 / PATH</label>
+                  <label for="homeCoverImage">{t('admin.settings.fieldPath')}</label>
                   <div class="path-row">
-                    <button class="path-pick" type="button" data-media-pick="homeCoverImage" aria-label="从媒体库选择封面图" title="从媒体库选择封面图">
+                    <button class="path-pick" type="button" data-media-pick="homeCoverImage" aria-label={t('admin.settings.pickCoverAria')} title={t('admin.settings.pickCoverAria')}>
                       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h9A1.5 1.5 0 0 1 21 10v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5v-11Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M3 10h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
                     </button>
                     <input id="homeCoverImage" name="home_cover_image" type="text" maxlength="300" spellcheck="false" autocomplete="off" data-setting>
@@ -137,20 +142,20 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
                   <p class="fld-err" id="homeCoverImageErr" hidden></p>
                 </div>
               </div>
-              <p class="hint">首页封面使用这张图；第 2 页装饰图留空时也沿用这张图，可以单独配置。点文件夹图标可以从已上传的图片里选，选完自动填 <code>/media/&lt;key&gt;</code>。</p>
+              <p class="hint">{t('admin.settings.hintCoverBefore')} <code>/media/&lt;key&gt;</code>{t('admin.settings.hintCoverAfter')}</p>
             </div>
 
             <div class="hf">
               <div class="hf-head">
-                <b>第 2 页装饰图</b>
+                <b>{t('admin.settings.figuresTitle')}</b>
                 <span>PAGE 02 FIGURES</span>
-                <span class="hf-note">留空则沿用封面图</span>
+                <span class="hf-note">{t('admin.settings.figuresNote')}</span>
               </div>
               <div class="fields">
                 <div class="fld fld--wide">
-                  <label for="homeFigureA">图 A / FIGURE A</label>
+                  <label for="homeFigureA">{t('admin.settings.fieldFigureA')}</label>
                   <div class="path-row">
-                    <button class="path-pick" type="button" data-media-pick="homeFigureA" aria-label="从媒体库选择第 2 页装饰图 A" title="从媒体库选择第 2 页装饰图 A">
+                    <button class="path-pick" type="button" data-media-pick="homeFigureA" aria-label={t('admin.settings.pickFigureAAria')} title={t('admin.settings.pickFigureAAria')}>
                       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h9A1.5 1.5 0 0 1 21 10v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5v-11Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M3 10h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
                     </button>
                     <input id="homeFigureA" name="home_p2_figure_a" type="text" maxlength="300" spellcheck="false" autocomplete="off" data-setting>
@@ -158,9 +163,9 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
                   <p class="fld-err" id="homeFigureAErr" hidden></p>
                 </div>
                 <div class="fld fld--wide">
-                  <label for="homeFigureB">图 B / FIGURE B</label>
+                  <label for="homeFigureB">{t('admin.settings.fieldFigureB')}</label>
                   <div class="path-row">
-                    <button class="path-pick" type="button" data-media-pick="homeFigureB" aria-label="从媒体库选择第 2 页装饰图 B" title="从媒体库选择第 2 页装饰图 B">
+                    <button class="path-pick" type="button" data-media-pick="homeFigureB" aria-label={t('admin.settings.pickFigureBAria')} title={t('admin.settings.pickFigureBAria')}>
                       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h9A1.5 1.5 0 0 1 21 10v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5v-11Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M3 10h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
                     </button>
                     <input id="homeFigureB" name="home_p2_figure_b" type="text" maxlength="300" spellcheck="false" autocomplete="off" data-setting>
@@ -168,26 +173,25 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
                   <p class="fld-err" id="homeFigureBErr" hidden></p>
                 </div>
               </div>
-              <p class="hint">留空则沿用封面图；先把图片传到媒体库，再按 <code>/media/&lt;key&gt;</code> 填路径，也可以点文件夹图标直接选。</p>
             </div>
 
             <div class="hf">
               <div class="hf-head">
-                <b>联系方式</b>
+                <b>{t('admin.settings.contactsTitle')}</b>
                 <span>CONTACTS</span>
                 <span class="hf-count" id="homeLinksCount">0 / 6</span>
-                <span class="hf-note">最多 6 条 · 拖拽 / ↑ ↓ 排序 · 图标留空自动识别</span>
+                <span class="hf-note">{t('admin.settings.contactsNote')}</span>
               </div>
               <div class="row-head row-head--link" aria-hidden="true">
-                <span></span><span>标签</span><span>图标（Iconify）</span><span>链接</span><span>操作</span>
+                <span></span><span>{t('admin.settings.colLabel')}</span><span>{t('admin.settings.colIcon')}</span><span>{t('admin.settings.colLink')}</span><span>{t('admin.settings.colOps')}</span>
               </div>
               <div class="row-list" id="homeLinksRows"></div>
-              <p class="empty empty--inline" id="homeLinksEmpty" hidden>还没有联系方式，点下面「添加联系方式」新增。</p>
+              <p class="empty empty--inline" id="homeLinksEmpty" hidden>{t('admin.settings.contactsEmpty')}</p>
               <div class="row-foot">
-                <button class="row-add" id="homeLinksAdd" type="button" data-setting>＋ 添加联系方式</button>
+                <button class="row-add" id="homeLinksAdd" type="button" data-setting>{t('admin.settings.contactsAdd')}</button>
                 <p class="fld-err" id="homeLinksErr" hidden></p>
               </div>
-              <p class="hint">图标填 Iconify 名称，在 <a href="https://icones.js.org/" target="_blank" rel="noopener noreferrer">icones.js.org</a> 搜索后复制，例如 <code>ri:rss-fill</code>、<code>mdi:television-classic</code>；留空则按链接自动识别。链接支持 /、http(s)://、mailto: 与 # 开头。</p>
+              <p class="hint">{t('admin.settings.hintContactsBefore')} <a href="https://icones.js.org/" target="_blank" rel="noopener noreferrer">Iconify</a> {t('admin.settings.hintContactsMid')} <code>ri:rss-fill</code>{t('admin.settings.hintContactsAfter')} <code>/</code>、<code>http(s)://</code>、<code>mailto:</code>、<code>#</code>。</p>
             </div>
           </div>
         </section>
@@ -198,29 +202,29 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
     <section class="set-cat" aria-labelledby="cat-theme">
       <div class="set-cat-h">
         <span class="set-cat-mark" aria-hidden="true"></span>
-        <h2 id="cat-theme">外观</h2>
+        <h2 id="cat-theme">{t('admin.settings.catTheme')}</h2>
         <span class="set-cat-en">APPEARANCE</span>
-        <span class="set-cat-note">主题色</span>
+        <span class="set-cat-note">{t('admin.settings.catThemeNote')}</span>
       </div>
 
       <div class="set-grid">
         <section class="sp sp--wide" aria-labelledby="sp-theme">
           <div class="sp-head">
             <span class="num-badge">03</span>
-            <h2 id="sp-theme">主题色</h2>
+            <h2 id="sp-theme">{t('admin.settings.spTheme')}</h2>
             <span class="sp-en">ACCENT</span>
           </div>
           <div class="sp-body">
             <div class="fld fld--color">
-              <label for="themeColorText">主题色 / ACCENT</label>
+              <label for="themeColorText">{t('admin.settings.fieldThemeColor')}</label>
               <div class="color-row">
-                <input class="color-pick" id="themeColorPick" type="color" aria-label="选择主题色" data-setting>
+                <input class="color-pick" id="themeColorPick" type="color" aria-label={t('admin.settings.pickColorAria')} data-setting>
                 <input class="color-text" id="themeColorText" type="text" maxlength="7" spellcheck="false" autocomplete="off" data-setting>
                 <span class="color-preview" id="themeColorPreview" aria-hidden="true"></span>
               </div>
               <p class="fld-err" id="themeColorErr" hidden></p>
             </div>
-            <p class="hint">主题色会推导前台按钮与强调色，默认 <b>{defaultThemeColor}</b>。</p>
+            <p class="hint">{t('admin.settings.hintThemePrefix')} <b>{defaultThemeColor}</b>。</p>
           </div>
         </section>
       </div>
@@ -230,39 +234,39 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
     <section class="set-cat" aria-labelledby="cat-footer">
       <div class="set-cat-h">
         <span class="set-cat-mark" aria-hidden="true"></span>
-        <h2 id="cat-footer">页脚</h2>
+        <h2 id="cat-footer">{t('admin.settings.catFooter')}</h2>
         <span class="set-cat-en">FOOTER</span>
-        <span class="set-cat-note">订阅地址与备案信息</span>
+        <span class="set-cat-note">{t('admin.settings.catFooterNote')}</span>
       </div>
 
       <div class="set-grid">
         <section class="sp sp--wide" aria-labelledby="sp-footer">
           <div class="sp-head">
             <span class="num-badge">04</span>
-            <h2 id="sp-footer">页脚</h2>
+            <h2 id="sp-footer">{t('admin.settings.spFooter')}</h2>
             <span class="sp-en">FOOTER</span>
           </div>
           <div class="sp-body">
             <div class="fields">
               <div class="fld">
-                <label for="footerRss">RSS 地址 / FEED</label>
+                <label for="footerRss">{t('admin.settings.fieldRss')}</label>
                 <input id="footerRss" name="footer_rss" type="text" maxlength="300" spellcheck="false" autocomplete="off" data-setting>
                 <p class="fld-err" id="footerRssErr" hidden></p>
               </div>
               <div class="fld">
-                <label for="footerEmail">邮箱 / EMAIL</label>
+                <label for="footerEmail">{t('admin.settings.fieldEmail')}</label>
                 <input id="footerEmail" name="footer_email" type="email" maxlength="120" spellcheck="false" autocomplete="off" data-setting>
               </div>
               <div class="fld fld--wide">
-                <label for="footerTech">技术支持 / TECH</label>
+                <label for="footerTech">{t('admin.settings.fieldTech')}</label>
                 <textarea id="footerTech" name="footer_tech" rows="2" maxlength="500" spellcheck="false" data-setting></textarea>
               </div>
               <div class="fld fld--wide">
-                <label for="footerIcp">备案号 / ICP</label>
+                <label for="footerIcp">{t('admin.settings.fieldIcp')}</label>
                 <textarea id="footerIcp" name="footer_icp" rows="2" maxlength="300" spellcheck="false" data-setting></textarea>
               </div>
             </div>
-            <p class="hint">技术支持与备案号支持多个链接，保存时会做安全过滤；版权由「作者 + 当前年份」自动生成，不再单独配置。</p>
+            <p class="hint">{t('admin.settings.hintFooter')}</p>
           </div>
         </section>
       </div>
@@ -272,34 +276,34 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
     <section class="set-cat" aria-labelledby="cat-end">
       <div class="set-cat-h">
         <span class="set-cat-mark" aria-hidden="true"></span>
-        <h2 id="cat-end">尾页 / 后记</h2>
+        <h2 id="cat-end">{t('admin.settings.catEnd')}</h2>
         <span class="set-cat-en">END / AFTERWORD</span>
-        <span class="set-cat-note">首页第 07 页</span>
+        <span class="set-cat-note">{t('admin.settings.catEndNote')}</span>
       </div>
 
       <div class="set-grid">
         <section class="sp sp--wide" aria-labelledby="sp-end">
           <div class="sp-head">
             <span class="num-badge">05</span>
-            <h2 id="sp-end">后记</h2>
+            <h2 id="sp-end">{t('admin.settings.spEnd')}</h2>
             <span class="sp-en">AFTERWORD</span>
           </div>
           <div class="sp-body">
             <div class="fields">
               <div class="fld">
-                <label for="homeAfterwordNext">下一册 / NEXT</label>
+                <label for="homeAfterwordNext">{t('admin.settings.fieldNext')}</label>
                 <input id="homeAfterwordNext" name="home_afterword_next" type="text" maxlength="80" spellcheck="false" autocomplete="off" data-setting>
               </div>
               <div class="fld">
-                <label for="homeAfterwordSign">落款 / SIGN</label>
+                <label for="homeAfterwordSign">{t('admin.settings.fieldSign')}</label>
                 <input id="homeAfterwordSign" name="home_afterword_sign" type="text" maxlength="120" spellcheck="false" autocomplete="off" data-setting>
               </div>
               <div class="fld fld--wide">
-                <label for="homeAfterwordBody">后记正文 / AFTERWORD</label>
+                <label for="homeAfterwordBody">{t('admin.settings.fieldAfterword')}</label>
                 <textarea id="homeAfterwordBody" name="home_afterword_body" rows="6" maxlength="600" spellcheck="false" data-setting></textarea>
               </div>
             </div>
-            <p class="hint">这些文字出现在首页第 07 页；「下一册」留空时前台保留默认占位。</p>
+            <p class="hint">{t('admin.settings.hintEnd')}</p>
           </div>
         </section>
       </div>

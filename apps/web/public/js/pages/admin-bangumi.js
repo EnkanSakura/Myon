@@ -6,19 +6,23 @@
      数据走公开 GET /api/v1/bangumi；手动同步仍需要管理令牌。
      ========================================================================== */
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   var TOKEN_KEY = "myon-admin-token";
   var STATUS = {
-    watching: "进行中",
-    watched: "已完成",
-    wish: "想看",
-    paused: "暂缓"
+    watching: T("admin.bangumi.status.watching"),
+    watched: T("admin.bangumi.status.watched"),
+    wish: T("admin.bangumi.status.wish"),
+    paused: T("admin.bangumi.status.paused")
   };
   var SUBJECT_TYPE = {
-    anime: "动画",
-    book: "书籍",
-    music: "音乐",
-    game: "游戏",
-    real: "三次元"
+    anime: T("admin.bangumi.types.anime"),
+    book: T("admin.bangumi.types.book"),
+    music: T("admin.bangumi.types.music"),
+    game: T("admin.bangumi.types.game"),
+    real: T("admin.bangumi.types.real")
   };
 
   var page = document.querySelector(".page[data-api]");
@@ -70,8 +74,8 @@
   }
   function scoreText(score) {
     return typeof score === "number" && isFinite(score)
-      ? "我的评分 " + Number(score).toFixed(0)
-      : "未评分";
+      ? T("admin.bangumi.myScore", { score: Number(score).toFixed(0) })
+      : T("admin.bangumi.unrated");
   }
 
   var AIR_FORMAT = new Intl.DateTimeFormat("zh-CN", {
@@ -84,9 +88,9 @@
     hourCycle: "h23"
   });
   function nextAirText(value) {
-    if (!value) return "待定";
+    if (!value) return T("admin.bangumi.tbd");
     var date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "待定";
+    if (Number.isNaN(date.getTime())) return T("admin.bangumi.tbd");
     var parts = {};
     Array.prototype.forEach.call(AIR_FORMAT.formatToParts(date), function (part) {
       if (part.type !== "literal") parts[part.type] = part.value;
@@ -121,13 +125,21 @@
     var pct = total > 0 ? Math.min(100, Math.round((watched / total) * 100)) : 0;
     var text = "";
     if (item.subjectType === "book") {
-      text = total > 0 ? "第 " + watched + " 卷 / 共 " + total + " 卷" : "已读 " + watched + " 卷";
+      text = total > 0
+        ? T("admin.bangumi.progress.bookWithTotal", { watched: watched, total: total })
+        : T("admin.bangumi.progress.bookOnly", { watched: watched });
     } else if (item.subjectType === "music") {
-      text = total > 0 ? "第 " + watched + " 曲 / 共 " + total + " 曲" : "已听 " + watched + " 曲";
+      text = total > 0
+        ? T("admin.bangumi.progress.musicWithTotal", { watched: watched, total: total })
+        : T("admin.bangumi.progress.musicOnly", { watched: watched });
     } else if (item.subjectType === "game") {
-      text = total > 0 ? "进度 " + pct + "%" : "进度待定";
+      text = total > 0
+        ? T("admin.bangumi.progress.gamePercent", { percent: pct })
+        : T("admin.bangumi.progress.gamePending");
     } else {
-      text = total > 0 ? "EP." + pad2(watched) + " / " + total : "已看 " + watched + " 集";
+      text = total > 0
+        ? T("admin.bangumi.progress.epWithTotal", { watched: pad2(watched), total: total })
+        : T("admin.bangumi.progress.epOnly", { watched: watched });
     }
     return { pct: pct, text: text };
   }
@@ -158,7 +170,7 @@
         cache: "no-store"
       }).then(function (response) {
         return readJson(response).then(function (body) {
-          if (!response.ok) throw new Error("读取失败");
+          if (!response.ok) throw new Error(T("admin.bangumi.loadFailTitle"));
           var items = Array.isArray(body.items) ? body.items : [];
           all = all.concat(items);
           var total = Number(body.total) || all.length;
@@ -183,12 +195,12 @@
           listEl.replaceChildren();
           var empty = el("div", "empty");
           var content = el("div", "empty-c");
-          content.appendChild(el("p", "empty-t", "追番记录读取失败"));
-          content.appendChild(el("p", "empty-d", "检查网络后刷新页面重试。"));
+          content.appendChild(el("p", "empty-t", T("admin.bangumi.loadFailTitle")));
+          content.appendChild(el("p", "empty-d", T("admin.bangumi.loadFailText")));
           empty.appendChild(content);
           listEl.appendChild(empty);
         }
-        toast("读取失败：公开追番接口没有返回数据，请刷新页面重试");
+        toast(T("admin.bangumi.loadFailToast"));
       })
       .finally(function () {
         state.loading = false;
@@ -211,7 +223,7 @@
     if (cover) {
       var img = document.createElement("img");
       img.src = cover;
-      img.alt = "《" + item.title + "》封面";
+      img.alt = T("admin.bangumi.coverAlt", { title: item.title });
       img.loading = "lazy";
       img.decoding = "async";
       img.addEventListener("error", function () {
@@ -235,15 +247,15 @@
     main.appendChild(top);
 
     var meta = el("div", "w-meta");
-    meta.appendChild(el("span", "w-meta-k", "类型"));
+    meta.appendChild(el("span", "w-meta-k", T("admin.bangumi.metaType")));
     meta.appendChild(el("span", "w-meta-v", typeLabel(item.subjectType)));
     meta.appendChild(el("span", "msep", "·"));
     meta.appendChild(el("span", "w-meta-v", scoreText(item.score)));
     meta.appendChild(el("span", "msep", "·"));
-    meta.appendChild(el("span", "w-meta-k", "下次放送"));
+    meta.appendChild(el("span", "w-meta-k", T("admin.bangumi.metaNextAir")));
     meta.appendChild(el("span", "w-meta-v", nextAirText(item.nextAirAt)));
     meta.appendChild(el("span", "msep", "·"));
-    meta.appendChild(el("span", "w-meta-k", "更新"));
+    meta.appendChild(el("span", "w-meta-k", T("admin.bangumi.metaUpdated")));
     meta.appendChild(el("span", "w-meta-v", formatDateTime(item.updatedAt)));
     main.appendChild(meta);
 
@@ -274,14 +286,14 @@
     if (filtered.length === 0) {
       var empty = el("div", "empty");
       var content = el("div", "empty-c");
-      content.appendChild(el("p", "empty-t", "这一栏还没有记录"));
-      content.appendChild(el("p", "empty-d", "等 Bangumi 同步完成，或点「清除」看全部记录。"));
+      content.appendChild(el("p", "empty-t", T("admin.bangumi.emptyTitle")));
+      content.appendChild(el("p", "empty-d", T("admin.bangumi.emptyText")));
       empty.appendChild(content);
       listEl.appendChild(empty);
     } else {
       filtered.forEach(function (item) { listEl.appendChild(renderRow(item)); });
     }
-    setText("fbCount", "显示 " + filtered.length + " 条 · 只读列表");
+    setText("fbCount", T("admin.bangumi.shownCount", { count: filtered.length }));
   }
 
   function renderMetrics() {
@@ -293,11 +305,11 @@
     setText("mWatched", String(counts.watched));
     setText("mWatching", String(counts.watching));
     setText("mWish", String(counts.wish));
-    setText("mWatchedNote", counts.watched > 0 ? "条 · 已看完" : "暂无");
-    setText("mWatchingNote", counts.watching > 0 ? "条 · 正在追" : "暂无");
-    setText("mWishNote", counts.wish > 0 ? "条 · 待补" : "暂无");
+    setText("mWatchedNote", counts.watched > 0 ? T("admin.bangumi.noteWatched") : T("admin.bangumi.noteNone"));
+    setText("mWatchingNote", counts.watching > 0 ? T("admin.bangumi.noteWatching") : T("admin.bangumi.noteNone"));
+    setText("mWishNote", counts.wish > 0 ? T("admin.bangumi.noteWish") : T("admin.bangumi.noteNone"));
     setText("pTotal", String(state.items.length));
-    setText("fbCount", "显示 " + state.items.length + " 条 · 只读列表");
+    setText("fbCount", T("admin.bangumi.shownCount", { count: state.items.length }));
     var latest = state.items.reduce(function (result, item) {
       if (!item.updatedAt) return result;
       if (!result || item.updatedAt > result) return item.updatedAt;
@@ -327,12 +339,12 @@
     if (state.syncing) return;
     var token = readToken();
     if (!token && !isAccessAuth()) {
-      toast("同步需要管理令牌：请先点右上角「管理令牌」填写后再试");
+      toast(T("admin.bangumi.syncNeedToken"));
       return;
     }
     state.syncing = true;
     if (syncBtn) syncBtn.disabled = true;
-    if (syncLabel) syncLabel.textContent = "同步中…";
+    if (syncLabel) syncLabel.textContent = T("admin.bangumi.actSyncing");
 
     var headers = { accept: "application/json" };
     if (token) headers["x-admin-token"] = token;
@@ -346,28 +358,32 @@
       })
       .then(function (result) {
         if (result.response.status === 401) {
-          toast("管理令牌无效：请在右上角「管理令牌」里重新填写");
+          toast(T("admin.bangumi.syncAuthFail"));
           return;
         }
         if (result.response.status === 503) {
-          toast("同步失败：服务端没有配置管理令牌，暂时不能同步");
+          toast(T("admin.bangumi.syncReadOnly"));
           return;
         }
         if (!result.response.ok || !result.body.ok) {
-          toast("同步失败：" + (result.body.reason ? "Bangumi 返回 " + result.body.reason : "同步没有完成，请稍后重试"));
+          toast(
+            result.body.reason
+              ? T("admin.bangumi.syncReason", { reason: result.body.reason })
+              : T("admin.bangumi.syncFailed")
+          );
           return;
         }
-        toast("同步 " + (result.body.synced || 0) + " 条记录");
+        toast(T("admin.bangumi.syncDone", { count: result.body.synced || 0 }));
         return loadItems();
       })
       .catch(function (error) {
         console.error("[admin-bangumi] 同步失败", error);
-        toast("同步失败：网络请求没有完成，请稍后重试");
+        toast(T("admin.bangumi.syncNetworkFail"));
       })
       .finally(function () {
         state.syncing = false;
         if (syncBtn) syncBtn.disabled = false;
-        if (syncLabel) syncLabel.textContent = "同步 Bangumi";
+        if (syncLabel) syncLabel.textContent = T("admin.bangumi.actSync");
       });
   }
 
@@ -382,7 +398,7 @@
     link.click();
     link.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-    toast("已导出 · myon-bangumi.json");
+    toast(T("admin.bangumi.exported"));
   }
 
   Array.prototype.forEach.call(typeChips, function (chip) {

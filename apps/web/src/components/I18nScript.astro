@@ -1,0 +1,25 @@
+---
+/**
+ * 浏览器端 i18n 注入器：把指定命名空间的文案序列化为 JSON，再加载 /js/i18n.js。
+ * 替换 `<` 为 `\u003c` 避免文案中出现 `</script>` 打断标签。
+ */
+import {
+  getMessagesSubset,
+  type I18nNamespace,
+  type Locale,
+} from '@myon/shared';
+
+interface Props {
+  namespaces: readonly I18nNamespace[];
+  locale?: Locale;
+}
+
+const { namespaces, locale } = Astro.props;
+const payload = JSON.stringify(getMessagesSubset(namespaces, locale)).replace(
+  /</g,
+  '\\u003c',
+);
+---
+
+<script id="myon-i18n" type="application/json" is:inline set:html={payload} />
+<script is:inline src="/js/i18n.js"></script>

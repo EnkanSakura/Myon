@@ -10,19 +10,24 @@
   var rows = Array.prototype.slice.call(document.querySelectorAll('#list .r'));
   var years = Array.prototype.slice.call(document.querySelectorAll('.year'));
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+  var ALL_TAG = T('common.actions.all');
+
   // 默认展示本页全部年份（与首屏 SSR 一致）；点左栏年份后再按年筛选。
-  var activeTag = '全部';
+  var activeTag = ALL_TAG;
   var activeYear = 'all';
 
   function filtered() {
-    return activeTag !== '全部' || activeYear !== 'all';
+    return activeTag !== ALL_TAG || activeYear !== 'all';
   }
 
   function label() {
     var parts = [];
-    if (activeTag !== '全部') parts.push(activeTag);
-    if (activeYear !== 'all') parts.push(activeYear + ' 年');
-    return parts.length ? parts.join(' · ') : '全部';
+    if (activeTag !== ALL_TAG) parts.push(activeTag);
+    if (activeYear !== 'all') parts.push(T('site.articles.yearLabel', { year: activeYear }));
+    return parts.length ? parts.join(' · ') : ALL_TAG;
   }
 
   function paintClear() {
@@ -39,7 +44,7 @@
 
     var n = 0;
     rows.forEach(function (r) {
-      var tagOk = activeTag === '全部' || r.getAttribute('data-tag') === activeTag;
+      var tagOk = activeTag === ALL_TAG || r.getAttribute('data-tag') === activeTag;
       var yearOk = activeYear === 'all' || r.getAttribute('data-year') === activeYear;
       var on = tagOk && yearOk;
       r.hidden = !on;
@@ -75,7 +80,7 @@
   }
 
   function reset() {
-    activeTag = '全部';
+    activeTag = ALL_TAG;
     activeYear = 'all';
     paintTabs();
     paintYears();
@@ -84,7 +89,7 @@
 
   tabs.forEach(function (t) {
     t.addEventListener('click', function () {
-      activeTag = t.getAttribute('data-tag') || '全部';
+      activeTag = t.getAttribute('data-tag') || ALL_TAG;
       paintTabs();
       apply();
     });

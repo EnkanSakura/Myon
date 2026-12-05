@@ -13,8 +13,10 @@ import {
   defaultSiteSettings,
   defaultThemeColor,
   formatPageTitle,
+  t,
   toPublicSiteSettings,
 } from '@myon/shared';
+import I18nScript from '../components/I18nScript.astro';
 import ThemeTokens from '../components/ThemeTokens.astro';
 import 'katex/dist/katex.min.css';
 
@@ -84,55 +86,62 @@ const maintenanceEnabled = Boolean(site.maintenanceEnabled);
 const groups = [
   {
     label: '',
-    items: [{ id: 'overview', href: '/admin', label: '总览', count: '08' }],
+    items: [
+      {
+        id: 'overview',
+        href: '/admin',
+        label: t('admin.layout.nav.overview'),
+        count: '08',
+      },
+    ],
   },
   {
-    label: '内容',
+    label: t('admin.layout.groupContent'),
     items: [
       {
         id: 'articles',
         href: '/admin/articles',
-        label: '文章',
+        label: t('admin.layout.nav.articles'),
         count: String(counts.articles),
       },
       {
         id: 'moments',
         href: '/admin/moments',
-        label: '动态',
+        label: t('admin.layout.nav.moments'),
         count: String(counts.moments),
         countId: 'railNotes',
       },
       {
         id: 'gallery',
         href: '/admin/gallery',
-        label: '展柜',
+        label: t('admin.layout.nav.gallery'),
         count: String(counts.gallery),
         countId: 'railGallery',
       },
       {
         id: 'bangumi',
         href: '/admin/bangumi',
-        label: '追番',
+        label: t('admin.layout.nav.bangumi'),
         count: String(counts.bangumi),
         countId: 'railBangumi',
       },
       {
         id: 'tools',
         href: '/admin/tools',
-        label: '工具',
+        label: t('admin.layout.nav.tools'),
         count: String(counts.tools),
       },
     ],
   },
   {
-    label: '资源',
+    label: t('admin.layout.groupAssets'),
     items: [
       // 媒体库计数被不同脚本用两种 id 引用（mediaCount / railMedia），
       // 这里把数字包一层内层节点，两个 id 都能取到。
       {
         id: 'media',
         href: '/admin/media',
-        label: '媒体库',
+        label: t('admin.layout.nav.media'),
         count: String(counts.media),
         countId: 'mediaCount',
         innerId: 'railMedia',
@@ -142,8 +151,12 @@ const groups = [
 ] as const;
 
 const tail = [
-  { id: 'settings', href: '/admin/settings', label: '设置' },
-  { id: 'about', href: '/admin/about', label: '关于 / README' },
+  {
+    id: 'settings',
+    href: '/admin/settings',
+    label: t('admin.layout.nav.settings'),
+  },
+  { id: 'about', href: '/admin/about', label: t('admin.layout.nav.about') },
 ] as const;
 ---
 
@@ -161,6 +174,7 @@ const tail = [
     <link rel="stylesheet" href="/css/markdown-extras.css" />
     <link rel="stylesheet" href="/css/combo.css" />
     <ThemeTokens themeColor={themeColor} metaColor="#17131A" />
+    <I18nScript namespaces={['common', 'admin']} />
     <slot name="head" />
     <script is:inline src="/js/combo.js"></script>
     <!-- 媒体图片转换地址（MyonImage），所有后台页共用；必须排在页面脚本之前 -->
@@ -176,13 +190,13 @@ const tail = [
     data-token-check={tokenCheckUrl}
     data-link-preview-api={linkPreviewApi}
   >
-    <aside class="side" aria-label="制作进行侧栏">
+    <aside class="side" aria-label={t('admin.layout.sidebarAria')}>
       <div class="side-head">
-        <div class="s-brand"><b>{site.name.toUpperCase()}</b><span>制作进行</span></div>
-        <div class="s-kick">PRODUCTION CONSOLE · 08</div>
+        <div class="s-brand"><b>{site.name.toUpperCase()}</b><span>{t('admin.layout.consoleTag')}</span></div>
+        <div class="s-kick">{t('admin.layout.consoleKick')}</div>
       </div>
 
-      <nav class="side-nav" aria-label="控制台导航">
+      <nav class="side-nav" aria-label={t('admin.layout.navAria')}>
         {
           groups.map((group) => (
             <>
@@ -221,9 +235,9 @@ const tail = [
       <div class="side-foot">
         <div class="s-state" id="sideLamp" data-on={maintenanceEnabled ? 'false' : 'true'}>
           <i class="s-lamp" aria-hidden="true"></i>
-          <span id="sideLampText">{maintenanceEnabled ? '维护中' : '营业中'}</span>
+          <span id="sideLampText">{maintenanceEnabled ? t('admin.layout.statusMaintenance') : t('admin.layout.statusOpen')}</span>
         </div>
-        <a class="s-out" href="/">返回前台</a>
+        <a class="s-out" href="/">{t('admin.layout.backToSite')}</a>
       </div>
     </aside>
 
@@ -231,14 +245,14 @@ const tail = [
       <header class="top">
         <div class="crumb">
           <i class="c-sq" aria-hidden="true"></i>
-          <span>制作进行</span>
+          <span>{t('admin.layout.consoleTag')}</span>
           <span aria-hidden="true">/</span>
           <span class="cur">{crumb}</span>
         </div>
         <div class="top-r">
-          <a class="t-preview" href="/">预览前台 <span class="ar" aria-hidden="true">↗</span></a>
+          <a class="t-preview" href="/">{t('admin.layout.previewSite')} <span class="ar" aria-hidden="true">↗</span></a>
           <span class="t-div" aria-hidden="true"></span>
-          <span class="deploy">运行环境 <b>{environment}</b></span>
+          <span class="deploy">{t('admin.layout.envLabel')} <b>{environment}</b></span>
           <button
             class="t-token"
             id="adminTokenOpen"
@@ -249,10 +263,10 @@ const tail = [
             aria-controls="adminTokenDlg"
           >
             <span class="t-token-lamp" id="adminTokenLamp" data-on="false" aria-hidden="true"></span>
-            <span class="t-token-k">管理令牌</span>
-            <b class="t-token-v" id="adminTokenState" aria-live="polite">未填写</b>
+            <span class="t-token-k">{t('admin.layout.tokenLabel')}</span>
+            <b class="t-token-v" id="adminTokenState" aria-live="polite">{t('admin.token.status.idle')}</b>
           </button>
-          <span class="avatar" role="img" aria-label="登录账号 MY">MY</span>
+          <span class="avatar" role="img" aria-label={t('admin.layout.avatarAria')}>MY</span>
         </div>
       </header>
 
@@ -262,12 +276,12 @@ const tail = [
     <!-- ---------- 管理令牌：全后台唯一入口 ---------- -->
     <dialog class="dlg token-dlg" id="adminTokenDlg" aria-labelledby="adminTokenTitle">
       <form class="dlg-box" id="adminTokenForm" novalidate>
-        <span class="dlg-tab">ADMIN / 令牌</span>
+        <span class="dlg-tab">{t('admin.token.tab')}</span>
         <div class="dlg-h">
-          <span id="adminTokenTitle">管理令牌</span>
-          <span id="adminTokenDlgState">未填写</span>
+          <span id="adminTokenTitle">{t('admin.token.title')}</span>
+          <span id="adminTokenDlgState">{t('admin.token.status.idle')}</span>
         </div>
-        <label class="token-label" for="adminTokenInput">令牌 / TOKEN</label>
+        <label class="token-label" for="adminTokenInput">{t('admin.token.inputLabel')}</label>
         <input
           class="dlg-note token-input"
           id="adminTokenInput"
@@ -276,13 +290,13 @@ const tail = [
           spellcheck="false"
         />
         <p class="dlg-c token-note">
-          令牌只保存在这台浏览器，用来解锁后台的读写操作；清除后页面会回到未连接状态。
+          {t('admin.token.note')}
         </p>
         <div class="dlg-f">
-          <span class="dlg-c" id="adminTokenMsg" role="status" aria-live="polite">未填写</span>
+          <span class="dlg-c" id="adminTokenMsg" role="status" aria-live="polite">{t('admin.token.status.idle')}</span>
           <div class="dlg-a">
-            <button class="p-btn" id="adminTokenClear" type="button">清除</button>
-            <button class="p-btn p-btn--pub" id="adminTokenSave" type="submit">保存并刷新</button>
+            <button class="p-btn" id="adminTokenClear" type="button">{t('admin.token.clear')}</button>
+            <button class="p-btn p-btn--pub" id="adminTokenSave" type="submit">{t('admin.token.saveAndReload')}</button>
           </div>
         </div>
       </form>

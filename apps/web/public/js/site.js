@@ -6,6 +6,10 @@
   var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   var forced = null; /* ?theme= 预览用，不写 localStorage */
 
+  function T(key, params){
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   function systemTheme(){ return mq && mq.matches ? 'dark' : 'light'; }
 
   /* 三态：system（跟随系统）/ light / dark；没有存储值就是 system。 */
@@ -15,7 +19,9 @@
     return v === 'dark' || v === 'light' ? v : 'system';
   }
   function effectiveMode(){ return forced || storedMode(); }
-  function modeLabel(mode){ return mode === 'system' ? '系统' : mode === 'dark' ? '深色' : '浅色'; }
+  function modeLabel(mode){
+    return mode === 'system' ? T('common.theme.system') : mode === 'dark' ? T('common.theme.dark') : T('common.theme.light');
+  }
 
   /* 顺序：系统 → 系统偏好的反面 → 系统偏好 → 系统，保证第一次点击一定有视觉变化。 */
   function nextMode(mode){
@@ -38,12 +44,12 @@
     root.dataset.theme = t;
     syncMeta(mode);
     var next = nextMode(mode);
-    var action = next === 'system' ? '跟随系统' : modeLabel(next);
-    var state = mode === 'system' ? '跟随系统（当前' + modeLabel(t) + '）' : modeLabel(mode);
+    var action = next === 'system' ? T('common.theme.followSystem') : modeLabel(next);
+    var state = mode === 'system' ? T('common.theme.followSystemState', { mode: modeLabel(t) }) : modeLabel(mode);
     document.querySelectorAll('.theme-btn').forEach(function(b){
       b.removeAttribute('aria-pressed');
-      b.setAttribute('aria-label', '主题：' + state + '，点击切换到' + action);
-      b.setAttribute('title', '主题：' + state + ' → ' + action);
+      b.setAttribute('aria-label', T('common.theme.ariaLabel', { state: state, action: action }));
+      b.setAttribute('title', T('common.theme.title', { state: state, action: action }));
       var lab = b.querySelector('.tb-label');
       if(lab) lab.textContent = modeLabel(mode);
       b.classList.toggle('is-dark', t === 'dark');
@@ -73,7 +79,8 @@
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'theme-btn';
-    btn.innerHTML = icon() + '<span class="tb-label">系统</span>';
+    btn.innerHTML = icon() + '<span class="tb-label"></span>';
+    btn.querySelector('.tb-label').textContent = T('common.theme.system');
     btn.addEventListener('click', function(){ setMode(nextMode(effectiveMode())); });
     anchor.insertAdjacentElement('afterend', btn);
     paint();

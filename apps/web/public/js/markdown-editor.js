@@ -28,6 +28,10 @@
        })  ->  { render(), focus() }
      ========================================================================== */
 
+  function T(key, params) {
+    return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
+  }
+
   // 内容图片默认档位与质量：和 @myon/shared 的 defaultMediaImageSize / mediaImageQuality 一致。
   // 关于页不传 sizes 时仍插入普通 /media/<key>（不追加转换参数）。
   var DEFAULT_IMAGE_SIZE = "720";
@@ -35,44 +39,44 @@
 
   var TOOL_GROUPS = [
     [
-      { act: "bold", label: "B", title: "加粗（**文字**）" },
-      { act: "italic", label: "I", title: "斜体（*文字*）" },
-      { act: "strike", label: "S", title: "删除线（~~文字~~）" },
-      { act: "code", label: "</>", title: "行内代码（`代码`）" }
+      { act: "bold", label: T("common.markdown.tools.boldLabel"), title: T("common.markdown.tools.boldTitle") },
+      { act: "italic", label: T("common.markdown.tools.italicLabel"), title: T("common.markdown.tools.italicTitle") },
+      { act: "strike", label: T("common.markdown.tools.strikeLabel"), title: T("common.markdown.tools.strikeTitle") },
+      { act: "code", label: T("common.markdown.tools.codeLabel"), title: T("common.markdown.tools.codeTitle") }
     ],
     [
-      { act: "h2", label: "H2", title: "二级标题（## 标题）" },
-      { act: "h3", label: "H3", title: "三级标题（### 标题）" }
+      { act: "h2", label: T("common.markdown.tools.h2Label"), title: T("common.markdown.tools.h2Title") },
+      { act: "h3", label: T("common.markdown.tools.h3Label"), title: T("common.markdown.tools.h3Title") }
     ],
     [
-      { act: "quote", label: "引用", title: "引用（> 文字）" },
-      { act: "ul", label: "• 列表", title: "无序列表（- 条目）" },
-      { act: "ol", label: "1. 列表", title: "有序列表（1. 条目）" },
-      { act: "task", label: "☐ 任务", title: "任务列表（- [ ] 条目）" }
+      { act: "quote", label: T("common.markdown.tools.quoteLabel"), title: T("common.markdown.tools.quoteTitle") },
+      { act: "ul", label: T("common.markdown.tools.ulLabel"), title: T("common.markdown.tools.ulTitle") },
+      { act: "ol", label: T("common.markdown.tools.olLabel"), title: T("common.markdown.tools.olTitle") },
+      { act: "task", label: T("common.markdown.tools.taskLabel"), title: T("common.markdown.tools.taskTitle") }
     ],
     [
-      { act: "codeblock", label: "代码块", title: "插入围栏代码块（```）" },
-      { act: "link", label: "链接", title: "插入链接（[文字](地址)）" },
-      { act: "image", label: "图片", title: "从媒体库插入图片" },
-      { act: "hr", label: "—", title: "分隔线（---）" }
+      { act: "codeblock", label: T("common.markdown.tools.codeblockLabel"), title: T("common.markdown.tools.codeblockTitle") },
+      { act: "link", label: T("common.markdown.tools.linkLabel"), title: T("common.markdown.tools.linkTitle") },
+      { act: "image", label: T("common.markdown.tools.imageLabel"), title: T("common.markdown.tools.imageTitle") },
+      { act: "hr", label: T("common.markdown.tools.hrLabel"), title: T("common.markdown.tools.hrTitle") }
     ],
     [
-      { act: "math", label: "$ 公式", title: "行内公式（$E=mc^2$）" },
-      { act: "mathblock", label: "$$ 块", title: "块级公式（$$ … $$）" },
-      { act: "alert", label: "提醒 ▾", title: "插入 GitHub 提醒框（可选类型）" },
-      { act: "spoiler", label: "剧透", title: "剧透（:spoiler[文字]）" },
-      { act: "grid", label: "网格", title: "图片网格（[grid] … [/grid]）" },
-      { act: "linkcard", label: "外链卡", title: "插入外部网站卡片（::link{url=\"https://...\"}）" }
+      { act: "math", label: T("common.markdown.tools.mathLabel"), title: T("common.markdown.tools.mathTitle") },
+      { act: "mathblock", label: T("common.markdown.tools.mathblockLabel"), title: T("common.markdown.tools.mathblockTitle") },
+      { act: "alert", label: T("common.markdown.tools.alertLabel"), title: T("common.markdown.tools.alertTitle") },
+      { act: "spoiler", label: T("common.markdown.tools.spoilerLabel"), title: T("common.markdown.tools.spoilerTitle") },
+      { act: "grid", label: T("common.markdown.tools.gridLabel"), title: T("common.markdown.tools.gridTitle") },
+      { act: "linkcard", label: T("common.markdown.tools.linkcardLabel"), title: T("common.markdown.tools.linkcardTitle") }
     ]
   ];
 
   /* 提醒框类型：与 GitHub 的 5 种 callout 对齐（toolbar 下拉菜单用） */
   var ALERT_TYPES = [
-    { type: "NOTE", label: "注意" },
-    { type: "TIP", label: "提示" },
-    { type: "IMPORTANT", label: "重要" },
-    { type: "WARNING", label: "警告" },
-    { type: "CAUTION", label: "谨慎" }
+    { type: "NOTE", label: T("common.markdown.alerts.NOTE") },
+    { type: "TIP", label: T("common.markdown.alerts.TIP") },
+    { type: "IMPORTANT", label: T("common.markdown.alerts.IMPORTANT") },
+    { type: "WARNING", label: T("common.markdown.alerts.WARNING") },
+    { type: "CAUTION", label: T("common.markdown.alerts.CAUTION") }
   ];
 
   /* 外链卡二级菜单：选站点类型后直接插入预置的 ::link 文本，
@@ -84,7 +88,7 @@
     { key: "bangumi", label: "Bangumi", short: "bgm.tv", url: "https://bgm.tv/subject/..." },
     { key: "wikipedia", label: "Wikipedia", short: "wikipedia.org", url: "https://zh.wikipedia.org/wiki/..." },
     { key: "x", label: "X / Twitter", short: "x.com", url: "https://x.com/user/status/..." },
-    { key: "custom", label: "普通链接", short: "任意 URL", url: "https://example.com/" }
+    { key: "custom", label: T("common.markdown.tools.customLinkLabel"), short: T("common.markdown.tools.customLinkShort"), url: "https://example.com/" }
   ];
 
   function resolve(value) {
@@ -103,7 +107,7 @@
   function buildToolbar(hasPicker) {
     var bar = el("div", "md-toolbar");
     bar.setAttribute("role", "toolbar");
-    bar.setAttribute("aria-label", "Markdown 快捷工具栏");
+    bar.setAttribute("aria-label", T("common.markdown.toolbarAria"));
     TOOL_GROUPS.forEach(function (group, groupIndex) {
       if (groupIndex > 0) {
         var sep = el("span", "md-tool-sep");
@@ -118,7 +122,7 @@
         btn.setAttribute("aria-label", item.title);
         if (item.act === "image" && !hasPicker) {
           btn.disabled = true;
-          btn.title = "媒体选择器未加载";
+          btn.title = T("common.markdown.pickerNotLoaded");
         }
         if (item.act === "alert") {
           var wrap = el("span", "md-tool-wrap");
@@ -127,13 +131,16 @@
           var menu = el("span", "md-menu");
           menu.hidden = true;
           menu.setAttribute("role", "menu");
-          menu.setAttribute("aria-label", "提醒框类型");
+          menu.setAttribute("aria-label", T("common.markdown.alertMenuAria"));
           ALERT_TYPES.forEach(function (typeInfo) {
             var itemBtn = el("button", "md-menu-item");
             itemBtn.type = "button";
             itemBtn.setAttribute("role", "menuitem");
             itemBtn.setAttribute("data-alert-type", typeInfo.type);
-            itemBtn.setAttribute("aria-label", "插入" + typeInfo.label + "提醒框（[!" + typeInfo.type + "]）");
+            itemBtn.setAttribute(
+              "aria-label",
+              T("common.markdown.alertItemAria", { label: typeInfo.label, type: typeInfo.type })
+            );
             itemBtn.appendChild(el("span", "md-menu-label", typeInfo.label));
             itemBtn.appendChild(el("span", "md-menu-type", typeInfo.type));
             menu.appendChild(itemBtn);
@@ -150,13 +157,16 @@
           var linkMenu = el("span", "md-menu");
           linkMenu.hidden = true;
           linkMenu.setAttribute("role", "menu");
-          linkMenu.setAttribute("aria-label", "选择外链卡片网站");
+          linkMenu.setAttribute("aria-label", T("common.markdown.linkMenuAria"));
           LINK_CARD_PRESETS.forEach(function (preset) {
             var presetBtn = el("button", "md-menu-item");
             presetBtn.type = "button";
             presetBtn.setAttribute("role", "menuitem");
             presetBtn.setAttribute("data-link-preset", preset.key);
-            presetBtn.setAttribute("aria-label", "插入" + preset.label + "外链卡片");
+            presetBtn.setAttribute(
+              "aria-label",
+              T("common.markdown.linkItemAria", { label: preset.label })
+            );
             presetBtn.appendChild(el("span", "md-menu-label", preset.label));
             presetBtn.appendChild(el("span", "md-menu-type", preset.short));
             linkMenu.appendChild(presetBtn);
@@ -202,10 +212,10 @@
       if (!split || !panel) return;
       var head = panel.querySelector(".md-panel-head");
       if (!head) return;
-      var btn = el("button", "md-fs-btn", "全屏");
+      var btn = el("button", "md-fs-btn", T("common.markdown.fullscreen"));
       btn.type = "button";
-      btn.title = "编辑区 + 预览区并排全屏（Esc 退出）";
-      btn.setAttribute("aria-label", "把编辑区和预览区并排放大到全屏");
+      btn.title = T("common.markdown.fullscreenTitle");
+      btn.setAttribute("aria-label", T("common.markdown.fullscreenAria"));
       btn.setAttribute("aria-pressed", "false");
       head.appendChild(btn);
       btn.addEventListener("click", function () {
@@ -218,10 +228,10 @@
       if (!split) return;
       split.classList.toggle("is-fullscreen", fullscreenOn);
       fsButtons.forEach(function (btn) {
-        btn.textContent = fullscreenOn ? "还原" : "全屏";
+        btn.textContent = fullscreenOn ? T("common.markdown.restore") : T("common.markdown.fullscreen");
         btn.title = fullscreenOn
-          ? "退出全屏（Esc）"
-          : "编辑区 + 预览区并排全屏（Esc 退出）";
+          ? T("common.markdown.restoreTitle")
+          : T("common.markdown.fullscreenTitle");
         btn.setAttribute("aria-pressed", fullscreenOn ? "true" : "false");
       });
       document.body.classList.toggle("md-fs-open", fullscreenOn);
@@ -387,7 +397,11 @@
         onPick: function (item, size) {
           if (!item || !item.key) return;
           var range = savedRange || caret();
-          var alt = String(item.filename || item.key).replace(/\.[a-z0-9]{1,8}$/i, "").replace(/[[\]()]/g, "").trim() || "图片";
+          var alt =
+            String(item.filename || item.key)
+              .replace(/\.[a-z0-9]{1,8}$/i, "")
+              .replace(/[[\]()]/g, "")
+              .trim() || T("common.markdown.placeholders.imageAlt");
           var markdown = "![" + alt + "](" + imageMarkdownUrl(item.key, size) + ")";
           savedRange = null;
           textarea.value = value().slice(0, range.start) + markdown + value().slice(range.end);
@@ -423,25 +437,26 @@
         if (item.type === upper) known = true;
       });
       if (!known) upper = "NOTE";
-      var text = "> [!" + upper + "]\n> 提醒内容";
-      var contentStart = text.indexOf("提醒内容");
-      insertBlock(text, contentStart, contentStart + 4);
+      var placeholder = T("common.markdown.placeholders.alert");
+      var text = "> [!" + upper + "]\n> " + placeholder;
+      var contentStart = text.indexOf(placeholder);
+      insertBlock(text, contentStart, contentStart + placeholder.length);
     }
 
     function act(name, arg) {
       if (textarea.disabled || textarea.readOnly) return;
       switch (name) {
         case "bold":
-          wrapSelection("**", "**", "加粗文字");
+          wrapSelection("**", "**", T("common.markdown.placeholders.bold"));
           break;
         case "italic":
-          wrapSelection("*", "*", "斜体文字");
+          wrapSelection("*", "*", T("common.markdown.placeholders.italic"));
           break;
         case "strike":
-          wrapSelection("~~", "~~", "删除线文字");
+          wrapSelection("~~", "~~", T("common.markdown.placeholders.strike"));
           break;
         case "code":
-          wrapSelection("`", "`", "行内代码");
+          wrapSelection("`", "`", T("common.markdown.placeholders.code"));
           break;
         case "h2":
           lineBlockPrefix("## ");
@@ -473,8 +488,9 @@
             var urlStart = range.start + selected.length + 3;
             replaceRange(range.start, range.end, link, urlStart, urlStart + 8);
           } else {
-            var empty = "[链接文字](https://)";
-            replaceRange(range.start, range.end, empty, range.start + 1, range.start + 5);
+            var linkText = T("common.markdown.placeholders.link");
+            var empty = "[" + linkText + "](https://)";
+            replaceRange(range.start, range.end, empty, range.start + 1, range.start + 1 + linkText.length);
           }
           break;
         case "image":
@@ -490,7 +506,7 @@
           insertAlert(arg || "NOTE");
           break;
         case "spoiler":
-          wrapSelection(":spoiler[", "]", "剧透内容");
+          wrapSelection(":spoiler[", "]", T("common.markdown.placeholders.spoiler"));
           break;
         case "grid":
           insertBlock("[grid]\n\n[/grid]", 7, 7);
