@@ -19,6 +19,7 @@ import {
 import I18nScript from '../components/I18nScript.astro';
 import SiteBar from '../components/SiteBar.astro';
 import ThemeTokens from '../components/ThemeTokens.astro';
+import { assetUrl } from '../lib/assets';
 
 interface Props {
   /** 页面名，例如「工具」「首页」；完整标题由布局拼。 */
@@ -125,14 +126,14 @@ const nav = [
         }
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="/css/v2.css" />
-    {includeMarkdownExtras && <link rel="stylesheet" href="/css/markdown-extras.css" />}
-    {useCombo && <link rel="stylesheet" href="/css/combo.css" />}
+    <link rel="stylesheet" href={assetUrl('/css/v2.css')} />
+    {includeMarkdownExtras && <link rel="stylesheet" href={assetUrl('/css/markdown-extras.css')} />}
+    {useCombo && <link rel="stylesheet" href={assetUrl('/css/combo.css')} />}
     <ThemeTokens themeColor={site.themeColor} metaColor={site.themeColor} />
     <slot name="head" />
     {jsonLdText && <script type="application/ld+json" is:inline set:html={jsonLdText} />}
     <I18nScript namespaces={['common', 'site', 'tools']} />
-    {useCombo && <script is:inline src="/js/combo.js" defer></script>}
+    {useCombo && <script is:inline src={assetUrl('/js/combo.js')} defer></script>}
   </head>
   <body data-link-preview-api={linkPreviewApi}>
     <header class="topbar">
@@ -197,7 +198,7 @@ const nav = [
 
     <SiteBar settings={site} />
 
-    <script is:inline src="/js/site.js" defer></script>
-    <script is:inline src="/js/link-preview.js" defer></script>
+    <script is:inline src={assetUrl('/js/site.js')} defer></script>
+    <script is:inline src={assetUrl('/js/link-preview.js')} defer></script>
   </body>
 </html>

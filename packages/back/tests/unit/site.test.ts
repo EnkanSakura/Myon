@@ -1,6 +1,13 @@
 import { getMessages, toPublicSiteSettings } from '@myon/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  buildEdgeCacheKey,
+  bumpHtmlCacheEpoch,
+  HTML_CACHE_EPOCH_KV_KEY,
+  isAdminMutationRequest,
+  isEdgeCacheablePageRequest,
+  isEdgeCacheableResponse,
+  readHtmlCacheEpoch,
   readSiteSettings,
   renderMaintenancePage,
   sanitizeFooterHtml,
@@ -202,5 +209,187 @@ describe('site settings in KV', () => {
     expect(publicSettings.end.title).toBe(messages.home.endTitle);
     // 首页联系方式仍在 KV，默认值来自设置
     expect(publicSettings.home.links.length).toBeGreaterThan(0);
+  });
+});
+
+describe('public edge HTML cache helpers', () => {
+  function createKv() {
+    const data = new Map<string, string>();
+    return {
+      data,
+      kv: {
+        get: async (key: string) => data.get(key) ?? null,
+        put: async (key: string, value: string) => {
+          data.set(key, value);
+        },
+      } as unknown as KVNamespace,
+    };
+  }
+
+  it('reads default epoch 0 and advances epoch on bump', async () => {
+    const { kv, data } = createKv();
+    expect(await readHtmlCacheEpoch(kv)).toBe('0');
+    const next = await bumpHtmlCacheEpoch(kv, 1733500000000);
+    expect(next).toBe('1733500000000');
+    expect(data.get(HTML_CACHE_EPOCH_KV_KEY)).toBe('1733500000000');
+    expect(await readHtmlCacheEpoch(kv)).toBe('1733500000000');
+  });
+
+  it('allows only unauthenticated public GET page requests into edge cache', () => {
+    expect(
+      isEdgeCacheablePageRequest(new Request('https://www.myon.top/'), '/'),
+    ).toBe(true);
+    expect(
+      isEdgeCacheablePageRequest(
+        new Request('https://www.myon.top/articles?page=2'),
+        '/articles',
+      ),
+    ).toBe(true);
+    expect(
+      isEdgeCacheablePageRequest(
+        new Request('https://www.myon.top/sitemap.xml'),
+        '/sitemap.xml',
+      ),
+    ).toBe(true);
+
+    // 非 GET、后台、API、静态资产、带鉴权请求一律绕过边缘缓存
+    expect(
+      isEdgeCacheablePageRequest(
+        new Request('https://www.myon.top/', { method: 'POST' }),
+        '/',
+      ),
+    ).toBe(false);
+    for (const path of [
+      '/admin',
+      '/admin/articles',
+      '/api/v1/posts',
+      '/_astro/a.js',
+      '/css/v2.css',
+      '/js/site.js',
+      '/assets/fonts/sans-sc.woff2',
+      '/media/a.webp',
+    ]) {
+      expect(
+        isEdgeCacheablePageRequest(
+          new Request(`https://www.myon.top${path}`),
+          path,
+        ),
+      ).toBe(false);
+    }
+    expect(
+      isEdgeCacheablePageRequest(
+        new Request('https://www.myon.top/', {
+          headers: { cookie: 'foo=1; CF_Authorization=token' },
+        }),
+        '/',
+      ),
+    ).toBe(false);
+    expect(
+      isEdgeCacheablePageRequest(
+        new Request('https://www.myon.top/', {
+          headers: { 'x-admin-token': 'secret' },
+        }),
+        '/',
+      ),
+    ).toBe(false);
+  });
+
+  it('builds isolated cache keys per epoch while preserving query params', () => {
+    const k1 = buildEdgeCacheKey(
+      new URL('https://www.myon.top/articles?page=2#top'),
+      '100',
+    );
+    const k2 = buildEdgeCacheKey(
+      new URL('https://www.myon.top/articles?page=2'),
+      '200',
+    );
+    expect(k1.url).toContain('page=2');
+    expect(k1.url).toContain('__myon_epoch=100');
+    expect(k1.url).not.toContain('#top');
+    expect(k2.url).toContain('__myon_epoch=200');
+    expect(k1.url).not.toBe(k2.url);
+  });
+
+  it('caches only 200 public document responses without Set-Cookie', () => {
+    expect(
+      isEdgeCacheableResponse(
+        new Response('<html></html>', {
+          status: 200,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'public, max-age=0, s-maxage=300',
+          },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      isEdgeCacheableResponse(
+        new Response('<urlset/>', {
+          status: 200,
+          headers: { 'content-type': 'application/xml; charset=utf-8' },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      isEdgeCacheableResponse(
+        new Response('not found', {
+          status: 404,
+          headers: { 'content-type': 'text/html' },
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      isEdgeCacheableResponse(
+        new Response('ok', {
+          status: 200,
+          headers: {
+            'content-type': 'text/html',
+            'set-cookie': 'sid=1',
+          },
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      isEdgeCacheableResponse(
+        new Response('ok', {
+          status: 200,
+          headers: {
+            'content-type': 'text/html',
+            'cache-control': 'no-store',
+          },
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  it('detects admin write mutations for cache epoch invalidation', () => {
+    expect(
+      isAdminMutationRequest(
+        new Request('https://myon.top/api/v1/admin/posts', { method: 'POST' }),
+        '/api/v1/admin/posts',
+      ),
+    ).toBe(true);
+    expect(
+      isAdminMutationRequest(
+        new Request('https://myon.top/api/v1/admin/settings', {
+          method: 'PATCH',
+        }),
+        '/api/v1/admin/settings',
+      ),
+    ).toBe(true);
+    expect(
+      isAdminMutationRequest(
+        new Request('https://myon.top/api/v1/admin/posts', { method: 'GET' }),
+        '/api/v1/admin/posts',
+      ),
+    ).toBe(false);
+    expect(
+      isAdminMutationRequest(
+        new Request('https://www.myon.top/api/v1/tools/x/resolve', {
+          method: 'POST',
+        }),
+        '/api/v1/tools/x/resolve',
+      ),
+    ).toBe(false);
   });
 });

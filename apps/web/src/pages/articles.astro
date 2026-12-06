@@ -12,6 +12,7 @@ import {
   t,
 } from '@myon/shared';
 import SiteLayout from '../layouts/SiteLayout.astro';
+import { assetUrl } from '../lib/assets';
 import { formatDate, yearOf } from '../lib/format';
 
 const binding = env as unknown as AppBindings;
@@ -72,7 +73,7 @@ const activeYear = 'all';
   sticker={t('site.articles.sticker')}
 >
   <Fragment slot="head">
-    <link rel="stylesheet" href="/css/pages/articles.css" />
+    <link rel="stylesheet" href={assetUrl('/css/pages/articles.css')} />
   </Fragment>
 
 <main class="room">
@@ -231,5 +232,5 @@ const activeYear = 'all';
   </div>
 </main>
 
-  <script is:inline src="/js/pages/articles.js" defer></script>
+  <script is:inline src={assetUrl('/js/pages/articles.js')} defer></script>
 </SiteLayout>

@@ -14,6 +14,10 @@
   will-change:opacity}
 .panel.is-active{opacity:1;visibility:visible;z-index:2;transition:opacity .42s var(--ease),visibility 0s}
 .panel.is-above,.panel.is-below{opacity:0;visibility:hidden}
+/* 非激活面板跳过布局、绘制与懒加载图片请求；退场过渡期间由 .is-leaving 维持可见，旧浏览器回退 opacity/visibility 隐藏 */
+@supports (content-visibility: hidden){
+  .panel:not(.is-active):not(.is-leaving){content-visibility:hidden}
+}
 .panel .inner{width:min(var(--w),100%);margin-inline:auto;margin-block:auto;position:relative}
 .reveal{opacity:0;transform:translateY(18px)}
 .panel.is-active .reveal{animation:rise .5s var(--ease) both;animation-delay:calc(var(--i,0)*55ms + 60ms)}

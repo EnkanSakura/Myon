@@ -15,7 +15,8 @@
   },
   "footer": {
     "ariaLabel": "页脚",
-    "rss": "RSS 订阅"
+    "rss": "RSS",
+    "sitemap": "Sitemap"
   },
   "theme": {
     "system": "系统",

@@ -7,6 +7,7 @@ import type { AppBindings } from '@myon/back/types';
 import type { SiteStats, TrafficDay, TrafficSummary } from '@myon/shared';
 import { apiBasePath, getMessages, t } from '@myon/shared';
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import { assetUrl } from '../../lib/assets';
 
 const bindings = env as unknown as AppBindings;
 
@@ -438,5 +439,5 @@ const chartDesc = t('admin.overview.chartDesc', {
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script is:inline src="/js/pages/admin.js"></script>
+  <script is:inline src={assetUrl('/js/pages/admin.js')}></script>
 </AdminLayout>

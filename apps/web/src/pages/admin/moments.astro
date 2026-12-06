@@ -15,6 +15,7 @@ import {
   t,
 } from '@myon/shared';
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import { assetUrl } from '../../lib/assets';
 import { mediaUrl } from '../../lib/media';
 
 const binding = env as unknown as AppBindings;
@@ -49,7 +50,7 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
   active="moments"
 >
   <Fragment slot="head">
-    <link rel="stylesheet" href="/css/pages/admin-moments.css" />
+    <link rel="stylesheet" href={assetUrl('/css/pages/admin-moments.css')} />
   </Fragment>
 
 <div class="page" data-api-moments={momentsApi} data-api-media={mediaApi} data-gif-api={gifWebpApi} data-media-base={mediaBase} data-cat-options={JSON.stringify(categoryOptions)} data-image-sizes={JSON.stringify(mediaImageSizes)} data-media-max={momentMediaMaxCount}>
@@ -225,7 +226,7 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '';
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script is:inline src="/js/image-upload.js"></script>
-  <script is:inline src="/js/media-picker.js"></script>
-  <script is:inline src="/js/pages/admin-moments.js"></script>
+  <script is:inline src={assetUrl('/js/image-upload.js')}></script>
+  <script is:inline src={assetUrl('/js/media-picker.js')}></script>
+  <script is:inline src={assetUrl('/js/pages/admin-moments.js')}></script>
 </AdminLayout>

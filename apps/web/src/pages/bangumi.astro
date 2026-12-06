@@ -20,6 +20,7 @@ import {
   t,
 } from '@myon/shared';
 import SiteLayout from '../layouts/SiteLayout.astro';
+import { assetUrl } from '../lib/assets';
 import { formatDate } from '../lib/format';
 import { mediaUrl } from '../lib/media';
 
@@ -390,7 +391,7 @@ const links = [
 
 <SiteLayout title={t('site.bangumi.title')} active="bangumi" sticker={t('site.bangumi.sticker')}>
   <Fragment slot="head">
-    <link rel="stylesheet" href="/css/pages/bangumi.css" />
+    <link rel="stylesheet" href={assetUrl('/css/pages/bangumi.css')} />
   </Fragment>
 
   <main class="room">
@@ -610,5 +611,5 @@ const links = [
       )}
     </div>
   </main>
-  <script is:inline src="/js/pages/bangumi-cover.js" defer></script>
+  <script is:inline src={assetUrl('/js/pages/bangumi-cover.js')} defer></script>
 </SiteLayout>

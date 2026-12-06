@@ -5,6 +5,7 @@
 // 样式：public/css/pages/admin-about.css；脚本：public/js/pages/admin-about.js
 import { apiBasePath, mediaImageSizes, t } from '@myon/shared';
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import { assetUrl } from '../../lib/assets';
 import { mediaUrl } from '../../lib/media';
 
 const aboutReadApi = `${apiBasePath}/about`;
@@ -22,7 +23,7 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '/media/';
   active="about"
 >
   <Fragment slot="head">
-    <link rel="stylesheet" href="/css/pages/admin-about.css" />
+    <link rel="stylesheet" href={assetUrl('/css/pages/admin-about.css')} />
   </Fragment>
 
   <div
@@ -114,9 +115,9 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '/media/';
     Object.assign(window, { MyonKatex: katex });
     document.dispatchEvent(new Event('myon:katex-ready'));
   </script>
-  <script is:inline src="/js/image-upload.js"></script>
-  <script is:inline src="/js/markdown.js"></script>
-  <script is:inline src="/js/media-picker.js"></script>
-  <script is:inline src="/js/markdown-editor.js"></script>
-  <script is:inline src="/js/pages/admin-about.js"></script>
+  <script is:inline src={assetUrl('/js/image-upload.js')}></script>
+  <script is:inline src={assetUrl('/js/markdown.js')}></script>
+  <script is:inline src={assetUrl('/js/media-picker.js')}></script>
+  <script is:inline src={assetUrl('/js/markdown-editor.js')}></script>
+  <script is:inline src={assetUrl('/js/pages/admin-about.js')}></script>
 </AdminLayout>

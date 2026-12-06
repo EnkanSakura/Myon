@@ -26,6 +26,7 @@ import I18nScript from '../components/I18nScript.astro';
 import SiteBar from '../components/SiteBar.astro';
 import ThemeTokens from '../components/ThemeTokens.astro';
 import { defaultAboutMarkdown } from '../lib/about-default';
+import { assetUrl } from '../lib/assets';
 import { formatDate } from '../lib/format';
 import { contentImageUrl, mediaImageSrcSet, mediaImageUrl } from '../lib/media';
 
@@ -43,6 +44,9 @@ const homeCoverSrcSet = mediaImageSrcSet(
   [720, 1080, 1600],
   82,
 );
+const homeCoverSizes = homeCoverSrcSet
+  ? '(max-width: 760px) 340px, (max-width: 1100px) 500px, 540px'
+  : undefined;
 const homeFigureA = mediaImageUrl(home.figures.a, 1200, 80);
 const homeFigureB = mediaImageUrl(home.figures.b, 1200, 80);
 const origin = Astro.site ?? new URL(Astro.url.origin);
@@ -432,7 +436,16 @@ function presetValue(preset: HomeStatPreset): string {
 {ogImage && <meta name="twitter:image" content={ogImage}>}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title={`${site.name} · RSS`} href="/rss.xml">
-<link rel="preload" href="/assets/fonts/sans-sc.woff2" as="font" type="font/woff2" crossorigin>
+{homeCoverImage && (
+  <link
+    rel="preload"
+    as="image"
+    href={homeCoverImage}
+    imagesrcset={homeCoverSrcSet}
+    imagesizes={homeCoverSizes}
+    fetchpriority="high"
+  />
+)}
 <meta name="color-scheme" content="light dark">
 <script is:inline>
 try {
@@ -447,11 +460,11 @@ try {
   }
 } catch (e) {}
 </script>
-<link rel="stylesheet" href="/css/v2.css">
+<link rel="stylesheet" href={assetUrl('/css/v2.css')}>
 {aboutHasMath && <link rel="stylesheet" href={katexCssUrl}>}
-{aboutHasExtras && <link rel="stylesheet" href="/css/markdown-extras.css">}
+{aboutHasExtras && <link rel="stylesheet" href={assetUrl('/css/markdown-extras.css')}>}
 <ThemeTokens themeColor={site.themeColor} metaColor={site.themeColor} />
-<link rel="stylesheet" href="/css/pages/home.css">
+<link rel="stylesheet" href={assetUrl('/css/pages/home.css')}>
 <script type="application/ld+json" is:inline set:html={homeJsonLd} />
 <I18nScript namespaces={['common', 'site']} />
 </head>
@@ -559,7 +572,7 @@ try {
           <img
             src={homeCoverImage}
             srcset={homeCoverSrcSet}
-            sizes={homeCoverSrcSet ? '(max-width: 760px) 340px, (max-width: 1100px) 500px, 540px' : undefined}
+            sizes={homeCoverSizes}
             alt={t('site.homePage.coverAlt')}
             fetchpriority="high"
             decoding="async"
@@ -860,28 +873,38 @@ try {
   var sheetPg = document.getElementById('sheetPg');
   var hintText = document.getElementById('hintText');
   var cue = document.getElementById('scrollCue');
-  var idx = 0, lock = false, wheelAcc = 0, wheelTimer = null;
+  var idx = 0, lock = false, wheelAcc = 0, wheelTimer = null, leavingTimer = null;
   var horizMq = window.matchMedia
     ? window.matchMedia('(max-width: 1100px), (orientation: portrait)')
     : null;
   function isHorizontal(){ return !!(horizMq && horizMq.matches); }
   function T(key){ return window.MyonI18n ? window.MyonI18n.t(key) : key; }
 
-  function paint(){
+  function paint(prevIdx, deferCue){
+    if(leavingTimer){ clearTimeout(leavingTimer); leavingTimer = null; }
+    var hasLeaving = typeof prevIdx === 'number' && prevIdx !== idx;
     panels.forEach(function(p, i){
+      var isLeaving = hasLeaving && i === prevIdx;
+      p.classList.toggle('is-leaving', isLeaving);
       p.classList.toggle('is-active', i === idx);
       p.classList.toggle('is-above', i < idx);
       p.classList.toggle('is-below', i > idx);
       p.setAttribute('aria-hidden', i === idx ? 'false' : 'true');
       if(i === idx){ p.removeAttribute('inert'); } else { p.setAttribute('inert',''); }
     });
+    if(hasLeaving){
+      leavingTimer = setTimeout(function(){
+        leavingTimer = null;
+        panels.forEach(function(p){ p.classList.remove('is-leaving'); });
+      }, 460);
+    }
     pager.forEach(function(b, i){ b.setAttribute('aria-current', i === idx ? 'true' : 'false'); });
     var no = ('0' + (idx + 1)).slice(-2);
     pageSticker.textContent = 'PAGE ' + no + ' / 07';
     if(sheetPg) sheetPg.textContent = no;
     try { sessionStorage.setItem('myon-v2-panel', String(idx)); } catch(e){}
     if(location.hash !== '#p=' + idx){ try { history.replaceState(null, '', '#p=' + idx); } catch(e){} }
-    scheduleCue();
+    if(!deferCue) scheduleCue();
   }
 
   function readPanel(){
@@ -941,9 +964,10 @@ try {
     if(n > panels.length - 1){ bump(1); return; }
     if(n === idx) return;
     lock = true;
+    var prevIdx = idx;
     idx = n;
     if(panels[idx]) panels[idx].scrollTop = 0;
-    paint();
+    paint(prevIdx);
     // 淡入淡出（横屏）或横向位移（窄屏/竖屏）：保持 0.46s 节流
     setTimeout(function(){ lock = false; }, 460);
   }
@@ -1094,15 +1118,22 @@ try {
   document.getElementById('startBtn').addEventListener('click', function(){ go(1); });
 
   idx = readPanel();
-  paint();
+  // 首屏默认就在第 1 页时延后到 load 后再测量滚动提示，避免首帧同步重排；
+  // 其他页仍按常规同步刷新状态。
+  paint(undefined, true);
+  if(document.readyState === 'complete'){
+    scheduleCue();
+  } else {
+    window.addEventListener('load', scheduleCue, { once: true });
+  }
   if(idx > 0) try { history.replaceState(null, '', '#p=' + idx); } catch(e){}
 
   window.addEventListener('pageshow', function(e){
-    if(e.persisted){ var n = readPanel(); if(n !== idx){ idx = n; paint(); } }
+    if(e.persisted){ var n = readPanel(); if(n !== idx){ var prev = idx; idx = n; paint(prev); } }
   });
-  window.addEventListener('hashchange', function(){ var n = readPanel(); if(n !== idx){ idx = n; paint(); } });
+  window.addEventListener('hashchange', function(){ var n = readPanel(); if(n !== idx){ var prev = idx; idx = n; paint(prev); } });
 })();
 </script>
-<script is:inline src="/js/site.js" defer></script>
+<script is:inline src={assetUrl('/js/site.js')} defer></script>
 </body>
 </html>

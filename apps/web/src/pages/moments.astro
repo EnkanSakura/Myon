@@ -14,6 +14,7 @@ import {
   t,
 } from '@myon/shared';
 import SiteLayout from '../layouts/SiteLayout.astro';
+import { assetUrl } from '../lib/assets';
 import { formatDateTime } from '../lib/format';
 import { contentImageUrl } from '../lib/media';
 
@@ -30,11 +31,14 @@ let total = 0;
 let categories: CategoriesResponse = { posts: [], moments: [] };
 
 try {
-  const momentsRes = await app.request(
-    `/api/v1/moments?limit=${PAGE_SIZE}&offset=${offset}`,
-    {},
-    binding,
-  );
+  const [momentsRes, categoriesRes] = await Promise.all([
+    app.request(
+      `/api/v1/moments?limit=${PAGE_SIZE}&offset=${offset}`,
+      {},
+      binding,
+    ),
+    app.request('/api/v1/categories', {}, binding),
+  ]);
   if (momentsRes.ok) {
     const body = (await momentsRes.json()) as Paginated<MomentListItem>;
     items = body.items ?? [];
@@ -43,7 +47,6 @@ try {
     console.error('moments 取数失败', momentsRes.status);
   }
 
-  const categoriesRes = await app.request('/api/v1/categories', {}, binding);
   if (categoriesRes.ok) {
     categories = (await categoriesRes.json()) as CategoriesResponse;
   } else {
@@ -85,7 +88,7 @@ function cutNo(value: number): string {
   sticker={t('site.moments.sticker')}
 >
   <Fragment slot="head">
-    <link rel="stylesheet" href="/css/pages/moments.css" />
+    <link rel="stylesheet" href={assetUrl('/css/pages/moments.css')} />
   </Fragment>
 
 <main class="room">
@@ -264,5 +267,5 @@ function cutNo(value: number): string {
   </div>
 </dialog>
 
-  <script is:inline src="/js/pages/moments.js" defer></script>
+  <script is:inline src={assetUrl('/js/pages/moments.js')} defer></script>
 </SiteLayout>

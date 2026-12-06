@@ -2,7 +2,7 @@
 /**
  * 全站浮动底栏：浮在内容之上，三格布局。
  * 左格由页面决定（首页放翻页器，其余页面是版权 + 技术支持），
- * 中格是备案号，右格是 RSS 与邮箱，内容都来自后台设置。
+ * 中格是备案号，右格是 RSS、站点地图与邮箱，内容来自后台设置与站内固定路由。
  *
  * 技术支持与备案号允许包含多个 <a>：后端 `/api/v1/site` 已做白名单过滤，
  * 这里用 set:html 输出；没有写链接的纯文本仍按原样式渲染，备案号自动包外链。
@@ -50,6 +50,7 @@ const copyright = ['©', String(new Date().getFullYear()), settings.author]
 
   <div class="sb-right">
     {settings.footerRss && <a class="sb-rss" href={settings.footerRss}>{t('common.footer.rss')}</a>}
+    <a class="sb-sitemap" href="/sitemap.xml">{t('common.footer.sitemap')}</a>
     {
       settings.footerEmail && (
         <a class="sb-mail" href={`mailto:${settings.footerEmail}`}>

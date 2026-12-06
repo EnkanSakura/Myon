@@ -14,6 +14,7 @@ import {
   toPublicSiteSettings,
 } from '@myon/shared';
 import SiteLayout from '../layouts/SiteLayout.astro';
+import { assetUrl } from '../lib/assets';
 import { formatDate } from '../lib/format';
 import { contentImageUrl } from '../lib/media';
 
@@ -113,7 +114,7 @@ const cards = items.map((item, index) => {
   sticker={t('site.gallery.sticker')}
 >
   <Fragment slot="head">
-    <link rel="stylesheet" href="/css/pages/gallery.css" />
+    <link rel="stylesheet" href={assetUrl('/css/pages/gallery.css')} />
   </Fragment>
 
 <main class="room">
@@ -251,5 +252,5 @@ const cards = items.map((item, index) => {
   </dialog>
 )}
 
-  <script is:inline src="/js/pages/gallery.js" defer></script>
+  <script is:inline src={assetUrl('/js/pages/gallery.js')} defer></script>
 </SiteLayout>

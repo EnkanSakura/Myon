@@ -7,6 +7,7 @@ import app from '@myon/back';
 import type { AppBindings } from '@myon/back/types';
 import { type ToolItem, type ToolListResponse, t } from '@myon/shared';
 import SiteLayout from '../../layouts/SiteLayout.astro';
+import { assetUrl } from '../../lib/assets';
 
 const bindings = env as unknown as AppBindings;
 
@@ -37,7 +38,7 @@ function pad2(n: number): string {
   active="tools"
 >
   <Fragment slot="head">
-    <link rel="stylesheet" href="/css/pages/tools.css" />
+    <link rel="stylesheet" href={assetUrl('/css/pages/tools.css')} />
   </Fragment>
 
   <main class="room">
@@ -118,5 +119,5 @@ function pad2(n: number): string {
     </div>
   </main>
 
-  <script is:inline src="/js/pages/tools.js" defer></script>
+  <script is:inline src={assetUrl('/js/pages/tools.js')} defer></script>
 </SiteLayout>

@@ -1,6 +1,12 @@
 import { handle } from '@astrojs/cloudflare/handler';
 import { syncBangumi } from '@myon/back/bangumi';
 import {
+  buildEdgeCacheKey,
+  bumpHtmlCacheEpoch,
+  isAdminMutationRequest,
+  isEdgeCacheablePageRequest,
+  isEdgeCacheableResponse,
+  readHtmlCacheEpoch,
   readSiteSettings,
   renderMaintenancePage,
   shouldServeMaintenance,
@@ -63,27 +69,41 @@ function redirectToHost(
   });
 }
 
-/** 公开 HTML 允许边缘短缓存并在后台刷新：缓存过期时先返回旧页面，避免所有人等冷渲染。 */
+/** 安全读取 Cloudflare Workers 默认边缘缓存（非 Workers 环境回退 null）。 */
+function getDefaultEdgeCache(): Cache | null {
+  if (typeof caches === 'undefined') return null;
+  const storage = caches as unknown as { default?: Cache };
+  return storage.default ?? null;
+}
+
+/** 公开 HTML 允许边缘缓存并在过期后后台刷新；配合 KV 缓存版本号实现后台写入秒级失效。 */
 function withHtmlCacheHeader(
   request: Request,
   pathname: string,
   response: Response,
+  cacheStatus?: 'HIT' | 'MISS',
 ): Response {
   const contentType = response.headers.get('content-type') ?? '';
-  const cacheable =
+  const isHtml =
     request.method === 'GET' &&
     response.status === 200 &&
     contentType.includes('text/html') &&
     !isAdminPath(pathname) &&
     !pathname.startsWith('/api/') &&
     !response.headers.has('set-cookie');
-  if (!cacheable) return response;
+
+  if (!isHtml && !cacheStatus) return response;
 
   const headers = new Headers(response.headers);
-  headers.set(
-    'cache-control',
-    'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
-  );
+  if (isHtml) {
+    headers.set(
+      'cache-control',
+      'public, max-age=0, s-maxage=300, stale-while-revalidate=3600',
+    );
+  }
+  if (cacheStatus) {
+    headers.set('x-myon-cache', cacheStatus);
+  }
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -93,7 +113,7 @@ function withHtmlCacheHeader(
 
 /**
  * 自定义 Worker 入口：Astro 的默认入口只导出 fetch，这里补上 Cron 的 scheduled，
- * 在维护模式开启时先返回维护页，其余前台 HTML 请求顺带记一次访问量。
+ * 在维护模式开启时先返回维护页，其余公开文档走 Workers 边缘缓存并记录访问量。
  */
 export default {
   async fetch(
@@ -120,15 +140,26 @@ export default {
     }
 
     const accept = request.headers.get('accept') ?? '';
-
-    // 先按「维护模式开启」判断这是不是会被拦的前台页面：API / 静态资源
-    // / 后台不读 KV。命中后才读设置，确认开关是否真的打开。
     const maintenanceCandidate =
       request.method === 'GET' &&
       shouldServeMaintenance(url.pathname, accept, true);
-    if (maintenanceCandidate) {
-      const settings = await readSiteSettings(env.SETTINGS);
-      if (settings.maintenance_enabled === 'true') {
+    const edgeCache = getDefaultEdgeCache();
+    const edgeCacheCandidate =
+      edgeCache !== null && isEdgeCacheablePageRequest(request, pathname);
+
+    // 一次并发读齐维护开关与边缘缓存版本号，避免对 KV 做两次串行等待。
+    let cacheKey: Request | null = null;
+    if (maintenanceCandidate || edgeCacheCandidate) {
+      const [settings, cacheEpoch] = await Promise.all([
+        maintenanceCandidate
+          ? readSiteSettings(env.SETTINGS)
+          : Promise.resolve(null),
+        edgeCacheCandidate
+          ? readHtmlCacheEpoch(env.SETTINGS)
+          : Promise.resolve(null),
+      ]);
+
+      if (settings?.maintenance_enabled === 'true') {
         // 维护页不算一次页面访问：直接返回，不记录 page_views。
         return new Response(
           renderMaintenancePage(toPublicSiteSettings(settings)),
@@ -143,9 +174,36 @@ export default {
           },
         );
       }
+
+      if (edgeCache && cacheEpoch !== null) {
+        cacheKey = buildEdgeCacheKey(url, cacheEpoch);
+        const cached = await edgeCache.match(cacheKey);
+        if (cached) {
+          if (shouldTrackRequest(request)) {
+            ctx.waitUntil(
+              recordPageView(env.DB, request).catch((error) => {
+                console.error('page view record failed', error);
+              }),
+            );
+          }
+          const headers = new Headers(cached.headers);
+          headers.set('x-myon-cache', 'HIT');
+          return new Response(cached.body, {
+            status: cached.status,
+            statusText: cached.statusText,
+            headers,
+          });
+        }
+      }
     }
 
     const response = await handle(request, env, ctx);
+
+    // 后台写接口成功后立即推进缓存版本号，确保下次前台请求看到最新内容。
+    if (response.ok && isAdminMutationRequest(request, pathname)) {
+      await bumpHtmlCacheEpoch(env.SETTINGS);
+    }
+
     if (response.status === 200 && shouldTrackRequest(request)) {
       ctx.waitUntil(
         recordPageView(env.DB, request).catch((error) => {
@@ -153,7 +211,23 @@ export default {
         }),
       );
     }
-    return withHtmlCacheHeader(request, pathname, response);
+
+    const finalResponse = withHtmlCacheHeader(
+      request,
+      pathname,
+      response,
+      cacheKey ? 'MISS' : undefined,
+    );
+
+    if (edgeCache && cacheKey && isEdgeCacheableResponse(finalResponse)) {
+      ctx.waitUntil(
+        edgeCache.put(cacheKey, finalResponse.clone()).catch((error) => {
+          console.error('edge html cache put failed', error);
+        }),
+      );
+    }
+
+    return finalResponse;
   },
   async scheduled(
     _controller: { cron?: string },
@@ -163,8 +237,11 @@ export default {
     ctx.waitUntil(
       Promise.all([
         syncBangumi(env as unknown as AppBindings)
-          .then((result) => {
+          .then(async (result) => {
             console.log('bangumi sync', JSON.stringify(result));
+            if (result.ok && result.synced > 0) {
+              await bumpHtmlCacheEpoch(env.SETTINGS);
+            }
           })
           .catch((error) => {
             console.error('bangumi sync failed', error);

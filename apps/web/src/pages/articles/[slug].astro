@@ -16,17 +16,18 @@ import {
 } from '@myon/shared';
 import katexCssUrl from 'katex/dist/katex.min.css?url';
 import SiteLayout from '../../layouts/SiteLayout.astro';
+import { assetUrl } from '../../lib/assets';
 import { mediaImageUrl } from '../../lib/media';
 
 const { slug = '' } = Astro.params;
 const binding = env as unknown as AppBindings;
 const site = Astro.locals.site ?? toPublicSiteSettings(defaultSiteSettings);
 
-const detail = await app.request(
-  `/api/v1/posts/${encodeURIComponent(slug)}`,
-  {},
-  binding,
-);
+const PAGE_LIMIT = 100;
+const [detail, firstPageRes] = await Promise.all([
+  app.request(`/api/v1/posts/${encodeURIComponent(slug)}`, {}, binding),
+  app.request(`/api/v1/posts?limit=${PAGE_LIMIT}&offset=0`, {}, binding),
+]);
 const post =
   detail.status === 200 ? ((await detail.json()) as PostDetailResponse) : null;
 if (!post) Astro.response.status = 404;
@@ -39,19 +40,22 @@ let neighbors: {
 } = { prev: null, next: null, index: 0, total: 0 };
 
 if (post) {
-  // 分页拉取已发布目次，避免超过默认 limit=20 时丢失上下篇与真实序号。
-  const PAGE_LIMIT = 100;
+  // 分页拉取已发布目次，避免超过默认 limit=20 时丢失上下篇与真实序号；
+  // 第一页已与正文并发取回，减少一次串行 D1 往返。
   const MAX_PAGES = 50;
   const items: PostListItem[] = [];
   let apiTotal = 0;
 
   for (let pageIndex = 0; pageIndex < MAX_PAGES; pageIndex += 1) {
     const offset = pageIndex * PAGE_LIMIT;
-    const list = await app.request(
-      `/api/v1/posts?limit=${PAGE_LIMIT}&offset=${offset}`,
-      {},
-      binding,
-    );
+    const list =
+      pageIndex === 0
+        ? firstPageRes
+        : await app.request(
+            `/api/v1/posts?limit=${PAGE_LIMIT}&offset=${offset}`,
+            {},
+            binding,
+          );
     if (list.status !== 200) break;
     const pageData = (await list.json()) as {
       items: PostListItem[];
@@ -143,7 +147,7 @@ const articleJsonLd =
 >
   <Fragment slot="head">
     {hasMath && <link rel="stylesheet" href={katexCssUrl} />}
-    <link rel="stylesheet" href="/css/pages/article.css" />
+    <link rel="stylesheet" href={assetUrl('/css/pages/article.css')} />
   </Fragment>
 
   <div class="readbar" id="readbar" aria-hidden="true"></div>
@@ -227,5 +231,5 @@ const articleJsonLd =
   }
 
   <div class="art-toast" id="toast" role="status" aria-live="polite"></div>
-  <script is:inline src="/js/pages/article.js" defer></script>
+  <script is:inline src={assetUrl('/js/pages/article.js')} defer></script>
 </SiteLayout>

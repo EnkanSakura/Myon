@@ -106,8 +106,8 @@ D1、R2、KV 仅需在首次搭建环境时创建一次。
 | 路径 | `Cache-Control` | `Cache-Tag` | 说明 |
 | --- | --- | --- | --- |
 | `/assets/*` | `public, max-age=31536000, immutable` | `myon-assets` | 字体等长期缓存资源，换内容需改文件名 |
-| `/css/*` | `public, max-age=3600` | `myon-css` | 样式表（无 hash，缓存 1 小时） |
-| `/js/*` | `public, max-age=3600` | `myon-js` | 客户端脚本（无 hash，缓存 1 小时） |
+| `/css/*` | `public, max-age=31536000, immutable` | `myon-css` | 样式表（页面引用自动附带 `?v=<8位SHA-256>`，发版即换新 URL） |
+| `/js/*` | `public, max-age=31536000, immutable` | `myon-js` | 客户端脚本（页面引用自动附带 `?v=<8位SHA-256>`，发版即换新 URL） |
 | `/favicon.svg` | `public, max-age=86400` | — | 站点图标（缓存 1 天） |
 
 > `/_astro/*` 构建产物自带文件名 hash，由 `@astrojs/cloudflare` 在构建期自动注入 `public, max-age=31536000, immutable`。

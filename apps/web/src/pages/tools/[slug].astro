@@ -13,6 +13,7 @@ import {
   t,
 } from '@myon/shared';
 import SiteLayout from '../../layouts/SiteLayout.astro';
+import { assetUrl } from '../../lib/assets';
 
 const { slug = '' } = Astro.params;
 const bindings = env as unknown as AppBindings;
@@ -54,7 +55,7 @@ const toolKey = item?.toolKey ?? null;
   useCombo={Boolean(item)}
 >
   <Fragment slot="head">
-    <link rel="stylesheet" href="/css/pages/tools.css" />
+    <link rel="stylesheet" href={assetUrl('/css/pages/tools.css')} />
   </Fragment>
 
   <main class="room">
@@ -341,9 +342,9 @@ const toolKey = item?.toolKey ?? null;
     </div>
   </main>
 
-  {toolKey === 'x-downloader' && <script is:inline src="/js/pages/tool-x.js" defer></script>}
-  {toolKey === 'lc-calculator' && <script is:inline src="/js/pages/tool-lc.js" defer></script>}
-  {toolKey === 'comic-downloader' && <script is:inline src="/js/pages/tool-comic-zip.js" defer></script>}
-  {toolKey === 'comic-downloader' && <script is:inline src="/js/pages/tool-comic-unscramble.js" defer></script>}
-  {toolKey === 'comic-downloader' && <script is:inline src="/js/pages/tool-comic.js" defer></script>}
+  {toolKey === 'x-downloader' && <script is:inline src={assetUrl('/js/pages/tool-x.js')} defer></script>}
+  {toolKey === 'lc-calculator' && <script is:inline src={assetUrl('/js/pages/tool-lc.js')} defer></script>}
+  {toolKey === 'comic-downloader' && <script is:inline src={assetUrl('/js/pages/tool-comic-zip.js')} defer></script>}
+  {toolKey === 'comic-downloader' && <script is:inline src={assetUrl('/js/pages/tool-comic-unscramble.js')} defer></script>}
+  {toolKey === 'comic-downloader' && <script is:inline src={assetUrl('/js/pages/tool-comic.js')} defer></script>}
 </SiteLayout>

@@ -3,6 +3,7 @@
 // 样式：public/css/pages/admin-tools.css；脚本：public/js/pages/admin-tools.js
 import { apiBasePath, t } from '@myon/shared';
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import { assetUrl } from '../../lib/assets';
 
 // 接口地址由服务端渲染给页面脚本，public/js 里不硬编码。
 const toolsApi = `${apiBasePath}/admin/tools`;
@@ -10,7 +11,7 @@ const toolsApi = `${apiBasePath}/admin/tools`;
 
 <AdminLayout title={t('admin.tools.title')} crumb={t('admin.tools.title')} active="tools">
   <Fragment slot="head">
-    <link rel="stylesheet" href="/css/pages/admin-tools.css" />
+    <link rel="stylesheet" href={assetUrl('/css/pages/admin-tools.css')} />
   </Fragment>
 
   <div class="page" data-api={toolsApi}>
@@ -204,5 +205,5 @@ const toolsApi = `${apiBasePath}/admin/tools`;
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script is:inline src="/js/pages/admin-tools.js"></script>
+  <script is:inline src={assetUrl('/js/pages/admin-tools.js')}></script>
 </AdminLayout>

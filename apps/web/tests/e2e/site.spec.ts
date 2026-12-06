@@ -24,7 +24,11 @@ test.describe('浮动底栏', () => {
     await expect(bar.locator('.sb-copy')).toContainText(settings.author);
     await expect(bar.locator('.sb-tech')).not.toBeEmpty();
     await expect(bar.locator('.sb-icp')).toContainText(/ICP|备案/);
-    await expect(bar.locator('.sb-right a')).toHaveCount(2);
+    await expect(bar.locator('.sb-right a')).toHaveCount(3);
+    await expect(bar.locator('.sb-right .sb-sitemap')).toHaveAttribute(
+      'href',
+      '/sitemap.xml',
+    );
   });
 
   test('首页左格保留翻页器，中右格与内页一致', async ({ page }) => {
@@ -32,7 +36,11 @@ test.describe('浮动底栏', () => {
     const bar = page.locator('.sitebar');
     await expect(bar.locator('.pager button')).toHaveCount(7);
     await expect(bar.locator('.sb-icp')).toContainText(/ICP|备案/);
-    await expect(bar.locator('.sb-right a')).toHaveCount(2);
+    await expect(bar.locator('.sb-right a')).toHaveCount(3);
+    await expect(bar.locator('.sb-right .sb-sitemap')).toHaveAttribute(
+      'href',
+      '/sitemap.xml',
+    );
   });
 });
 
@@ -268,7 +276,7 @@ test.describe('性能与 SEO 优化', () => {
   test('首页、文章详情与后台具备 canonical / OG / JSON-LD / noindex 与 LCP 优先级优化', async ({
     page,
   }) => {
-    // 首页：canonical、OG、WebSite JSON-LD、LCP 封面 fetchpriority=high、隐藏面板图低优先级懒加载
+    // 首页：canonical、OG、WebSite JSON-LD、LCP 封面 preload + fetchpriority=high、静态资源哈希化、隐藏面板延迟渲染
     await page.goto('/?p=0');
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       'href',
@@ -284,6 +292,19 @@ test.describe('性能与 SEO 优化', () => {
         .textContent()) ?? '{}',
     ) as { '@type'?: string };
     expect(homeLd['@type']).toBe('WebSite');
+    // P0：静态 CSS / JS 引用带构建期 8 位内容哈希
+    await expect(
+      page.locator('link[rel="stylesheet"][href^="/css/v2.css"]'),
+    ).toHaveAttribute('href', /^\/css\/v2\.css\?v=[0-9a-f]{8}$/);
+    await expect(page.locator('script[src^="/js/site.js"]')).toHaveAttribute(
+      'src',
+      /^\/js\/site\.js\?v=[0-9a-f]{8}$/,
+    );
+    // P1：首页预加载 LCP 封面图（不再用 261 KiB 字体抢占首屏带宽），非激活面板走 content-visibility: hidden
+    await expect(
+      page.locator('link[rel="preload"][as="image"][fetchpriority="high"]'),
+    ).toHaveCount(1);
+    await expect(page.locator('link[rel="preload"][as="font"]')).toHaveCount(0);
     await expect(page.locator('.p1 .frame img')).toHaveAttribute(
       'fetchpriority',
       'high',
@@ -296,6 +317,17 @@ test.describe('性能与 SEO 优化', () => {
       'fetchpriority',
       'low',
     );
+    expect(
+      await page
+        .locator('.p2')
+        .evaluate((el) => getComputedStyle(el).contentVisibility),
+    ).toBe('hidden');
+    await page.locator('.pager button[data-go="1"]').click();
+    expect(
+      await page
+        .locator('.p2')
+        .evaluate((el) => getComputedStyle(el).contentVisibility),
+    ).toBe('visible');
 
     // 文章列表页不加载无关的 katex / markdown-extras / combo 资源
     await page.goto('/articles');

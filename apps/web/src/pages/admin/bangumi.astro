@@ -6,6 +6,7 @@
  */
 import { apiBasePath, t } from '@myon/shared';
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import { assetUrl } from '../../lib/assets';
 
 const bangumiApi = `${apiBasePath}/bangumi`;
 const syncApi = `${apiBasePath}/admin/bangumi/sync`;
@@ -17,7 +18,7 @@ const syncApi = `${apiBasePath}/admin/bangumi/sync`;
   active="bangumi"
 >
   <Fragment slot="head">
-    <link rel="stylesheet" href="/css/pages/admin-bangumi.css" />
+    <link rel="stylesheet" href={assetUrl('/css/pages/admin-bangumi.css')} />
   </Fragment>
 
 <div class="page" data-api={bangumiApi} data-sync-api={syncApi}>
@@ -89,5 +90,5 @@ const syncApi = `${apiBasePath}/admin/bangumi/sync`;
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script is:inline src="/js/pages/admin-bangumi.js"></script>
+  <script is:inline src={assetUrl('/js/pages/admin-bangumi.js')}></script>
 </AdminLayout>

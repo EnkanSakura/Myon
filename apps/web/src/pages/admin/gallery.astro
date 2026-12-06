@@ -3,6 +3,7 @@
 // 样式：public/css/pages/admin-gallery.css；脚本：public/js/pages/admin-gallery.js
 import { apiBasePath, mediaImageSizes, t } from '@myon/shared';
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import { assetUrl } from '../../lib/assets';
 import { mediaUrl } from '../../lib/media';
 
 // 接口地址由服务端渲染给页面脚本，public/js 里不硬编码。
@@ -21,7 +22,7 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '/media/';
   active="gallery"
 >
   <Fragment slot="head">
-    <link rel="stylesheet" href="/css/pages/admin-gallery.css" />
+    <link rel="stylesheet" href={assetUrl('/css/pages/admin-gallery.css')} />
   </Fragment>
 
 <div class="page" data-api={galleryApi} data-stats-api={statsApi} data-api-media={mediaApi} data-gif-api={gifWebpApi} data-media-base={mediaBase} data-image-sizes={JSON.stringify(mediaImageSizes)}>
@@ -219,6 +220,6 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '/media/';
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script is:inline src="/js/media-picker.js"></script>
-  <script is:inline src="/js/pages/admin-gallery.js"></script>
+  <script is:inline src={assetUrl('/js/media-picker.js')}></script>
+  <script is:inline src={assetUrl('/js/pages/admin-gallery.js')}></script>
 </AdminLayout>

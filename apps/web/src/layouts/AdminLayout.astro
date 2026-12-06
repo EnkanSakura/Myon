@@ -18,6 +18,7 @@ import {
 } from '@myon/shared';
 import I18nScript from '../components/I18nScript.astro';
 import ThemeTokens from '../components/ThemeTokens.astro';
+import { assetUrl } from '../lib/assets';
 import 'katex/dist/katex.min.css';
 
 interface Props {
@@ -170,20 +171,20 @@ const tail = [
     <meta name="robots" content="noindex, nofollow" />
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/css/v2.css" />
-    <link rel="stylesheet" href="/css/admin.css" />
-    <link rel="stylesheet" href="/css/markdown-extras.css" />
-    <link rel="stylesheet" href="/css/combo.css" />
+    <link rel="stylesheet" href={assetUrl('/css/v2.css')} />
+    <link rel="stylesheet" href={assetUrl('/css/admin.css')} />
+    <link rel="stylesheet" href={assetUrl('/css/markdown-extras.css')} />
+    <link rel="stylesheet" href={assetUrl('/css/combo.css')} />
     <ThemeTokens themeColor={themeColor} metaColor="#17131A" />
     <I18nScript namespaces={['common', 'admin']} />
     <slot name="head" />
-    <script is:inline src="/js/combo.js"></script>
+    <script is:inline src={assetUrl('/js/combo.js')}></script>
     <!-- 媒体图片转换地址（MyonImage），所有后台页共用；必须排在页面脚本之前 -->
-    <script is:inline src="/js/image-transform.js"></script>
+    <script is:inline src={assetUrl('/js/image-transform.js')}></script>
     <!-- 后台弹窗统一关闭守卫：点空白/Esc 时未修改可关，修改后先确认 -->
-    <script is:inline src="/js/admin-dialog.js" defer></script>
+    <script is:inline src={assetUrl('/js/admin-dialog.js')} defer></script>
     <!-- 文章编辑器预览里的外部网站卡片补全（服务端基础卡 + 异步元数据） -->
-    <script is:inline src="/js/link-preview.js" defer></script>
+    <script is:inline src={assetUrl('/js/link-preview.js')} defer></script>
   </head>
   <body
     class="admin"
@@ -303,6 +304,6 @@ const tail = [
       </form>
     </dialog>
 
-    <script is:inline src="/js/admin-token.js"></script>
+    <script is:inline src={assetUrl('/js/admin-token.js')}></script>
   </body>
 </html>

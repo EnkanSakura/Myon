@@ -12,6 +12,112 @@ import sanitizeHtml from 'sanitize-html';
 const keySet = new Set<string>(siteSettingKeys);
 type StoredSettings = Record<string, string>;
 
+/** 公开 SSR 页面的边缘缓存版本键：后台写入或定时同步成功后递增，实现全站秒级失效。 */
+export const HTML_CACHE_EPOCH_KV_KEY = 'html-cache-epoch:v1';
+
+/** 读取公开页面边缘缓存版本号；KV 缺失或异常时退回 '0'。 */
+export async function readHtmlCacheEpoch(kv: KVNamespace): Promise<string> {
+  try {
+    const raw = await kv.get(HTML_CACHE_EPOCH_KV_KEY, 'text');
+    return raw?.trim() ? raw.trim() : '0';
+  } catch (error) {
+    console.error('html cache epoch KV read failed', error);
+    return '0';
+  }
+}
+
+/** 推进公开页面边缘缓存版本号，让下一次访问跳过旧缓存重新渲染。 */
+export async function bumpHtmlCacheEpoch(
+  kv: KVNamespace,
+  now = Date.now(),
+): Promise<string> {
+  const next = String(now);
+  try {
+    await kv.put(HTML_CACHE_EPOCH_KV_KEY, next);
+  } catch (error) {
+    console.error('html cache epoch KV write failed', error);
+  }
+  return next;
+}
+
+/** 不进入公开页面边缘缓存的路径：后台、API、静态资产与媒体。 */
+const EDGE_CACHE_BYPASS_PATTERNS: RegExp[] = [
+  /^\/admin(?:\/|$)/,
+  /^\/api(?:\/|$)/,
+  /^\/_astro\//,
+  /^\/css\//,
+  /^\/js\//,
+  /^\/assets\//,
+  /^\/media\//,
+  /^\/favicon(?:\.ico|\.svg)?$/,
+];
+
+/** 判断请求是否允许读写 Workers 边缘页面缓存（仅限未鉴权的公开 GET 请求）。 */
+export function isEdgeCacheablePageRequest(
+  request: Request,
+  pathname: string,
+): boolean {
+  if (request.method !== 'GET') return false;
+  if (!pathname.startsWith('/') || pathname.startsWith('//')) return false;
+  if (EDGE_CACHE_BYPASS_PATTERNS.some((pattern) => pattern.test(pathname))) {
+    return false;
+  }
+  if (
+    request.headers.has('authorization') ||
+    request.headers.has('x-admin-token') ||
+    request.headers.has('cf-access-jwt-assertion')
+  ) {
+    return false;
+  }
+  const cookie = request.headers.get('cookie') ?? '';
+  if (/(?:^|;\s*)CF_Authorization=/i.test(cookie)) return false;
+  return true;
+}
+
+/** 构造带缓存版本号的边缘缓存键（仅用于 caches.default，不暴露给浏览器）。 */
+export function buildEdgeCacheKey(url: URL, epoch: string): Request {
+  const keyUrl = new URL(url.toString());
+  keyUrl.hash = '';
+  keyUrl.searchParams.set('__myon_epoch', epoch || '0');
+  return new Request(keyUrl.toString(), { method: 'GET' });
+}
+
+/** 判断响应是否可写入公开边缘缓存：仅缓存 200、无 Set-Cookie、非私密/禁存的文档响应。 */
+export function isEdgeCacheableResponse(response: Response): boolean {
+  if (response.status !== 200) return false;
+  if (response.headers.has('set-cookie')) return false;
+  const cacheControl = (
+    response.headers.get('cache-control') ?? ''
+  ).toLowerCase();
+  if (cacheControl.includes('no-store') || cacheControl.includes('private')) {
+    return false;
+  }
+  const contentType = (
+    response.headers.get('content-type') ?? ''
+  ).toLowerCase();
+  return (
+    contentType.includes('text/html') ||
+    contentType.includes('application/xml') ||
+    contentType.includes('application/rss+xml') ||
+    contentType.includes('text/plain')
+  );
+}
+
+/** 判断是否为后台写操作：成功后需推进缓存版本号，让前台改动立刻生效。 */
+export function isAdminMutationRequest(
+  request: Request,
+  pathname: string,
+): boolean {
+  if (pathname !== '/api/v1/admin' && !pathname.startsWith('/api/v1/admin/')) {
+    return false;
+  }
+  return (
+    request.method !== 'GET' &&
+    request.method !== 'HEAD' &&
+    request.method !== 'OPTIONS'
+  );
+}
+
 /** 从 KV 读出用户改过的设置（只读这一层，不合并默认值）。 */
 async function readStoredSettings(kv: KVNamespace): Promise<StoredSettings> {
   try {
