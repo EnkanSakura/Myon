@@ -40,6 +40,21 @@ export function mediaImageUrl(
 }
 
 /**
+ * 响应式 srcset：仅对站内 /media/ 地址按宽度档位生成多个降采样候选，外链返回 undefined。
+ */
+export function mediaImageSrcSet(
+  key: string | null | undefined,
+  widths: readonly number[],
+  quality = mediaImageQuality,
+): string | undefined {
+  const url = mediaUrl(key);
+  if (!url?.startsWith('/media/') || widths.length === 0) return undefined;
+  return widths
+    .map((width) => `${withImageParams(url, width, quality)} ${width}w`)
+    .join(', ');
+}
+
+/**
  * 内容图片地址：文章正文、动态配图、展柜藏品按记录里的尺寸档位取图。
  * size 为 'orig' 时不带转换参数；老数据 null / undefined 按默认 720 输出。
  * 同样只处理站内 /media/ 地址，外链原样返回。

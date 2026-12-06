@@ -22,4 +22,37 @@ const payload = JSON.stringify(getMessagesSubset(namespaces, locale)).replace(
 ---
 
 <script id="myon-i18n" type="application/json" is:inline set:html={payload} />
-<script is:inline src="/js/i18n.js"></script>
+<script is:inline>
+  (function () {
+    if (window.MyonI18n) return;
+    var dict = {};
+    var node = document.getElementById('myon-i18n');
+    if (node && node.textContent) {
+      try {
+        dict = JSON.parse(node.textContent) || {};
+      } catch (e) {
+        dict = {};
+      }
+    }
+    function get(path) {
+      if (!path) return undefined;
+      var parts = String(path).split('.');
+      var cur = dict;
+      for (var i = 0; i < parts.length; i += 1) {
+        if (!cur || typeof cur !== 'object') return undefined;
+        cur = cur[parts[i]];
+      }
+      return cur;
+    }
+    function t(path, params) {
+      var val = get(path);
+      if (typeof val !== 'string') return String(path || '');
+      if (!params) return val;
+      return val.replace(/\{([a-zA-Z0-9_]+)\}/g, function (m, k) {
+        var r = params[k];
+        return r === undefined || r === null ? m : String(r);
+      });
+    }
+    window.MyonI18n = { t: t, i18n: t, get: get };
+  })();
+</script>

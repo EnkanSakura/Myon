@@ -45,7 +45,14 @@ const pageTitle = item ? item.name : t('tools.detail.notFoundTitle');
 const toolKey = item?.toolKey ?? null;
 ---
 
-<SiteLayout title={pageTitle} sticker={t('tools.detail.sticker')} active="tools">
+<SiteLayout
+  title={pageTitle}
+  sticker={t('tools.detail.sticker')}
+  active="tools"
+  description={item?.description || undefined}
+  noindex={!item}
+  useCombo={Boolean(item)}
+>
   <Fragment slot="head">
     <link rel="stylesheet" href="/css/pages/tools.css" />
   </Fragment>
@@ -334,9 +341,9 @@ const toolKey = item?.toolKey ?? null;
     </div>
   </main>
 
-  {toolKey === 'x-downloader' && <script is:inline src="/js/pages/tool-x.js"></script>}
-  {toolKey === 'lc-calculator' && <script is:inline src="/js/pages/tool-lc.js"></script>}
-  {toolKey === 'comic-downloader' && <script is:inline src="/js/pages/tool-comic-zip.js"></script>}
-  {toolKey === 'comic-downloader' && <script is:inline src="/js/pages/tool-comic-unscramble.js"></script>}
-  {toolKey === 'comic-downloader' && <script is:inline src="/js/pages/tool-comic.js"></script>}
+  {toolKey === 'x-downloader' && <script is:inline src="/js/pages/tool-x.js" defer></script>}
+  {toolKey === 'lc-calculator' && <script is:inline src="/js/pages/tool-lc.js" defer></script>}
+  {toolKey === 'comic-downloader' && <script is:inline src="/js/pages/tool-comic-zip.js" defer></script>}
+  {toolKey === 'comic-downloader' && <script is:inline src="/js/pages/tool-comic-unscramble.js" defer></script>}
+  {toolKey === 'comic-downloader' && <script is:inline src="/js/pages/tool-comic.js" defer></script>}
 </SiteLayout>

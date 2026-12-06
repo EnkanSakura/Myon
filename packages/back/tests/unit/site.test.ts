@@ -59,6 +59,8 @@ describe('maintenance mode', () => {
       '/favicon.ico',
       '/favicon.svg',
       '/rss.xml',
+      '/robots.txt',
+      '/sitemap.xml',
     ];
     for (const pathname of bypassed) {
       expect(shouldServeMaintenance(pathname, html, true)).toBe(false);

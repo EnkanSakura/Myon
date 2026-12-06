@@ -4,11 +4,11 @@
    页面特有样式写在各自页面的 <style> 里。
    ========================================================================== */
 
-@font-face{font-family:"SansSC";src:url("../assets/fonts/sans-sc.woff2") format("woff2");font-weight:100 900;font-display:block}
-@font-face{font-family:"Archivo";src:url("../assets/fonts/archivo-black.woff2") format("woff2");font-weight:900;font-display:block}
-@font-face{font-family:"Mono";src:url("../assets/fonts/plex-mono-regular.woff2") format("woff2");font-weight:400;font-display:block}
-@font-face{font-family:"Mono";src:url("../assets/fonts/plex-mono-medium.woff2") format("woff2");font-weight:500;font-display:block}
-@font-face{font-family:"Kai";src:url("../assets/fonts/kai-sc.woff2") format("woff2");font-weight:400;font-display:block}
+@font-face{font-family:"SansSC";src:url("../assets/fonts/sans-sc.woff2") format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Archivo";src:url("../assets/fonts/archivo-black.woff2") format("woff2");font-weight:900;font-display:swap}
+@font-face{font-family:"Mono";src:url("../assets/fonts/plex-mono-regular.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Mono";src:url("../assets/fonts/plex-mono-medium.woff2") format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:"Kai";src:url("../assets/fonts/kai-sc.woff2") format("woff2");font-weight:400;font-display:swap}
 
 :root{
   /* 纸、墨、粉 */

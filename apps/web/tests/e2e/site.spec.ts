@@ -240,3 +240,110 @@ test.describe('视觉清理', () => {
     expect(shadow).toContain('rgb(241, 234, 230)');
   });
 });
+
+test.describe('性能与 SEO 优化', () => {
+  test('/robots.txt 与 /sitemap.xml 输出有效规则与公开路由', async ({
+    request,
+  }) => {
+    const robotsRes = await request.get('/robots.txt');
+    expect(robotsRes.status()).toBe(200);
+    expect(robotsRes.headers()['content-type']).toContain('text/plain');
+    const robots = await robotsRes.text();
+    expect(robots).toContain('Disallow: /admin');
+    expect(robots).toContain('Disallow: /api/');
+    expect(robots).toContain('Sitemap:');
+    expect(robots).toContain('/sitemap.xml');
+
+    const sitemapRes = await request.get('/sitemap.xml');
+    expect(sitemapRes.status()).toBe(200);
+    expect(sitemapRes.headers()['content-type']).toContain('application/xml');
+    const sitemap = await sitemapRes.text();
+    expect(sitemap).toContain('<urlset');
+    expect(sitemap).toContain('/articles</loc>');
+    expect(sitemap).toContain('/articles/cloudflare-workers-blog</loc>');
+    expect(sitemap).toContain('/tools/lc-calculator</loc>');
+    expect(sitemap).not.toContain('/admin');
+  });
+
+  test('首页、文章详情与后台具备 canonical / OG / JSON-LD / noindex 与 LCP 优先级优化', async ({
+    page,
+  }) => {
+    // 首页：canonical、OG、WebSite JSON-LD、LCP 封面 fetchpriority=high、隐藏面板图低优先级懒加载
+    await page.goto('/?p=0');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      /\/$/,
+    );
+    await expect(page.locator('meta[property="og:type"]')).toHaveAttribute(
+      'content',
+      'website',
+    );
+    const homeLd = JSON.parse(
+      (await page
+        .locator('script[type="application/ld+json"]')
+        .textContent()) ?? '{}',
+    ) as { '@type'?: string };
+    expect(homeLd['@type']).toBe('WebSite');
+    await expect(page.locator('.p1 .frame img')).toHaveAttribute(
+      'fetchpriority',
+      'high',
+    );
+    await expect(page.locator('.p2 .side .frame img').first()).toHaveAttribute(
+      'loading',
+      'lazy',
+    );
+    await expect(page.locator('.p2 .side .frame img').first()).toHaveAttribute(
+      'fetchpriority',
+      'low',
+    );
+
+    // 文章列表页不加载无关的 katex / markdown-extras / combo 资源
+    await page.goto('/articles');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      /\/articles$/,
+    );
+    await expect(page.locator('link[href*="markdown-extras.css"]')).toHaveCount(
+      0,
+    );
+    await expect(page.locator('link[href*="combo.css"]')).toHaveCount(0);
+    await expect(page.locator('script[src*="combo.js"]')).toHaveCount(0);
+    await expect(page.locator('link[href*="katex"]')).toHaveCount(0);
+
+    // 文章详情：BlogPosting JSON-LD、article OG 与独立摘要 description
+    await page.goto('/articles/cloudflare-workers-blog');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      /\/articles\/cloudflare-workers-blog$/,
+    );
+    await expect(page.locator('meta[property="og:type"]')).toHaveAttribute(
+      'content',
+      'article',
+    );
+    const articleLd = JSON.parse(
+      (await page
+        .locator('script[type="application/ld+json"]')
+        .textContent()) ?? '{}',
+    ) as { '@type'?: string; headline?: string };
+    expect(articleLd['@type']).toBe('BlogPosting');
+    expect(articleLd.headline).toBeTruthy();
+    await expect(page.locator('link[href*="markdown-extras.css"]')).toHaveCount(
+      1,
+    );
+
+    // 404 文章页禁止索引且不输出 canonical
+    await page.goto('/articles/no-such-article-seo-check');
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+      'content',
+      'noindex',
+    );
+    await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+
+    // 后台禁止搜索引擎索引
+    await page.goto('/admin');
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+      'content',
+      'noindex, nofollow',
+    );
+  });
+});

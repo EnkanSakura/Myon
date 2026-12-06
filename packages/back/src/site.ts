@@ -81,6 +81,8 @@ const MAINTENANCE_BYPASS_PATTERNS: RegExp[] = [
   /^\/media\//,
   /^\/favicon(?:\.ico|\.svg)?$/,
   /^\/rss\.xml$/,
+  /^\/robots\.txt$/,
+  /^\/sitemap\.xml$/,
 ];
 
 /**

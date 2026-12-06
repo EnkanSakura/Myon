@@ -4,7 +4,6 @@ import { env } from 'cloudflare:workers';
 import app from '@myon/back';
 import { renderMarkdown } from '@myon/back/markdown';
 import type { AppBindings } from '@myon/back/types';
-import 'katex/dist/katex.min.css';
 import {
   type BangumiShow,
   defaultSiteSettings,
@@ -22,12 +21,13 @@ import {
   t,
   toPublicSiteSettings,
 } from '@myon/shared';
+import katexCssUrl from 'katex/dist/katex.min.css?url';
 import I18nScript from '../components/I18nScript.astro';
 import SiteBar from '../components/SiteBar.astro';
 import ThemeTokens from '../components/ThemeTokens.astro';
 import { defaultAboutMarkdown } from '../lib/about-default';
 import { formatDate } from '../lib/format';
-import { contentImageUrl, mediaImageUrl } from '../lib/media';
+import { contentImageUrl, mediaImageSrcSet, mediaImageUrl } from '../lib/media';
 
 const site = Astro.locals.site ?? toPublicSiteSettings(defaultSiteSettings);
 const home = site.home;
@@ -38,8 +38,19 @@ const pageNotes = home.pageNotes ?? [];
 // 第 3/4 页只展示真实条目自带的图片，条目为空时不渲染任何图片，改为空态提示。
 // 封面与装饰图按图位固定长边取转换图，内容图按记录里保存的尺寸档位取。
 const homeCoverImage = mediaImageUrl(home.cover.image, 1600, 82);
+const homeCoverSrcSet = mediaImageSrcSet(
+  home.cover.image,
+  [720, 1080, 1600],
+  82,
+);
 const homeFigureA = mediaImageUrl(home.figures.a, 1200, 80);
 const homeFigureB = mediaImageUrl(home.figures.b, 1200, 80);
+const origin = Astro.site ?? new URL(Astro.url.origin);
+const canonicalUrl = new URL('/', origin).toString();
+const homePageTitle = formatPageTitle(t('site.homePage.pageTitle'), site);
+const ogImage = homeCoverImage
+  ? new URL(homeCoverImage, origin).toString()
+  : null;
 const end = site.end;
 const leadLines = home.lead.split(String.fromCharCode(10));
 const afterwordLines = end.afterword.body.split(String.fromCharCode(10));
@@ -102,6 +113,24 @@ const publishedCount = siteStats?.posts.published ?? 0;
 // 不再由前端迷你渲染器二次解析，删除线/表格/代码块等格式才不会丢。
 const aboutHtml =
   aboutData?.html?.trim() || renderMarkdown(defaultAboutMarkdown(site));
+const aboutHasMath = aboutHtml.includes('katex');
+const aboutHasExtras =
+  aboutHasMath ||
+  /class="[^"]*(?:alert|spoiler|image-grid|repo-card|link-card)/.test(
+    aboutHtml,
+  );
+const homeJsonLd = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: site.name,
+  url: canonicalUrl,
+  description: site.description,
+  inLanguage: 'zh-CN',
+  author: {
+    '@type': 'Person',
+    name: author,
+  },
+}).replace(/</g, '\\u003c');
 
 // 第 2 页：最近文章（按发布时间倒序，取最新 3 条）。
 const latestPosts = postsData?.items ?? [];
@@ -387,10 +416,23 @@ function presetValue(preset: HomeStatPreset): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="generator" content={Astro.generator}>
-<title>{formatPageTitle(t('site.homePage.pageTitle'), site)}</title>
+<title>{homePageTitle}</title>
 <meta name="description" content={site.description}>
+<link rel="canonical" href={canonicalUrl}>
+<meta property="og:site_name" content={site.name}>
+<meta property="og:locale" content="zh_CN">
+<meta property="og:type" content="website">
+<meta property="og:title" content={homePageTitle}>
+<meta property="og:description" content={site.description}>
+<meta property="og:url" content={canonicalUrl}>
+{ogImage && <meta property="og:image" content={ogImage}>}
+<meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'}>
+<meta name="twitter:title" content={homePageTitle}>
+<meta name="twitter:description" content={site.description}>
+{ogImage && <meta name="twitter:image" content={ogImage}>}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title={`${site.name} · RSS`} href="/rss.xml">
+<link rel="preload" href="/assets/fonts/sans-sc.woff2" as="font" type="font/woff2" crossorigin>
 <meta name="color-scheme" content="light dark">
 <script is:inline>
 try {
@@ -406,14 +448,16 @@ try {
 } catch (e) {}
 </script>
 <link rel="stylesheet" href="/css/v2.css">
-<link rel="stylesheet" href="/css/markdown-extras.css">
+{aboutHasMath && <link rel="stylesheet" href={katexCssUrl}>}
+{aboutHasExtras && <link rel="stylesheet" href="/css/markdown-extras.css">}
 <ThemeTokens themeColor={site.themeColor} metaColor={site.themeColor} />
 <link rel="stylesheet" href="/css/pages/home.css">
+<script type="application/ld+json" is:inline set:html={homeJsonLd} />
 <I18nScript namespaces={['common', 'site']} />
 </head>
 <body class="home">
 <header class="topbar is-home">
-  <a class="brand" href="/" aria-label={t('common.nav.homeAria', { name: site.name })}><b>{site.name.toUpperCase()}</b><span>{site.subtitle} / {new Date().getFullYear()}</span></a>
+  <a class="brand" href="/" aria-label={t('common.nav.homeAria', { name: site.name })}><b>{site.name.toUpperCase()}</b><span aria-hidden="true">{site.subtitle} / {new Date().getFullYear()}</span></a>
   <nav class="nav" aria-label={t('common.nav.mainLabel')}>
     <button
       class="nav-toggle"
@@ -512,7 +556,14 @@ try {
         <span class="dots" aria-hidden="true"></span>
         <span class="tape" aria-hidden="true"></span>
         <div class="frame">
-          <img src={homeCoverImage} alt={t('site.homePage.coverAlt')}>
+          <img
+            src={homeCoverImage}
+            srcset={homeCoverSrcSet}
+            sizes={homeCoverSrcSet ? '(max-width: 760px) 340px, (max-width: 1100px) 500px, 540px' : undefined}
+            alt={t('site.homePage.coverAlt')}
+            fetchpriority="high"
+            decoding="async"
+          >
           <span class="cover-year">{site.name.toUpperCase()} {year}</span>
         </div>
         <span class="sticker cover-badge">{home.cover.badge}</span>
@@ -563,8 +614,8 @@ try {
       </div>
       {latestPosts.length > 0 && (
         <div class="side">
-          <div class="frame reveal" style="--i:2"><img src={homeFigureA} alt=""><div class="cap"><span>FIGURE A</span><span>1830s</span></div></div>
-          <div class="frame two reveal" style="--i:3"><img src={homeFigureB} alt=""><div class="cap"><span>FIGURE B</span><span>{t('site.homePage.figureBCap')}</span></div></div>
+          <div class="frame reveal" style="--i:2"><img src={homeFigureA} alt="" loading="lazy" fetchpriority="low" decoding="async"><div class="cap"><span>FIGURE A</span><span>1830s</span></div></div>
+          <div class="frame two reveal" style="--i:3"><img src={homeFigureB} alt="" loading="lazy" fetchpriority="low" decoding="async"><div class="cap"><span>FIGURE B</span><span>{t('site.homePage.figureBCap')}</span></div></div>
         </div>
       )}
       <span class="bgtype" aria-hidden="true">ARTICLES</span>
@@ -594,7 +645,7 @@ try {
               <p>{brief(moment.body)}</p>
               {moment.mediaKey && (
                 <div class="frame">
-                  <img src={contentImageUrl(moment.mediaKey, moment.mediaSize) ?? ''} alt={t('site.homePage.momentPhotoAlt', { category: moment.category })} loading="lazy" />
+                  <img src={contentImageUrl(moment.mediaKey, moment.mediaSize) ?? ''} alt={t('site.homePage.momentPhotoAlt', { category: moment.category })} loading="lazy" fetchpriority="low" decoding="async" />
                   <div class="cap"><span>{moment.category}</span><span>P.03</span></div>
                 </div>
               )}
@@ -639,7 +690,7 @@ try {
           <span class="halo" aria-hidden="true"></span>
           {galleryCards.map((item, index) => (
             <div class:list={['frame', `f${index + 1}`]}>
-              <img src={item.image} alt={item.name} loading="lazy" />
+              <img src={item.image} alt={item.name} loading="lazy" fetchpriority="low" decoding="async" />
               <div class="cap"><span>{item.no} {item.name}</span><span>{item.category}</span></div>
             </div>
           ))}
@@ -828,10 +879,9 @@ try {
     var no = ('0' + (idx + 1)).slice(-2);
     pageSticker.textContent = 'PAGE ' + no + ' / 07';
     if(sheetPg) sheetPg.textContent = no;
-    if(hintText) hintText.textContent = hintFor();
     try { sessionStorage.setItem('myon-v2-panel', String(idx)); } catch(e){}
     if(location.hash !== '#p=' + idx){ try { history.replaceState(null, '', '#p=' + idx); } catch(e){} }
-    updateCue();
+    scheduleCue();
   }
 
   function readPanel(){
@@ -853,6 +903,15 @@ try {
     }
     if(canScroll(p) && !atBottom(p)) return T('site.homePage.hintScrollMore');
     return idx === panels.length - 1 ? T('site.homePage.hintLast') : T('site.homePage.hintScroll');
+  }
+  var cueRaf = 0;
+  function scheduleCue(){
+    if(typeof requestAnimationFrame !== 'function'){ updateCue(); return; }
+    if(cueRaf) return;
+    cueRaf = requestAnimationFrame(function(){
+      cueRaf = 0;
+      updateCue();
+    });
   }
   function updateCue(){
     var p = activePanel();
@@ -1026,10 +1085,10 @@ try {
     go(idx + dir);
   }, { passive: true });
 
-  panels.forEach(function(p){ p.addEventListener('scroll', updateCue, { passive: true }); });
-  window.addEventListener('resize', updateCue);
+  panels.forEach(function(p){ p.addEventListener('scroll', scheduleCue, { passive: true }); });
+  window.addEventListener('resize', scheduleCue);
   if(horizMq && horizMq.addEventListener){
-    horizMq.addEventListener('change', updateCue);
+    horizMq.addEventListener('change', scheduleCue);
   }
 
   document.getElementById('startBtn').addEventListener('click', function(){ go(1); });

@@ -14,7 +14,9 @@ import {
   t,
   toPublicSiteSettings,
 } from '@myon/shared';
+import katexCssUrl from 'katex/dist/katex.min.css?url';
 import SiteLayout from '../../layouts/SiteLayout.astro';
+import { mediaImageUrl } from '../../lib/media';
 
 const { slug = '' } = Astro.params;
 const binding = env as unknown as AppBindings;
@@ -89,14 +91,58 @@ const formatDate = (value: string | null) =>
 const charCount = post
   ? post.bodyMd.replace(/\s/g, '').length.toLocaleString('en-US')
   : '0';
+const hasMath = Boolean(post?.html.includes('katex'));
+const coverImage = post?.coverKey
+  ? mediaImageUrl(post.coverKey, 1200, 82)
+  : null;
+const origin = Astro.site ?? new URL(Astro.url.origin);
+const articleUrl = post
+  ? new URL(`/articles/${post.slug}`, origin).toString()
+  : null;
+const articleJsonLd =
+  post && articleUrl
+    ? {
+        '@context': 'https://schema.org',
+        '@type': 'BlogPosting',
+        headline: post.title,
+        description: post.excerpt || site.description,
+        url: articleUrl,
+        mainEntityOfPage: articleUrl,
+        inLanguage: 'zh-CN',
+        articleSection: post.category,
+        ...(post.publishedAt ? { datePublished: post.publishedAt } : {}),
+        ...(post.updatedAt ? { dateModified: post.updatedAt } : {}),
+        ...(coverImage
+          ? { image: new URL(coverImage, origin).toString() }
+          : {}),
+        author: {
+          '@type': 'Person',
+          name: site.author || site.name,
+        },
+        publisher: {
+          '@type': 'Organization',
+          name: site.name,
+        },
+      }
+    : null;
 ---
 
 <SiteLayout
   title={post ? post.title : t('site.article.notFoundTitle')}
   active="articles"
   sticker={t('site.article.sticker')}
+  description={post?.excerpt || undefined}
+  ogType={post ? 'article' : 'website'}
+  ogImage={coverImage}
+  publishedTime={post?.publishedAt}
+  modifiedTime={post?.updatedAt}
+  articleSection={post?.category}
+  noindex={!post}
+  jsonLd={articleJsonLd}
+  includeMarkdownExtras={Boolean(post)}
 >
   <Fragment slot="head">
+    {hasMath && <link rel="stylesheet" href={katexCssUrl} />}
     <link rel="stylesheet" href="/css/pages/article.css" />
   </Fragment>
 
@@ -181,5 +227,5 @@ const charCount = post
   }
 
   <div class="art-toast" id="toast" role="status" aria-live="polite"></div>
-  <script is:inline src="/js/pages/article.js"></script>
+  <script is:inline src="/js/pages/article.js" defer></script>
 </SiteLayout>
