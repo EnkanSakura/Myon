@@ -1,140 +1,121 @@
 # 部署指南 · Myon
 
-本仓库是单 Worker 部署：`@myon/web`（Astro）在构建时把 `@myon/back`（Hono）打进同一个 Worker，
-运行时绑定 D1（`DB`，内容数据）、R2（`MEDIA`，图片与附件）、KV（`SETTINGS`，站点设置）、
-Images（`IMAGES`，图片转换）与静态资产（`ASSETS`）。
+> 相关文档：[README](../README.md) · [架构与运行时](./ARCHITECTURE.md)
 
-> 站点设置（主题色、页脚、首页文案等）存在 **Workers KV**，D1 里没有 `settings` 表；
-> 图片文件只存 **R2**，媒体元数据在 D1 的 `media_categories` / `media` / `media_aliases` 三张表。仓库内不保存任何图片资源。
->
-> 图片转换用 Cloudflare Images：`/media/<key>?size=…` 由 Worker 通过 `IMAGES` 绑定生成
-> 低分辨率 WebP，账户未开通或转换失败时自动回退原图。**不要用 `/cdn-cgi/image/` URL**：
-> 整站由 Worker 接管（`/*`）时 Image Resizing 会报 9524。
+本仓库采用**单 Worker 部署**：`@myon/web`（Astro）在构建时将 `@myon/back`（Hono）打包进同一个 Worker（`myon-blog`），运行时绑定 D1（`DB`）、R2（`MEDIA`）、KV（`SETTINGS`）、Images（`IMAGES`）与静态资产（`ASSETS`）。
 
-部署配置由 `apps/web/wrangler.template.jsonc` + 环境变量生成，**`apps/web/wrangler.jsonc`
-是生成文件、不进仓库**。GitHub Actions 在 CI / Deploy 里统一跑 `pnpm wrangler:config` 生成它。
+> **核心数据归属**
+> - **站点设置**（主题色、页脚、首页文案等）存储在 **Workers KV**（`site-settings:v1`），D1 中没有 `settings` 表。
+> - **图片文件**只存 **R2**，元数据存于 D1 的 `media_categories` / `media` / `media_aliases` 表，仓库不保存图片资源。
+> - **图片降采样**走 Cloudflare Images 绑定（`IMAGES`），账户未开通或失败时回退原图。**不要使用 `/cdn-cgi/image/`**：整站由 Worker 接管（`/*`）时会触发错误 9524。
+> - **`apps/web/wrangler.jsonc` 是生成文件、不入库**，本地与 CI 统一通过 `pnpm wrangler:config` 从 `apps/web/wrangler.template.jsonc` 生成。
+
+## 目录
+
+- [1. 前置条件](#1-前置条件)
+- [2. 创建 Cloudflare 资源与缓存配置](#2-创建-cloudflare-资源与缓存配置)
+- [3. GitHub Secrets 与 Variables](#3-github-secrets-与-variables)
+- [4. 本地生成 Wrangler 配置](#4-本地生成-wrangler-配置)
+- [5. 自动发布流程（先部署后迁移）](#5-自动发布流程先部署后迁移)
+- [6. Cloudflare Access（可选）](#6-cloudflare-access可选)
+- [7. Bangumi 定时与本地同步](#7-bangumi-定时与本地同步)
+- [8. 部署后验收清单](#8-部署后验收清单)
+- [9. 回滚与常见问题](#9-回滚与常见问题)
 
 ---
 
 ## 1. 前置条件
 
-- 一个 Cloudflare 账号（Workers、D1、R2 可用）。
-- 一个可用的域名（可选；用 Cloudflare 托管域名访问体验最好）。
-- Node.js ≥ 22.22，pnpm 11（仓库 `packageManager` 字段已固定；可用 `corepack enable`）。
-- 把仓库 fork / clone 到本地，并能在 GitHub 上开启 Actions。
-
-本地核对版本：
+- Cloudflare 账号（开通 Workers、D1、R2、KV）。
+- 自定义域名（可选；托管在 Cloudflare 体验最佳）。
+- Node.js **≥ 22.22**、pnpm **11**（由 `packageManager` 固定，可执行 `corepack enable`）。
+- 仓库已 fork / clone 并启用 GitHub Actions。
 
 ```bash
-node -v    # >= 22.22
-pnpm -v    # 11.x
+node -v                # >= 22.22
+pnpm -v                # 11.x
+pnpm install           # 安装工作区依赖（含锁定版本的 wrangler）
+pnpm wrangler:config   # 生成本地 apps/web/wrangler.jsonc
 ```
 
-跑第 2 节的 `pnpm exec wrangler ...` 之前，先在仓库根目录安装依赖并生成一次 wrangler 配置：
-
-```bash
-pnpm install
-pnpm wrangler:config   # 生成 apps/web/wrangler.jsonc，详见第 4 节
-```
-
-`apps/web` 里调用的 `wrangler` 来自本地依赖（版本由 `pnpm-lock.yaml` 固定）；未安装依赖时
-`pnpm exec` 会回退到全局 wrangler，版本可能与仓库不一致。
+> 后续均在 `apps/web` 内通过 `pnpm exec wrangler ...` 调用锁定版本的 wrangler，避免回退到全局版本。
 
 ---
 
-## 2. 创建 D1、R2 与 KV
+## 2. 创建 Cloudflare 资源与缓存配置
 
-先登录 Cloudflare（本地开发机）：
+先在本地登录 Cloudflare：
 
 ```bash
 cd apps/web
 pnpm exec wrangler login
 ```
 
-### 2.1 D1
+### 2.1 D1 数据库
 
 ```bash
 cd apps/web
 pnpm exec wrangler d1 create myon-blog
 ```
 
-命令输出里会包含 `database_id`（形如 `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`），把它记下来，
-填到 GitHub Secret `CLOUDFLARE_D1_DATABASE_ID`。`database_name` 建议保持 `myon-blog`
-（Database Migrate workflow 的迁移命令按这个名字执行）。
+记录输出中的 `database_id` 并写入 GitHub Secret `CLOUDFLARE_D1_DATABASE_ID`。`database_name` 建议保持 `myon-blog`（`Database Migrate` workflow 按该名称应用迁移）。
 
-迁移由 Database Migrate workflow 负责（见第 5 节）；本地开发用（这两个命令读生成的
-`apps/web/wrangler.jsonc`，需先按第 4 节执行 `pnpm wrangler:config`）：
+本地开发初始化命令（需先执行 `pnpm wrangler:config`）：
 
 ```bash
 pnpm db:migrate:local
-pnpm db:seed:local   # 可选：写入本地演示数据
+pnpm db:seed:local   # 可选：写入演示数据与本地占位图
 ```
 
-### 2.2 R2
+### 2.2 R2 存储桶
 
 ```bash
 cd apps/web
 pnpm exec wrangler r2 bucket create myon-media
 ```
 
-如果用了别的 bucket 名称，把它填到 GitHub Variable `R2_BUCKET`（默认 `myon-media`）。
+若使用自定义桶名，将其配置到 GitHub Variable `R2_BUCKET`（默认 `myon-media`）。
 
-### 2.3 KV（站点设置）
+### 2.3 KV 命名空间（站点设置）
 
 ```bash
 cd apps/web
 pnpm exec wrangler kv namespace create myon-blog-settings
 ```
 
-命令输出里会包含 KV 的 `id`（32 位十六进制），把它填到 GitHub Secret
-`CLOUDFLARE_KV_SETTINGS_ID`。Deploy workflow 用同一个 id 生成 `SETTINGS` 绑定。
+记录输出中的 32 位十六进制 `id` 并写入 GitHub Secret `CLOUDFLARE_KV_SETTINGS_ID`。
 
-> 从旧版本（设置还在 D1 `settings` 表）升级时，需要在 D1 迁移删除该表之前，把旧设置
-> 手动导入 KV；仓库不再内置导入脚本，做法见第 5.3 节。
+- 若账号中已有可复用的 KV namespace，也可直接填写其 `id`；绑定名固定为 `SETTINGS`（同时被 `@astrojs/cloudflare` 复用作 session KV）。
+- 本地开发时默认使用全 0 占位 id，Wrangler 在本地模拟存储，不访问线上资源。
+- 从旧版（D1 `settings` 表）升级时，务必在执行 D1 迁移前按 [第 5.3 节](#53-旧站点设置迁移仅从-d1-settings-版本升级时需要) 手动导入 KV。
 
-> 如果账号里已有可复用的 KV namespace，也可以直接用它的 id，不必新建；绑定名固定为 `SETTINGS`。
-> 本地开发用生成的 `wrangler.jsonc` 里的全 0 占位 id，Wrangler 会在本地模拟 KV，不碰线上。
+D1、R2、KV 仅需在首次搭建环境时创建一次。
 
-D1、R2、KV 都只创建一次；以后换账号/换环境再重复本节。
+### 2.4 Cloudflare Images（按需降采样）
 
-### 2.4 Cloudflare Images（图片转换）
+无需单独新建资源，`apps/web/wrangler.template.jsonc` 已声明 `images.binding = "IMAGES"`，部署后自动生效：
 
-图片转换不需要新建资源，绑定写在 `apps/web/wrangler.template.jsonc` 的
-`images.binding`（`IMAGES`），部署时自动生效。账户侧需要满足：
-
-- 使用 Cloudflare 现在的 **Images 计划**（默认免费档：每月 5,000 次唯一变换；
-  超出按 $0.50 / 1,000 次计费，同一张图同一组参数每月只计一次）。
-- 如果账号还停留在旧的 **Image Resizing** 订阅，`IMAGES` 绑定会报 9432：
-  在 Dashboard 的 Images 页按提示切到 Images 计划即可；切换前 Worker 会记录
-  `media image transform failed` 并回退原图，不会破图。
-- 绑定在部署后立即生效；同一个媒体地址首次访问时转换，浏览器按
-  `Cache-Control: immutable` 长期缓存，之后不再重复转换。
-
-本地与 CI 不需要任何 Images 配置：Wrangler/Workerd 用内置的离线 Images 实现
-（支持 width/height/format，`wrangler dev` 与 Playwright e2e 里都能真的转图）。
+- 账号需使用现行 **Images 计划**（免费档每月 5,000 次唯一变换，超出按 $0.50 / 1,000 次计费；相同图片与参数每月只计一次）。
+- 若账号仍停留在旧版 **Image Resizing** 订阅，`IMAGES` 会报 `9432`，按 Cloudflare Dashboard 提示切换即可；切换前 Worker 会记录日志并回退原图，不会破图。
+- 本地与 CI 无需额外配置，Workerd 内置离线 Images 实现可供本地开发与 Playwright E2E 使用。
 
 ### 2.5 静态资源缓存与按标签清理
 
-`apps/web/public/_headers` 把静态资源分成几组缓存配置，并在响应里带 `Cache-Tag`：
+`apps/web/public/_headers` 当前配置如下：
 
-| 路径 | `Cache-Control` | `Cache-Tag` |
-| --- | --- | --- |
-| `/assets/*`（字体、图片） | `public, max-age=31536000, immutable` | `myon-assets` |
-| `/css/*` | `public, max-age=3600` | `myon-css` |
-| `/js/*` | `public, max-age=3600` | `myon-js` |
-| `/_astro/*`（构建产物，文件名带 hash） | `public, max-age=31536000, immutable`（构建器注入） | `myon-astro` |
-| 其余静态资源（favicon 等） | 默认 `max-age=0, must-revalidate` | `myon-static`（`/*` 兜底，会和其他标签叠加） |
+| 路径 | `Cache-Control` | `Cache-Tag` | 说明 |
+| --- | --- | --- | --- |
+| `/assets/*` | `public, max-age=31536000, immutable` | `myon-assets` | 字体等长期缓存资源，换内容需改文件名 |
+| `/css/*` | `public, max-age=3600` | `myon-css` | 样式表（无 hash，缓存 1 小时） |
+| `/js/*` | `public, max-age=3600` | `myon-js` | 客户端脚本（无 hash，缓存 1 小时） |
+| `/favicon.svg` | `public, max-age=86400` | — | 站点图标（缓存 1 天） |
 
-> 所有静态资源都会带上兜底标签 `myon-static`，所以一条响应可能同时有多个标签，
-> 例如 `myon-static, myon-css`。`/_astro/*` 的 `Cache-Control` 由 `@astrojs/cloudflare`
-> 在构建时注入，仓库里的规则用 `/_astro/:file` 只补 `Cache-Tag`，不要再写一条
-> 完全相同的 `/_astro/*`（同 pattern 会覆盖构建器注入的 `immutable`）。
+> `/_astro/*` 构建产物自带文件名 hash，由 `@astrojs/cloudflare` 在构建期自动注入 `public, max-age=31536000, immutable`。
 
-`Cache-Tag` 只在 Cloudflare 边缘生效，到达访客前会被移除。部署后要让线上立刻换新样式/脚本：
+`Cache-Tag` 仅在 Cloudflare 边缘生效（返回浏览器前会移除）。发布后若需立即刷新边缘样式/脚本：
 
-- Dashboard → **Caching → Configuration → Purge Cache → Custom Purge**，`Purge by` 选 **Tag**，
-  填 `myon-css,myon-js`（只改了 CSS/JS）或 `myon-static`（整组静态资源）。
-- 或调用 API（`CLOUDFLARE_API_TOKEN` 需要该 Zone 的 **Cache Purge** 权限）：
+- **Dashboard**：`Caching → Configuration → Purge Cache → Custom Purge`，选择按 **Tag** 清理 `myon-css,myon-js`（或 `myon-assets`）。
+- **API**（需为 token 授予该 Zone 的 `Cache Purge` 权限）：
 
   ```bash
   curl -sS -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/purge_cache" \
@@ -143,307 +124,229 @@ D1、R2、KV 都只创建一次；以后换账号/换环境再重复本节。
     --data '{"tags":["myon-css","myon-js"]}'
   ```
 
-> purge 只清 Cloudflare 边缘缓存。访客浏览器里已经缓存的旧 CSS/JS 仍会按
-> `max-age=3600` 使用到自然过期；要访客立刻看到新样式就硬刷新，或改成
-> `no-cache` / 给文件名加内容 hash。当前配置优先静态资源的缓存性能。
+> Purge 只清理边缘缓存，已缓存在访客浏览器中的旧 CSS/JS 会按 `max-age=3600` 自然过期或通过硬刷新更新。
 
 ---
 
-## 3. GitHub 配置
+## 3. GitHub Secrets 与 Variables
 
-位置：仓库 `Settings → Secrets and variables → Actions`。
+配置入口：仓库 `Settings → Secrets and variables → Actions`。
 
-### 3.1 Secrets
+### 3.1 Repository Secrets
 
-前 4 个是部署流程自己使用的 Secret；`ADMIN_TOKEN`、`ACCESS_*`、`BANGUMI_*`、`IMG2WEBP_TOKEN` 是 **Worker 运行时密钥**，
-同样配在仓库 `Settings → Secrets and variables → Actions`。Deploy workflow 会在部署时用
-`wrangler deploy --secrets-file` 把它们一并同步到 Worker（见 3.3）；未配置的项自动跳过。
+前 4 项用于部署流程；后 6 项为 **Worker 运行时密钥**，由 `Deploy` workflow 通过 `wrangler deploy --secrets-file` 自动同步到 Worker（未配置的项自动跳过）。
 
-| 名称 | 必填 | 配置位置 | 用途 |
+| 名称 | 必填 | 作用域 | 用途 |
 | --- | --- | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | 是 | GitHub Secret | Actions 调 Cloudflare API：部署 Worker、跑 D1 迁移 |
-| `CLOUDFLARE_ACCOUNT_ID` | 是 | GitHub Secret | Cloudflare 账号 ID（Dashboard 右下角 / Workers 概览可见） |
-| `CLOUDFLARE_D1_DATABASE_ID` | 是 | GitHub Secret | 第 2.1 节拿到的 D1 database_id；Deploy 用它生成 wrangler 配置 |
-| `CLOUDFLARE_KV_SETTINGS_ID` | 是 | GitHub Secret | 第 2.3 节拿到的 KV namespace id；Deploy 用它生成 `SETTINGS` 绑定并迁移旧设置 |
-| `ADMIN_TOKEN` | 否 | GitHub Secret → Worker secret | 后台写接口的临时门禁；Deploy 时自动同步到 Worker，见 3.3 |
-| `ACCESS_TEAM_DOMAIN` | 否 | GitHub Secret → Worker secret | Cloudflare Access 团队域名，如 `myon.cloudflareaccess.com`；配置后改用 Access JWT 鉴权 |
-| `ACCESS_AUD` | 否 | GitHub Secret → Worker secret | 后台 Access 应用（`/admin*` 那个）的 Audience Tag，与 `ACCESS_TEAM_DOMAIN` 成对配置 |
-| `BANGUMI_ACCESS_TOKEN` | 否 | GitHub Secret → Worker secret | Bangumi 同步令牌（Cron 与后台手动同步用） |
-| `BANGUMI_USERNAME` | 否 | GitHub Secret → Worker secret | Bangumi 用户名；与上者成对配置，缺一则自动跳过同步 |
-| `IMG2WEBP_TOKEN` | 否 | GitHub Secret → Worker secret | GIF → animated WebP 外部服务的 Bearer token；未配置时后台 GIF 上传返回 503 |
+| `CLOUDFLARE_API_TOKEN` | 是 | GitHub Actions | 部署 Worker 与执行 D1 远程迁移 |
+| `CLOUDFLARE_ACCOUNT_ID` | 是 | GitHub Actions | Cloudflare 账号 ID |
+| `CLOUDFLARE_D1_DATABASE_ID` | 是 | GitHub Actions | 第 2.1 节创建的 D1 `database_id` |
+| `CLOUDFLARE_KV_SETTINGS_ID` | 是 | GitHub Actions | 第 2.3 节创建的 KV namespace `id` |
+| `ADMIN_TOKEN` | 否 | Worker Secret | 未接入 Access 时的后台令牌（与 Access 二选一） |
+| `ACCESS_TEAM_DOMAIN` | 否 | Worker Secret | Cloudflare Access 团队域名（如 `myon.cloudflareaccess.com`） |
+| `ACCESS_AUD` | 否 | Worker Secret | 保护 `/admin*` 的 Access 应用 Audience Tag（与上项成对配置） |
+| `BANGUMI_ACCESS_TOKEN` | 否 | Worker Secret | Bangumi 同步访问令牌 |
+| `BANGUMI_USERNAME` | 否 | Worker Secret | Bangumi 用户名（与上项成对配置，缺一则跳过同步） |
+| `IMG2WEBP_TOKEN` | 否 | Worker Secret | GIF → animated WebP 外部服务令牌（未配时后台 GIF 上传返回 503） |
 
-`CLOUDFLARE_API_TOKEN` 建议权限：
+`CLOUDFLARE_API_TOKEN` 最小权限建议（可基于 `Edit Cloudflare Workers` 模板追加）：
 
 - `Account → Workers Scripts → Edit`
 - `Account → D1 → Edit`
-- `Account → Workers KV Storage → Edit`（生成 KV 绑定 + 迁移旧设置）
-- `Account → R2 → Edit`（如需在部署流程里管理 bucket；仅发布 Worker 时非必需）
+- `Account → Workers KV Storage → Edit`
+- `Account → R2 → Edit`（仅需在自动化中管理 R2 bucket 时勾选）
 
-可先选 Cloudflare 的 “Edit Cloudflare Workers” 模板，再额外勾选 D1。
+### 3.2 Repository Variables
 
-### 3.2 Variables（不是 Secret）
+| 名称 | 必填 | 默认值 | 用途 |
+| --- | --- | --- | --- |
+| `SITE_URL` | 否 | `https://www.myon.top` | 写入 Worker 变量 `SITE_URL`（注意：RSS 与 canonical 地址当前来自 `apps/web/astro.config.mjs` 的 `site`） |
+| `R2_BUCKET` | 否 | `myon-media` | 写入 R2 绑定的 bucket 名称 |
 
-| 名称 | 必填 | 用途 |
-| --- | --- | --- |
-| `SITE_URL` | 否 | 写入 Worker 的 `SITE_URL` 变量（默认 `https://www.myon.top`）；注意：当前代码没有读取它，RSS 与站点绝对链接来自 `apps/web/astro.config.mjs` 的 `site` |
-| `R2_BUCKET` | 否 | 写入 R2 binding 的 bucket 名称（默认 `myon-media`） |
+### 3.3 Worker 运行时密钥说明
 
-### 3.3 Worker 的运行时密钥（Deploy workflow 自动同步）
-
-`ADMIN_TOKEN`、`ACCESS_*`、`BANGUMI_*`、`IMG2WEBP_TOKEN` 属于 Worker 运行时密钥，不在 wrangler 配置模板里。
-把值配到仓库 `Settings → Secrets and variables → Actions`（Repository secrets）即可：
-Deploy workflow 会读取这些 Secret，生成一份临时 JSON 并随 `pnpm exec wrangler deploy --secrets-file`
-一起上传到 Worker；未配置的项自动跳过，密钥值不会打印到日志，部署结束后临时文件立即删除。
-
-注意：
-
-- `--secrets-file` 是**增量**上传：文件里没有的旧密钥不会被删除；
-- 首次部署时 Worker 还不存在也能用，密钥随这次部署一起创建，不需要先手动 `wrangler secret put`；
-- 之后以 Repository Secret 的值为准：每次 Deploy 都会覆盖 Worker 上的同名密钥。
-
-只想手动改某个密钥（例如本地直连生产 Worker 调试）时，仍可用下面的命令。先按第 4 节执行
-`pnpm wrangler:config` 生成 `wrangler.jsonc`，`wrangler secret put` 需要它来识别 Worker 名称：
+- `Deploy` workflow 会把已配置的 6 项运行时密钥写入临时 JSON（权限 `0600`），随 `wrangler deploy --secrets-file` 增量上传并在部署结束后立即删除临时文件（日志不打印密钥值）。
+- 首次部署无需提前手工创建密钥；后续每次 `Deploy` 会以 Repository Secret 覆盖同名密钥（未配置的旧密钥不会被删除）。
+- 如需本地直连生产临时修改单个密钥（先确保已运行 `pnpm wrangler:config`）：
 
 ```bash
 cd apps/web
-
-# 后台写接口令牌（不接 Access 时用）
 pnpm exec wrangler secret put ADMIN_TOKEN
-
-# Cloudflare Access 模式（与 ADMIN_TOKEN 二选一，配置 Access 后代码优先校验 Access JWT）
-pnpm exec wrangler secret put ACCESS_TEAM_DOMAIN
-pnpm exec wrangler secret put ACCESS_AUD
-
-# Bangumi 同步
-pnpm exec wrangler secret put BANGUMI_ACCESS_TOKEN
-pnpm exec wrangler secret put BANGUMI_USERNAME
-pnpm exec wrangler secret put IMG2WEBP_TOKEN
+# 其他可选密钥：ACCESS_TEAM_DOMAIN / ACCESS_AUD / BANGUMI_ACCESS_TOKEN / BANGUMI_USERNAME / IMG2WEBP_TOKEN
 ```
-
-也可以在 Cloudflare Dashboard 的 Worker → Settings → Variables and Secrets 里查看或临时修改；
-下一次 Deploy 会用 Repository Secret 里配置的值覆盖同名密钥。
 
 ---
 
-## 4. 本地生成 wrangler 配置
+## 4. 本地生成 Wrangler 配置
 
-`apps/web/wrangler.jsonc` 是**生成文件、不入库**。克隆仓库/换机器后，在本地开发前先生成一次：
+`apps/web/wrangler.jsonc` 不入库，克隆仓库或切换环境后先执行：
 
 ```bash
 pnpm install
 pnpm wrangler:config
 ```
 
-可选环境变量（都有默认值）：
+支持通过环境变量覆盖模板默认值：
 
 ```bash
-D1_DATABASE_ID=xxxx-xxxx pnpm wrangler:config
-R2_BUCKET=myon-media SITE_URL=https://www.myon.top ENVIRONMENT=development pnpm wrangler:config
+D1_DATABASE_ID=xxxx-xxxx KV_SETTINGS_ID=xxxx R2_BUCKET=myon-media \
+  SITE_URL=https://www.myon.top ENVIRONMENT=development pnpm wrangler:config
 ```
 
-脚本会：
-
-1. 读取 `apps/web/wrangler.template.jsonc`；
-2. 替换 `__D1_DATABASE_ID__` / `__R2_BUCKET__` / `__KV_SETTINGS_ID__` / `__SITE_URL__` / `__ENVIRONMENT__`；
-3. 校验生成结果（JSON 可解析、`main` 指向 `./src/worker.ts`、Cron 触发器与 `SETTINGS` KV 绑定存在）；
-4. 写到 `apps/web/wrangler.jsonc`，并打印一行摘要。
-
-生成后本地开发即可照常：
+脚本 `apps/web/scripts/generate-wrangler.mjs` 会校验 JSON 合法性、`main = "./src/worker.ts"`、`triggers.crons` 与 `SETTINGS` KV 绑定是否存在。生成后即可启动本地开发：
 
 ```bash
-cp apps/web/.dev.vars.example apps/web/.dev.vars   # 填本地令牌等
+cp apps/web/.dev.vars.example apps/web/.dev.vars
 pnpm dev
 ```
 
 注意事项：
 
-- **不要把 `apps/web/wrangler.jsonc` 提交进仓库**。仓库根 `.gitignore` 已包含
-  `apps/web/wrangler.jsonc`，正常情况下它不会被 `git status` 跟踪；只有当历史提交里
-  还跟踪着这个文件时，才需要执行一次 `git rm --cached apps/web/wrangler.jsonc`
-  停止跟踪（历史里的旧文件不影响运行）。
-- 改绑定/变量请改 **`wrangler.template.jsonc`**，不要改生成文件。
-- 绑定变化后如类型不匹配，运行 `pnpm types` 重新生成 `apps/web/worker-configuration.d.ts`
-  （该文件入库，变更时随代码提交）。
-- 本地生成的配置里 D1 `database_id` 与 KV `id` 默认是全 0 占位，仅用于本地/CI e2e，指向本地模拟数据。
+- 改动绑定或环境变量时，只改 **`apps/web/wrangler.template.jsonc`**，不要手改生成物 `apps/web/wrangler.jsonc`。
+- 绑定变更后运行 `pnpm types` 重新生成 **`apps/web/worker-configuration.d.ts`**（该类型文件入库，随代码一并提交）。
 
 ---
 
-## 5. 部署流程（两个 workflow 串联）
+## 5. 自动发布流程（先部署后迁移）
 
-生产步骤拆成两个 workflow，push `main` 后自动串联，**先部署后迁移**：
+推送到 `main` 后，两个 GitHub Actions workflow 按顺序串联执行（均绑定 `production` Environment，可按需配置人工审批）：
 
 ```text
 push main
-  └─ Deploy（构建 + 上传 Worker，新代码必须能容忍旧表结构）
-       └─ Database Migrate（D1 迁移收尾）
+  └─ Deploy（构建 + 同步 Worker secrets + 上传单 Worker）
+       └─ Database Migrate（对生产 D1 应用增量迁移）
 ```
 
-| Workflow | 文件 | 做什么 | 触发 |
+| Workflow | 文件 | 职责 | 触发方式 |
 | --- | --- | --- | --- |
-| Deploy | `.github/workflows/deploy.yml` | 生成配置（强制关闭 Worker Preview URL）、构建、同步 Worker secret、`wrangler deploy` | push `main` / 手动 |
-| Database Migrate | `.github/workflows/migrate.yml` | 应用 `packages/back/migrations/` 到生产 D1 | Deploy 成功后 / 手动 |
+| `Deploy` | `.github/workflows/deploy.yml` | 生成生产配置（强制 `preview_urls: false`）、构建、同步运行时密钥、`wrangler deploy` | push `main` / 手动 |
+| `Database Migrate` | `.github/workflows/migrate.yml` | 按编号对生产 D1 `myon-blog` 执行 `packages/back/migrations/` | `Deploy` 成功后 / 手动 |
 
-`Database Migrate` 与 `Deploy` 使用 GitHub Environment `production`（可在仓库里配置审批人）。
-手动发布时按顺序 Run：先 `Deploy`，再 `Database Migrate`（或等 Deploy 成功后自动触发）。
+> **为什么先部署后迁移**：新 Worker 上线前应保证兼容旧表结构（例如先不再读取即将删除的列），即使迁移延迟或失败也不会导致线上大面积 500。手动发布时请先跑 `Deploy`，确认成功后再跑 `Database Migrate`。
 
-为什么先部署：新 Worker 上线后必须**不再读写即将删除的列/表**（例如删 `moments.tag` 时，
-新版接口已经不 SELECT 它）。这样迁移延后或失败时，线上仍有旧数据但不会因为缺列/多列直接 500；
-Worker 回滚也不会回滚 D1，涉及表结构变更时仍要单独评估。
-
-### 5.1 Deploy
+### 5.1 Deploy 关键步骤
 
 1. `pnpm install --frozen-lockfile`；
-2. 校验 Secret `CLOUDFLARE_D1_DATABASE_ID` 与 `CLOUDFLARE_KV_SETTINGS_ID` 非空；
-3. `pnpm wrangler:config`（注入 `D1_DATABASE_ID`/`KV_SETTINGS_ID`，`R2_BUCKET`/`SITE_URL` 来自 Variables，`ENVIRONMENT=production`）；
-4. 把生成配置里的 `preview_urls` 强制写为 `false`（禁用 Worker 版本 **Preview URL**：形如 `<version>-myon-blog.<workers.dev>`，这类地址会绕过自定义域名与 Cloudflare Access，只应按下需临时开启）；
-5. `pnpm build`（Astro + 打包 `@myon/back`，输出 `apps/web/dist`）；
-6. 把 Repository Secrets 里的 `ADMIN_TOKEN`/`ACCESS_*`/`BANGUMI_*`/`IMG2WEBP_TOKEN` 写成临时 JSON（未配置的项跳过，值不会打印）；
-7. `wrangler deploy --secrets-file <临时 JSON>`（单 Worker，含 Cron triggers，密钥随本次部署一起上传）；
-8. 删除临时密钥文件。
+2. 校验 `CLOUDFLARE_D1_DATABASE_ID` 与 `CLOUDFLARE_KV_SETTINGS_ID` 非空；
+3. `pnpm wrangler:config` 生成生产配置，并强制将 `preview_urls` 写回 `false`；
+4. `pnpm build` 构建 Astro 与 `@myon/back` 到 `apps/web/dist`；
+5. 生成临时 `worker-secrets.json` 并执行 `wrangler deploy --secrets-file`，完成后删除临时文件。
 
-### 5.2 Database Migrate
+### 5.2 Database Migrate 关键步骤
 
-1. `pnpm install --frozen-lockfile`；
-2. 校验 Secret `CLOUDFLARE_D1_DATABASE_ID` 非空；
-3. `pnpm wrangler:config` 生成生产配置（`D1_DATABASE_ID` 来自 Secret，`R2_BUCKET`/`SITE_URL` 来自 Variables，`ENVIRONMENT=production`）；
-4. `wrangler d1 migrations apply myon-blog --remote`（按 migration 编号顺序应用 `packages/back/migrations/`：
-   0013/0014 删 `media`/`settings` 表，0015 给 `bangumi_shows` 加 `subject_type`，0016 加 `comment`，0017 加 `cover_source`，0018 删 `moments.tag`，0019/0020 加媒体尺寸与元数据表）。
+1. 校验 `CLOUDFLARE_D1_DATABASE_ID` 非空并生成生产配置；
+2. 在 `apps/web` 下执行 `pnpm exec wrangler d1 migrations apply myon-blog --remote`，顺序应用 `packages/back/migrations/`（当前覆盖 `0001` 至 `0022`，近期迁移包括 `0013/0014` 移除旧 `media`/`settings` 表、`0015–0017` 补齐追番类型/简评/封面来源、`0018` 删除 `moments.tag`、`0019/0020` 新增媒体尺寸档位与元数据表、`0021` 初始化站内工具、`0022` 为动态新增多图 `media` 字段）。
 
-### 5.3 旧站点设置迁移（仅从 D1 settings 版本升级时需要）
+### 5.3 旧站点设置迁移（仅从 D1 `settings` 版本升级时需要）
 
-仓库不再包含自动导入脚本，且 Database Migrate 会删除 `settings` 表。升级前在本地手动执行：
+`0014_drop_settings.sql` 会删除旧 D1 `settings` 表。若是旧版升级，**务必在 `Database Migrate` 执行前**手动导出并写入 KV：
 
 ```bash
 cd apps/web
 
-# 1. 导出旧设置（必须在 Database Migrate 执行前）
+# 1. 导出旧设置
 pnpm exec wrangler d1 execute myon-blog --remote --json --command "SELECT key, value FROM settings" > /tmp/myon-settings.json
 
-# 2. 把 results[0].results 里的 key/value 整理成一份 JSON：
+# 2. 将 results[0].results 整理为扁平 JSON 对象：
 #    { "site_name": "Myon", "theme_color": "#EC88C2", ... }
-#    保存为 /tmp/myon-settings-kv.json，然后写入 KV
+#    保存为 /tmp/myon-settings-kv.json 后写入 KV
 pnpm exec wrangler kv key put site-settings:v1 --path /tmp/myon-settings-kv.json --namespace-id <KV_SETTINGS_ID> --remote
 ```
 
-全新环境不需要这一步：KV 为空时前台使用 `@myon/shared` 里的默认设置，之后在后台重新填写即可。
-若已经跑了删除 `settings` 表的 migration 且没有备份，只能从 D1 备份恢复或后台重新填写。
+全新部署跳过本节：KV 为空时系统自动使用 `@myon/shared` 默认值，登录后台保存即可持久化。
 
 ---
 
 ## 6. Cloudflare Access（可选）
 
-后台页面本身没有登录，写接口用 `ADMIN_TOKEN` 临时门禁；接 Cloudflare Access 后改用 Access JWT，
-更安全。**只需要一个 Access 应用**：
+未接入 Access 时后台写接口使用 `ADMIN_TOKEN`；生产环境推荐接入 **Cloudflare Access**。**只需创建一个 Self-hosted 应用**：
 
-| 应用 | 保护路径 | 作用 |
+| 应用 | 保护路径 | 说明 |
 | --- | --- | --- |
-| 后台 | `/admin*` | 访问后台页面时要求登录（邮箱/SSO） |
+| 后台 | `/admin*` | 访问后台页面时触发邮箱 / SSO 登录 |
 
-配置步骤（Cloudflare Zero Trust → Access → Applications → Self-hosted）：
+配置步骤（`Cloudflare Zero Trust → Access → Applications → Self-hosted`）：
 
-1. 新建一个应用：域名 = 站点域名，路径 = `/admin*`，加允许策略（邮箱/域名/组）；
-2. 记下这个应用的 **Audience Tag**（`ACCESS_AUD`）和团队域名（`ACCESS_TEAM_DOMAIN`，形如
-   `<team>.cloudflareaccess.com`）；
-3. 把两者配到仓库 Repository Secrets（`ACCESS_TEAM_DOMAIN` / `ACCESS_AUD`）后重新跑 Deploy（见 3.3）；
-4. 此时 Worker 的 `requireAdmin` 优先校验 Access JWT：`/admin*` 由 Access 注入
-   `Cf-Access-Jwt-Assertion` 头；`/api/v1/admin/*` 不在 Access 应用范围内，Worker 改为校验
-   浏览器同源请求带回的 `CF_Authorization` cookie（同一个应用、同一个 AUD），`ADMIN_TOKEN`
-   不再参与；两个变量必须成对配置，只配一个会回退到 `ADMIN_TOKEN` 模式。
-5. Worker 只认 `type: "app"` 的应用令牌：Access 在登录跳转 URL 里下发的 `meta` 令牌同样是
-   Access 签名、AUD 也对得上，但没有 `iss`/`sub`，任何未登录的人请求一次 `/admin` 就能从
-   `Location` 头里拿到它——必须拒绝，否则等于后台接口对公网开放；后台接口响应统一带
-   `Cache-Control: no-store`，防止 CDN / 边缘按 URL 缓存（不区分请求头）把登录后的 200
-   响应原样发给未登录访客。
+1. 新建应用：域名填写后台访问域名，路径填写 `/admin*`，配置允许策略。
+2. 复制应用的 **Audience Tag**（`ACCESS_AUD`）与团队域名（`ACCESS_TEAM_DOMAIN`，如 `<team>.cloudflareaccess.com`）。
+3. 将两者配入 GitHub Repository Secrets 并重新运行 `Deploy`（必须成对配置，缺一项将回退到 `ADMIN_TOKEN` 模式）。
+4. 鉴权机制：
+   - `/admin*` 由 Access 注入 `Cf-Access-Jwt-Assertion` 请求头；
+   - `/api/v1/admin/*` 不单独创建 Access 应用，由 Worker 校验同源请求带回的 `CF_Authorization` cookie（复用同一 `ACCESS_AUD`）；
+   - Worker 仅接受 `type: "app"` 令牌，拒绝未登录即可拿到的 `meta` 跳转令牌；所有后台接口响应均带 `Cache-Control: no-store`。
 
-**不要把 `/api/v1/admin/*` 单独做成第二个 Access 应用**：同一域名下两个应用各有自己的 AUD，
-却共用一个 `CF_Authorization` cookie；后台页面用 `fetch` 请求 API 时会被 Access 302 到登录域，
-浏览器按 CORS 拦截（现象是后台所有接口「连接失败」）。
+> **不要为 `/api/v1/admin/*` 单独新建第二个 Access 应用**：同一域名下两个应用拥有不同 AUD 却共用 `CF_Authorization` cookie，会导致后台 `fetch` 被 302 到登录域并触发浏览器 CORS 拦截。
 
-验证：无痕窗口打开 `https://<站点>/admin` 应跳转 Access 登录；登录后后台接口正常（Network 里
-`/api/v1/admin/settings` 返回 200）；不带 cookie / JWT 直接 curl `/api/v1/admin/settings` 时由
-Worker 返回 401（API 路径没有单独的 Access 应用，边缘不拦截，鉴权在 Worker 里完成）。
+验证方法：无痕窗口访问 `https://<后台域名>/admin` 应跳转 Access 登录；登录后 `/api/v1/admin/settings` 返回 200；不带凭证直接 `curl /api/v1/admin/settings` 应由 Worker 返回 401。
 
 ---
 
-## 7. Bangumi 定时同步
+## 7. Bangumi 定时与本地同步
 
-- `apps/web/src/worker.ts` 是自定义 Worker 入口：`fetch` 交给 Astro，`scheduled` 每 6 小时调一次
-  `syncBangumi()`；定时规则来自模板里的 `triggers.crons: ["0 */6 * * *"]`。
-- 生产同步由 Worker **直连** `api.bgm.tv`；需要 Worker secret `BANGUMI_ACCESS_TOKEN` +
-  `BANGUMI_USERNAME`，缺任一个时同步会直接跳过（后台手动同步会提示未配置）。
-- 手动触发：后台 `/admin/bangumi` 的「同步 Bangumi」按钮；或 Cloudflare Dashboard →
-  Worker → Triggers 查看 Cron 配置。
-- 查看日志：`cd apps/web && pnpm exec wrangler tail`（看 `bangumi sync` 输出）。
-- 本地调试用代理同步脚本（会走本机代理，不经过部署）：
+- **生产定时同步**：`apps/web/src/worker.ts` 的 `scheduled` 每 6 小时（`0 */6 * * *`）调用 `syncBangumi()`，直连 `api.bgm.tv`；需要成对配置 `BANGUMI_ACCESS_TOKEN` 与 `BANGUMI_USERNAME`。
+- **手动触发与日志**：可在后台 `/admin/bangumi` 点击「同步 Bangumi」，或在 `apps/web` 下执行 `pnpm exec wrangler tail` 查看同步日志。
+- **本地代理同步**：本地开发可运行代理脚本写入本地 D1（默认代理 `http://127.0.0.1:7890`，可用 `BANGUMI_PROXY` 覆盖，`BANGUMI_PROXY=` 表示直连，凭据优先读环境变量，其次读 `apps/web/.dev.vars`）：
 
-  ```bash
-  pnpm bangumi:sync:local --dry-run   # 只拉取预览
-  pnpm bangumi:sync:local             # 写本地 D1
-  ```
-
-  默认代理 `http://127.0.0.1:7890`，可用 `BANGUMI_PROXY` 覆盖、`BANGUMI_PROXY=` 表示直连；
-  凭据优先读环境变量，否则读 `apps/web/.dev.vars`（详见脚本 `--help`）。
+```bash
+pnpm bangumi:sync:local --dry-run   # 仅预览拉取结果
+pnpm bangumi:sync:local             # 写入本地 D1
+```
 
 ---
 
 ## 8. 部署后验收清单
 
-把 `https://<你的域名>` 换成实际地址：
+将 `<域名>` 替换为实际线上域名：
 
 ```bash
-# 健康探针（不版本化，必须 200 且返回 JSON）
 curl -fsS https://<域名>/api/health
-
-# 首页 / 文章 / RSS / 后台
 curl -fsS -o /dev/null -w '%{http_code}\n' https://<域名>/
 curl -fsS -o /dev/null -w '%{http_code}\n' https://<域名>/articles
 curl -fsS -o /dev/null -w '%{http_code}\n' https://<域名>/rss.xml
-curl -fsS -o /dev/null -w '%{http_code}\n' https://<域名>/admin   # 开了 Access 时是 302 跳登录
+curl -fsS -o /dev/null -w '%{http_code}\n' https://<后台域名>/admin   # Access 模式下返回 302
 ```
 
-人工检查：
+人工核对：
 
-- [ ] 首页、文章、动态、展柜、追番、工具六个前台页面可打开，样式正常；图片 404 说明 R2 里还没有对应对象（后台媒体库上传）。
-- [ ] `/tools` 索引与 `/tools/<slug>` 工具页可打开，链接与后台工具列表一致。
-- [ ] 后台 `/admin` 可打开（Access 模式下能登录）；设置页能保存并刷新仍是新值（说明 KV 绑定与写入正常）。
-- [ ] 上传一张图片后前台能看到（`/media/<key>` 只从 R2 读，仓库里没有回退图片）。
-- [ ] `/rss.xml` 内容里的站点地址正确（域名来自 `apps/web/astro.config.mjs` 的 `site`，不对就改它并重新构建部署）。
-- [ ] Bangumi 手动同步按钮返回结果合理（未配置令牌会提示「未配置 BANGUMI_ACCESS_TOKEN，已跳过」）。
-- [ ] Cloudflare Dashboard → Worker → Triggers 能看到 6 小时 Cron。
-- [ ] Workers Logs / `wrangler tail` 中没有持续报错。
+- [ ] 首页、文章、动态、展柜、追番、工具 6 个前台入口正常渲染（图片 404 表示 R2 尚未上传对应对象）。
+- [ ] `/tools` 与 `/tools/<slug>` 工具工作台可正常打开并与后台列表一致。
+- [ ] 后台 `/admin` 可访问并登录，`/admin/settings` 保存后刷新仍保持新值（确认 KV 写入生效）。
+- [ ] 在 `/admin/media` 上传图片后前台 `/media/<key>` 可正常展示。
+- [ ] `/rss.xml` 中的站点域名与 `apps/web/astro.config.mjs` 的 `site` 一致。
+- [ ] `/admin/bangumi` 手动同步返回预期结果，Dashboard → Worker → Triggers 中可见 6 小时 Cron。
+- [ ] Workers Logs / `wrangler tail` 无持续报错。
 
 ---
 
-## 9. 回滚与故障排查
+## 9. 回滚与常见问题
 
 ### 回滚
 
 ```bash
 cd apps/web
-pnpm exec wrangler deployments list        # 看最近部署及对应的 Version ID
-pnpm exec wrangler rollback <version-id>   # 不传时自动回滚到上一个 100% 流量的版本（跳过最新部署）
+pnpm exec wrangler deployments list
+pnpm exec wrangler rollback <version-id>   # 不传参数默认回滚到上一个 100% 流量版本
 ```
 
-或在 GitHub Actions 里对上一个正常提交重新 Run `Deploy` workflow。
-注意：**D1 迁移是往前执行的**，回滚 Worker 不会回滚数据库；涉及表结构变更时要单独评估。
+也可在 GitHub Actions 中针对上一个正常提交重新运行 `Deploy`。注意：**回滚 Worker 不会回滚已应用的 D1 迁移**。
 
 ### 常见问题
 
-| 现象 | 排查 |
+| 现象 | 排查方向 |
 | --- | --- |
-| `Database Migrate` / `Deploy` 在 `Check required secrets` 失败 | 对应 workflow 缺 GitHub Secret：迁移需要 `CLOUDFLARE_D1_DATABASE_ID`，部署还需要 `CLOUDFLARE_KV_SETTINGS_ID`（错误信息会给出 `::error::` 提示） |
-| 设置页保存后刷新丢失，或一直显示默认值 | 检查 Worker 是否有 `SETTINGS` KV 绑定（生成配置里的 `kv_namespaces`）；本地可用 `wrangler kv key get site-settings:v1 --local --namespace-id <id>` 验证；生产检查 Secret `CLOUDFLARE_KV_SETTINGS_ID` |
-| 从旧版本升级后站点设置变回默认值 | 升级前未把旧 D1 `settings` 导入 KV。仓库不再内置导入脚本，做法见第 5.3 节；若 `settings` 表已被 migration 删除，只能从 D1 备份恢复或后台重新填写 |
-| Deploy 在生成配置/构建后失败 | 看 step 日志；本地复现：`D1_DATABASE_ID=xxx pnpm wrangler:config && pnpm build`（脚本读的是 `D1_DATABASE_ID`，不是 GitHub Secret 名 `CLOUDFLARE_D1_DATABASE_ID`） |
-| `wrangler deploy` 鉴权失败（401/403） | 检查 `CLOUDFLARE_API_TOKEN` 权限与 `CLOUDFLARE_ACCOUNT_ID`；token 是否过期 |
-| D1 迁移报找不到数据库 | `database_name` 应为 `myon-blog`；确认 Secret 里的 database_id 与账号一致；本地可 `cd apps/web && pnpm exec wrangler d1 migrations list myon-blog --remote`（要在 `apps/web` 下执行，根目录会回退到全局 wrangler） |
-| 部署成功但 Cron 不触发 | 确认生成配置里有 `triggers.crons`（模板固定配置，别手改生成文件）；重新 deploy；Dashboard → Triggers 是否有记录；Cron 只在生产 Worker 上跑 |
-| 后台接口 401 | Access 模式：`ACCESS_TEAM_DOMAIN`/`ACCESS_AUD` 必须成对且 AUD 来自 API 应用；令牌模式：`x-admin-token` 与 Worker 的 `ADMIN_TOKEN` 一致 |
-| 后台接口 503 | Worker 既没配 Access 也没配 `ADMIN_TOKEN`：把 `ADMIN_TOKEN` 配到 Repository Secrets 后重新跑 Deploy（或按 3.3 手动 secret put） |
-| Bangumi 同步提示 `not_configured` | Worker secrets 缺 `BANGUMI_ACCESS_TOKEN`/`BANGUMI_USERNAME`：配到 Repository Secrets 后重新跑 Deploy（或按 3.3 手动 secret put） |
-| 图片 404 / 上传后看不到 | 媒体只从 R2 读：检查 `R2_BUCKET` 变量与真实 bucket 名一致、对象 key 是否正确；仓库里没有 `public/assets` 图片回退。管理后台 `/admin/media` 读 D1 元数据（首次打开会与 R2 对齐一次） |
-| RSS/绝对链接域名不对 | 改 `apps/web/astro.config.mjs` 的 `site` 后重新构建部署；RSS 标题/描述取自 KV 里的站点设置 |
-| 本地 `wrangler` 命令报配置缺失 | 先 `pnpm wrangler:config`；`wrangler.jsonc` 是生成文件，不入库 |
-| wrangler 版本不一致/命令找不到 | 用仓库脚本（`pnpm ...`）而不是全局 `npx wrangler`；先 `pnpm install`，版本由 `pnpm-lock.yaml` 固定 |
-| 生成配置文件出现在 `git status` | 不应提交。仓库根 `.gitignore` 已忽略 `apps/web/wrangler.jsonc`；若该文件被历史提交跟踪，用 `git rm --cached apps/web/wrangler.jsonc` 停止跟踪 |
-| Windows 本地 `pnpm dev` 一启动就失败，日志是 `CreateDirectory: #5 拒绝访问`（`path = miniflare-email-store`） | 项目目录被打上了「低完整性级别」标签（常见于仓库在受限/沙箱环境里创建或安装依赖）：`workerd.exe` 会以低完整性运行，写不了 `%TEMP%`。在 PowerShell 里把仓库根目录重置为 Medium 完整性后重跑 `pnpm dev`：`icacls <仓库根目录> /setintegritylevel "(OI)(CI)M" /T /C /Q` |
+| `Deploy` / `Database Migrate` 在 `Check required secrets` 失败 | 检查仓库 Secret：`Database Migrate` 必填 `CLOUDFLARE_D1_DATABASE_ID`，`Deploy` 还需 `CLOUDFLARE_KV_SETTINGS_ID` |
+| 设置页保存后刷新丢失或始终显示默认值 | 检查 Worker 是否绑定 `SETTINGS` KV；本地可用 `wrangler kv key get site-settings:v1 --local --namespace-id <id>` 检查；生产核对 `CLOUDFLARE_KV_SETTINGS_ID` |
+| 旧版升级后站点设置恢复默认值 | 升级前未把 D1 `settings` 导入 KV；详见 [第 5.3 节](#53-旧站点设置迁移仅从-d1-settings-版本升级时需要) |
+| 本地复现 Deploy 构建失败 | `generate-wrangler.mjs` 读取的是 `D1_DATABASE_ID` / `KV_SETTINGS_ID`，而非 GitHub Secret 名称 `CLOUDFLARE_*` |
+| `wrangler deploy` 报 401/403 | 核对 `CLOUDFLARE_API_TOKEN` 权限、有效期与 `CLOUDFLARE_ACCOUNT_ID` |
+| D1 迁移提示找不到数据库 | 确认库名为 `myon-blog` 且 `CLOUDFLARE_D1_DATABASE_ID` 正确；请在 `apps/web` 目录下执行 `pnpm exec wrangler d1 migrations list myon-blog --remote` |
+| Cron 不触发 | 确认生成配置包含 `triggers.crons` 且已部署到生产（Cron 仅在生产 Worker 触发），在 Dashboard → Triggers 核对 |
+| 后台接口返回 401 | Access 模式：核对 `ACCESS_TEAM_DOMAIN` 与 `ACCESS_AUD` 成对配置且 AUD 来自保护 `/admin*` 的后台 Access 应用（见第 6 节）；令牌模式：核对 `x-admin-token` 与 `ADMIN_TOKEN` 一致 |
+| 后台接口返回 503 | Worker 未配置 Access 且未配置 `ADMIN_TOKEN`；在 Repository Secrets 补齐后重新部署 |
+| Bangumi 同步提示 `not_configured` | 缺少 `BANGUMI_ACCESS_TOKEN` 或 `BANGUMI_USERNAME`，补齐后重新部署 |
+| 图片 404 或上传后不可见 | 核对 `R2_BUCKET` 与真实桶名一致；媒体只从 R2 读取，后台 `/admin/media` 读取 D1 元数据并在首次打开时与 R2 对齐 |
+| RSS / 绝对链接域名不对 | 修改 `apps/web/astro.config.mjs` 的 `site` 并重新构建部署 |
+| 本地 `wrangler` 提示缺少配置 | 先在根目录执行 `pnpm wrangler:config` 生成 `apps/web/wrangler.jsonc` |
+| `apps/web/wrangler.jsonc` 出现在 `git status` | 根目录 `.gitignore` 已忽略该文件；若历史提交曾跟踪，执行一次 `git rm --cached apps/web/wrangler.jsonc` |
+| Windows 启动 `pnpm dev` 报 `CreateDirectory: #5 拒绝访问`（`miniflare-email-store`） | 目录被标记为低完整性级别导致 `workerd.exe` 无法写 `%TEMP%`；在 PowerShell 执行 `icacls <仓库根目录> /setintegritylevel "(OI)(CI)M" /T /C /Q` 后重试 |
+| Windows 本地跑 `pnpm test:e2e` 偶发 `Miniflare.dispatchFetch: fetch failed` | 默认高并发可能压垮本地单进程 Miniflare `workerd`；可降低并发执行 `pnpm --filter @myon/web test:e2e -- --workers=2` |
