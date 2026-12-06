@@ -88,6 +88,15 @@
 /* ---------- 删除确认 ---------- */
 .cfm-text{margin:2px 0 0;font-size:15px;line-height:1.85;color:var(--ink-80)}
 
+/* 只读简评展示 */
+.w-comment-read{margin:6px 0 0;font-family:var(--kai);font-size:14px;line-height:1.7;color:var(--pp-70);
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+
+/* 代理封面加载失败时的占位，避免破图 */
+.mini-frame.is-missing{position:relative}
+.mini-frame.is-missing::after{content:"NO COVER";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:var(--pp-55);text-align:center}
+
 /* 响应式 */
 @media (max-width:1240px){
   .chapter{right:300px;font-size:100px}
@@ -110,15 +119,8 @@
   .w-title{font-size:15px}
   .w-acts{flex-wrap:wrap}
   .w-btn{flex:1 1 auto;justify-content:center}
+  .w-input,.w-score,.w-type{height:34px}
+  .w-select{height:36px}
   .w-prog{gap:6px 8px}
   .w-bar{flex:1 1 100%;max-width:100%;order:-1}
 }
-
-/* 只读简评展示 */
-.w-comment-read{margin:6px 0 0;font-family:var(--kai);font-size:14px;line-height:1.7;color:var(--pp-70);
-  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
-
-/* 代理封面加载失败时的占位，避免破图 */
-.mini-frame.is-missing{position:relative}
-.mini-frame.is-missing::after{content:"NO COVER";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-  font-family:var(--mono);font-size:9px;letter-spacing:.06em;color:var(--pp-55);text-align:center}

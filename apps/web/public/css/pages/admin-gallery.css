@@ -109,24 +109,6 @@
 .recent-row .rn-date{color:var(--pp-55);white-space:nowrap}
 .recent-row:focus-visible{outline:2px solid var(--ppk);outline-offset:2px}
 
-/* ---------- 响应式 ---------- */
-@media (max-width:1240px){
-  .gal-body{grid-template-columns:1fr 286px}
-  .gal-grid{gap:12px}
-}
-@media (max-width:1100px){
-  .gal-body{grid-template-columns:1fr}
-  .gal-side{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
-  .gal-note{grid-column:1 / -1}
-}
-@media (max-width:900px){
-  .gal-grid{grid-template-columns:repeat(2,1fr)}
-  .gal-side{grid-template-columns:1fr}
-}
-@media (max-width:600px){
-  .gal-grid{grid-template-columns:1fr}
-}
-
 /* ==========================================================================
    真实 CRUD 追加：读取态 / 表单弹层
    ========================================================================== */
@@ -188,7 +170,22 @@
 .del-ok{background:var(--pink-deep);color:var(--pp)}
 .del-ok:hover{background:var(--ppk)}
 
-@media (max-width:760px){
+/* ---------- 响应式（后台断点：1240 / 1100 / 900 / 600） ---------- */
+@media (max-width:1240px){
+  .gal-body{grid-template-columns:1fr 286px}
+  .gal-grid{gap:12px}
+}
+@media (max-width:1100px){
+  .gal-body{grid-template-columns:1fr}
+  .gal-side{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+  .gal-note{grid-column:1 / -1}
+}
+@media (max-width:900px){
+  .gal-grid{grid-template-columns:repeat(2,1fr)}
+  .gal-side{grid-template-columns:1fr}
+}
+@media (max-width:600px){
+  .gal-grid{grid-template-columns:1fr}
   .gf-grid{grid-template-columns:1fr}
   .gf-f{flex-direction:column;align-items:flex-start}
   .gf-f .dlg-a{width:100%;justify-content:flex-end}

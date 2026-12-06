@@ -192,7 +192,17 @@
 
     function showList(filtered) {
       render(filtered ? undefined : "");
+      list.style.left = "";
+      list.style.right = "";
       list.hidden = false;
+      var rect = list.getBoundingClientRect();
+      if (rect.right > window.innerWidth - 12) {
+        list.style.left = "auto";
+        list.style.right = "0";
+      } else if (rect.left < 12) {
+        list.style.left = "0";
+        list.style.right = "auto";
+      }
       input.setAttribute("aria-expanded", "true");
       if (toggle) toggle.setAttribute("aria-expanded", "true");
     }

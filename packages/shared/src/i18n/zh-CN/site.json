@@ -71,10 +71,14 @@
     "emptyTools": "还没有登记工具。",
     "afterwordHeader": "AFTERWORD / 后记",
     "scrollCue": "本页还有内容 · 滚到底翻页 ↓",
+    "scrollCueHorizontal": "本页还有内容 ↓ · 左右滑动翻页",
     "pagerAria": "翻页",
     "hintScroll": "滚动 · 翻到下一页",
     "hintLast": "已到尾页 · 滚回封面",
-    "hintScrollMore": "本页还可向下滚 · 到底翻页"
+    "hintScrollMore": "本页还可向下滚 · 到底翻页",
+    "hintHorizontal": "左右滑动或 ← → 翻页",
+    "hintHorizontalLast": "已到尾页 · 右滑回上一页",
+    "hintHorizontalScrollMore": "向下滚动阅读 · 左右翻页"
   },
   "articles": {
     "title": "文章",

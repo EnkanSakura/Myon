@@ -152,7 +152,9 @@
 }
 .post-box {
   max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 32px);
   overflow: auto;
+  overscroll-behavior: contain;
 }
 .post-head {
   display: flex;
@@ -509,9 +511,66 @@
   }
   .post-md .md-panel {
     height: min(46vh, 420px);
+    height: min(46dvh, 420px);
   }
 }
 @media (max-width: 600px) {
+  .tbl-wrap {
+    overflow-x: visible;
+    padding-bottom: 0;
+  }
+  .tbl--articles {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  .tbl--articles colgroup,
+  .tbl--articles thead {
+    display: none;
+  }
+  .tbl--articles tbody {
+    display: block;
+  }
+  .tbl--articles tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 12px 4px;
+    border-bottom: 2px solid var(--pline-2);
+  }
+  .tbl--articles tbody tr[hidden] {
+    display: none;
+  }
+  .tbl--articles tbody td {
+    display: block;
+    border-bottom: 0;
+    padding: 0;
+    width: auto;
+  }
+  .tbl--articles .c-t {
+    flex: 1 1 100%;
+    padding-right: 0;
+    min-width: 0;
+  }
+  .tbl--articles .c-t a,
+  .tbl--articles .c-t .tlink {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .tbl--articles .c-time {
+    display: block;
+    font-size: 12px;
+  }
+  .tbl--articles .c-ops {
+    margin-left: auto;
+    padding-left: 0;
+  }
+  .tbl--articles .op {
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+  }
   .post-fields {
     grid-template-columns: 1fr;
   }

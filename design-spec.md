@@ -113,8 +113,8 @@
 - 新增间距以 **4px 为网格**：`4 / 8 / 12 / 16 / 24 / 32 / 48 / 64`。
 - 历史样式里仍有 `5 / 6 / 7 / 9 / 10 / 11 / 22` 等值（`design_audit` 会报 `spacing-grid`），
   属于 P2 技术债：**改到哪个文件就顺手收敛该文件**，不做全局一次性替换（会改变版式节奏）。
-- 壳层留白只用 `--pad`、`--topbar-h`、`--bottombar-h`；内容区必须预留两条浮栏的高度，
-  否则会被 fixed 顶栏/底栏遮住且滚不到。
+- 壳层留白只用 `--pad`、`--topbar-h`、`--bottombar-h` 与安全区变量 `--safe-top` / `--safe-right` / `--safe-bottom` / `--safe-left`；前后台页面统一声明 `viewport-fit=cover`，固定顶/底栏、`html` `scroll-padding-*`、整页 `.home` 视口高度与弹窗上限均使用动态视口单位 `dvh`（保留 `vh` 回退），避开刘海、手势条与移动端地址栏伸缩遮挡。
+- 前台内页顶部留白由 `.room` 统一承担 `calc(var(--topbar-h) + var(--safe-top))`，移动端（`≤760px`）`.room-head` 与 `.art-head` 只加局部上距 `20px`，避免双重 `--topbar-h` 空隙。
 
 ---
 
@@ -145,10 +145,11 @@
 ```
 内页（SiteLayout）
 ├─ .topbar（fixed，高 --topbar-h）
-│  ├─ .brand / .nav / .page-sticker / .topmeta
+│  ├─ 桌面横屏：.brand / .nav(.nav-menu) / .page-sticker / .theme-btn / .topmeta
+│  └─ 窄屏/竖屏：单行 .brand / .page-sticker / .theme-btn / .nav(.nav-toggle 靠右三横线按钮 → popover 二级菜单含主导航与 /admin)
 ├─ .room-head（页头：kicker + h1 + 右侧 .room-stats + 水印 .chapter；不再有 .sub）
 ├─ 页面内容（.wrap）
-└─ .sitebar（fixed，高 --bottombar-h：左格 / 中格备案号 / 右格 RSS + 邮箱）
+└─ .sitebar（fixed，高 --bottombar-h：单行三格 左格 / 中格备案号 / 右格 RSS + 邮箱；窄屏隐藏 .sb-tech/.sb-mail 保持单行）
 
 首页（index.astro）
 ├─ .topbar（同上）
@@ -158,8 +159,9 @@
 
 - 页头几何（唯一口径）：`padding-top: calc(var(--topbar-h) + 32px)`、`padding-bottom: 32px`、
   水印 `.chapter` 150px、导语 `.sub` 14px。
-- 首页第 2–6 页的 `.head.reveal` 可带一段说明（文案在 `packages/shared/src/i18n/zh-CN.json` 的 `home.pageNotes`，第 2/3/4/5/6 页各一项，空串不渲染）；
+- 首页第 2–6 页的 `.head.reveal` 可带一段说明（文案在 `packages/shared/src/i18n/zh-CN/home.json` / `site.json`，第 2/3/4/5/6 页各一项，空串不渲染）；
   第 3 页默认有文案，第 6 页留空时按工具数量生成默认文案；样式与 `.p3/.p6 .head p` 一致（14px、`var(--ink-62)`、窄栏宽）。
+- **首页七页交互口径**：桌面横屏（`>1100px` 且 `orientation: landscape`）保留透明度淡入淡出与纵向滚轮翻页；窄屏（`≤1100px`）或竖屏（`orientation: portrait`）统一切换为**横向翻页**（水平位移过渡 + 左右滑动 / 横向滚轮 / `←` `→` / 底栏 7 格页码器），纵向滚轮与上下滑动只负责面板自身阅读，不误触翻页；面板使用 `justify-content: flex-start` + `.inner { margin-block: auto }`，保证超高屏也能从顶部完整滚到结尾。
 - 统计条：`.room-stats` + `.stat-box`（`.is-pink` / `.is-ink` 两个变体）。
   **每页只突出一个指标**（`.is-pink`），其余保持纸色；`.is-ink` 用于需要反白的次要指标。
 - 底栏三段结构由 `SiteBar.astro` 渲染，页面只负责左格内容，中格/右格不要绕开组件自己拼。
@@ -168,13 +170,14 @@
 
 ## 7. 响应式
 
-| 端 | 断点 | 说明 |
+| 端 | 断点 / 媒体条件 | 说明 |
 | --- | --- | --- |
-| 前台 | **1100px / 760px** | 只允许这两档；`moments.css` 的 `min-width:761px` 是 760 的等价写法，允许 |
-| 后台 | **1100px / 900px / 600px** | 后台是独立控制台，三档各有职责：1100 收窄栏宽与栅格、900 侧栏折叠成顶部行、600 手机排布。与前台不同是**有意为之**（已定，不再是待决项） |
+| 前台 | **1100px / 760px** + **`orientation: portrait`** | 宽屏窄窗（`≤1100px`）与平板/桌面竖屏（`orientation: portrait`）下，顶栏保持单行并将主导航与后台入口收敛为靠右三横线按钮展开的二级菜单（`popover="auto"`），页脚隐藏次要项并保持单行排布，同时收敛多栏构图并把首页与展柜灯箱切为竖屏/横向翻页友好布局；`760px` 收紧单行顶底栏高度（`58px` / `48px`）与单列卡片；`moments.css` 的 `min-width:761px` 为 760 等价写法；公共组件与工具台对 `pointer: coarse` 补充触控热区 |
+| 后台 | **1240px / 1100px / 900px / 600px** + **`hover: none / pointer: coarse`** | 后台为独立控制台：1240 收窄右侧栏、1100 缩窄侧栏与栅格、900 侧栏折叠为顶部流式行、600 侧栏改单行横向可滚并把文章/工具宽表转为零横滚堆叠卡片；无悬停/粗指针设备下常驻媒体卡操作条与放大复选框 |
 
-- 断点必须写在各自文件末尾的「响应式」段，保持从宽到窄的顺序。
+- 断点必须写在各自文件末尾的「响应式」段，保持从宽到窄的顺序；面向竖屏或触控的能力查询放在末尾，不得被宽屏基础规则覆盖。
 - 同一文件里不要出现「600 在 760 之前」这种顺序颠倒，否则窄屏会反向覆盖。
+- 页面 CSS 不再重复覆写 `.room-head` / `.stat-box` / `.topmeta` / `.page-sticker` 等共享组件外观（全部收口至 `v2.css`）。
 
 ---
 
@@ -339,9 +342,10 @@ pnpm lint && pnpm check && pnpm test && pnpm build && pnpm deploy:dry && pnpm te
 | --- | --- | --- |
 | 浅色 | `?theme=light` | 纸底、墨字、粉底墨字、统计条、页头留白 |
 | 暗色 | `?theme=dark` | 反白组件（`.is-ink`、`.brand`、`.btn--ink`、`.moment--ink`）的字色 |
-| 宽度 1440 | — | 页头与水印、统计条一行是否放得下 |
-| 宽度 390 | — | 顶栏两行不换行、统计条换行、底栏两行、无横向滚动 |
-| 后台 | `/admin/*` | 开关（`.switch`）尺寸一致、空状态（`.empty`）不塌、分页（`.pager`）不断行、提示条（`.notice`）语气色正确 |
+| 宽度 1440×900 | — | 桌面横屏：页头与水印、统计条一行、首页纵向滚轮 + 透明度切页 |
+| 宽度 1080×1920 / 820×1180 | — | 桌面/平板竖屏：顶栏单行不溢出、靠右三横线按钮可展开二级菜单（含后台入口）、底栏单行且首页隐藏左侧页码器、首页保持 4/5 封面图与重叠关系（README 纸卡加宽无滚动完整展示/角标/双图装饰/拼贴尺寸受控）、首页横向翻页、灯箱上下堆叠、无横向滚动 |
+| 宽度 390×844 | — | 手机竖屏：顶栏单行（58px）且三横线菜单展开可点、安全区不遮挡、底栏单行（48px，首页隐藏左侧页码器）、首页保持同款 4/5 封面与无滚动完整展示的 README 纸卡叠加不越界、首页横向滑动翻页、正文表格不撑破、无横向滚动 |
+| 后台 | `/admin/*` | 开关（`.switch`）尺寸一致、空状态（`.empty`）不塌、分页（`.pager`）不断行、提示条（`.notice`）语气色正确；390 手机端导航单行横滚、文章/工具表卡片化、触控下媒体卡操作区可见 |
 
 ---
 
@@ -349,10 +353,14 @@ pnpm lint && pnpm check && pnpm test && pnpm build && pnpm deploy:dry && pnpm te
 
 | # | 取舍 | 结论 | 落地 |
 | --- | --- | --- | --- |
-| Q1 | 后台断点与前台不同 | 承认后台例外：前台 1100 / 760，后台 1100 / 900 / 600 | ✅ 已写进 §7 与 `AGENTS.md` 4.3 |
+| Q1 | 后台断点与前台不同 | 承认后台例外：前台 1100 / 760（+ `orientation: portrait`），后台 1240 / 1100 / 900 / 600 | ✅ 已写进 §7 与相关 CSS |
 | Q2 | 首页样式在 `index.astro` 的 `<style is:global>` | 抽成 `public/css/pages/home.css`，用 `<link>` 在原位置之后加载 | ✅ 已抽（256 行），层叠顺序不变 |
 | Q3 | 后台开关 / 空状态 / 分页 / 提示条重复实现 | 合并成 `admin.css` 的 4 套共享组件，连 JS 一起改 | ✅ 已合并（23 个文件），旧类名清零；API 见 §9.1 |
 | Q4 | 英文大写眉标 | 保留（设计语言的一部分） | ✅ §1 已写明；审计工具的该条提示视为误报 |
 | Q5 | 前台 + 后台半档字号 | 收敛成整数档 | ✅ 前台 37 处、后台 130 处清零 |
+| Q6 | 首页在移动端与竖屏下的翻页方式 | 保留七页同人志结构，仅在 `≤1100px` / `orientation: portrait` 改为横向翻页；桌面横屏保留纵向滚轮与透明度淡入淡出 | ✅ 已在 `home.css` + `index.astro` + `responsive.spec.ts` 落地 |
+| Q7 | 竖屏与触控适配范围 | 全覆盖手机 + 平板竖屏 + 桌面竖屏副屏，前后台同步适配，媒体卡与表格按触控/卡片化处理 | ✅ 已更新 `v2.css`、`admin.css`、各页面 CSS 与 `design-spec.md` |
+| Q8 | 竖屏/窄屏顶底栏一行排不下 | `(max-width: 1100px), (orientation: portrait)` 起顶栏保持单行，靠右三横线按钮通过 `popover="auto"`（附降级）展开含 `/admin` 的二级导航；底栏隐藏 `.sb-tech` / `.sb-mail` / `.hint` 及首页左侧 `.sb-left` / `.pager`，确保单行排布 | ✅ 已在 `SiteLayout.astro`、`index.astro`、`site.js`、`v2.css`、`home.css` 与 `responsive.spec.ts` 落地 |
+| Q9 | 竖屏下首页图片大小与叠加关系 | 竖屏/窄屏在保证视口不溢出的前提下收敛 `.p1 .frame-wrap` / `.p2 .side` / `.p4 .collage` 尺寸，保留封面 `4/5` 比例、`.about-card` 加宽取消裁切并在无滚动条下完整显示内容，同步保留角标贴纸、文章双图叠加与展柜拼贴层次 | ✅ 已在 `home.css` 与 `responsive.spec.ts` 落地 |
 
 新的待办与取舍见 §12.4；新增组件前先读 §5（组件归属规则）与 §9.1（后台共享组件）。

@@ -9,7 +9,9 @@
     "bangumi": "追番",
     "tools": "工具",
     "admin": "后台",
-    "open": "营业中"
+    "open": "营业中",
+    "menuOpen": "展开导航菜单",
+    "menuClose": "收起导航菜单"
   },
   "footer": {
     "ariaLabel": "页脚",

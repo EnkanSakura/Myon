@@ -61,7 +61,7 @@
    .dlg-note / .dlg-f / .p-btn；这里只排布局并补本页新组件）
    ========================================================================== */
 .moment-dlg{width:680px}
-.moment-box{max-height:calc(100vh - 48px);overflow:auto;overscroll-behavior:contain}
+.moment-box{max-height:calc(100vh - 48px);max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain}
 
 /* 弹窗内提示条：模态层之下的页面级 .notice 会被挡住，这里单独一条纸底提示 */
 .moment-banner{
@@ -185,4 +185,7 @@
   .moment-attach-row{grid-template-columns:48px minmax(0,1fr) 108px;gap:6px}
   .moment-attach-row img{width:48px;height:36px}
   .moment-attach-remove{grid-column:2 / -1;justify-self:end}
+}
+@media (pointer:coarse){
+  .nr-act{min-height:34px;padding:4px 9px}
 }

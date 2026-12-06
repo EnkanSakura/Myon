@@ -140,7 +140,7 @@ body.is-row-dragging{user-select:none;cursor:grabbing}
   .sp--wide{grid-column:auto}
   .set-cat-note{display:none}
 }
-@media (max-width:760px){
+@media (max-width:900px){
   .color-row{flex-wrap:wrap}
   .fld .color-text{flex:1 1 100%;order:3}
   .hf-head .hf-note{display:none}
@@ -153,6 +153,7 @@ body.is-row-dragging{user-select:none;cursor:grabbing}
     font-family:var(--mono);font-size:12px;letter-spacing:.1em;color:var(--pp-55);
   }
   .row-actions{justify-content:flex-start}
+  .row-move{width:34px}
   .row-actions .row-del{width:auto;flex:1}
 }
 @media (max-width:600px){

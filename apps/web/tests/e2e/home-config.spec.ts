@@ -154,7 +154,9 @@ test.describe('首页封面配置', () => {
 // 自定义 pageNotes 的渲染路径由 packages/back/tests/unit/site.test.ts（toPublicSiteSettings）
 // 与 admin-settings.spec.ts（保存 payload）覆盖；e2e 不写全局 KV，避免并行用例读到中间态。
 test.describe('窄屏翻页', () => {
-  test('内容高于一屏时先滚动，滚到底才翻页', async ({ page }) => {
+  test('窄屏改为横向翻页：纵向滚轮只滚动本页，横向滚轮与方向键可翻页', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 700 });
     await page.goto('/?p=0');
 
@@ -174,11 +176,21 @@ test.describe('窄屏翻页', () => {
       .toBeGreaterThan(0);
     await expect(page.locator('#pageSticker')).toContainText('PAGE 01');
 
+    // 即使已经滚到页面底部，继续纵向滚轮也不会误翻页
     await active.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
     await page.mouse.wheel(0, 320);
+    await expect(page.locator('#pageSticker')).toContainText('PAGE 01');
+
+    // 横向滚轮或方向键触发横向翻页
+    await page.mouse.wheel(320, 0);
     await expect(page.locator('#pageSticker')).toContainText('PAGE 02');
+
+    // 等待 0.46s 切页节流释放后再用方向键翻回第一页
+    await page.waitForTimeout(500);
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('#pageSticker')).toContainText('PAGE 01');
   });
 
   test('桌面高度足够时不出现“本页还有内容”提示', async ({ page }) => {

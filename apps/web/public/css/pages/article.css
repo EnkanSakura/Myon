@@ -96,35 +96,6 @@
 .art-missing-back{margin-top:28px}
 .art-missing-link{font-weight:900;border-bottom:3px solid var(--ink);transition:color .14s var(--ease),border-color .14s var(--ease)}
 .art-missing-link:hover{color:var(--pink-deep);border-color:var(--pink)}
-@media (max-width:1100px){
-  .art-layout{grid-template-columns:minmax(0,1fr);gap:0}
-  .toc{position:static;margin-top:36px;padding:0;display:grid;grid-template-columns:1fr 1fr}
-  .toc .tc,.toc ol,.toc .pct{grid-column:1/3}
-  .toc ol{display:grid;grid-template-columns:1fr 1fr;column-gap:10px}
-}
-@media (max-width:760px){
-  .art-missing{padding:80px 0 72px}
-  .art-head{padding-top:calc(var(--topbar-h) + 18px)}
-  .art-head .chapter{font-size:96px;top:var(--topbar-h);opacity:.2}
-  .art-head h1{font-size:23px;line-height:1.5;letter-spacing:-.03em}
-  .art-head .dek{font-size:15px}
-  .art-layout{padding-top:30px}
-  .body{font-size:16px;line-height:1.95}
-  .body > p:first-of-type{font-size:17px}
-  .body h2{font-size:23px;margin-top:40px}
-  .body h4{font-size:16px;margin-top:24px}
-  .body h5{font-size:14px;margin-top:20px}
-  .body h6{font-size:13px;margin-top:16px}
-  .code pre{font-size:12px}
-  .pull p{font-size:18px}
-  .diagram{grid-template-columns:1fr;padding:14px}
-  .diagram .arr{display:none}
-  .diagram .split{grid-template-columns:1fr}
-  .art-end{grid-template-columns:1fr}
-  .art-end .r{text-align:left;align-items:flex-start}
-  .fig figcaption{flex-direction:column;gap:2px}
-}
-
 /* Markdown 正文补充：D1 里的 Markdown 渲染出的元素，设计稿没有覆盖到 */
 /* 有序列表：v2.css 的全局 reset 去掉了编号，正文里恢复数字编号，标记用 mono + 深粉 */
 .body ol{margin:0 0 24px;padding-left:32px;list-style:decimal}
@@ -152,3 +123,43 @@
 .body code{font-family:var(--mono);font-size:.9em;background:var(--pink-wash);border:2px solid var(--ink);padding:1px 5px}
 /* 代码块里的 code 不要再套行内代码的粉底和细框 */
 .body pre code{background:none;border:0;padding:0;font-size:inherit;color:inherit}
+
+/* ---------- 响应式 ---------- */
+@media (max-width:1100px), (orientation:portrait){
+  .art-layout{grid-template-columns:minmax(0,1fr);gap:0}
+  .toc{position:static;margin-top:36px;padding:0;display:grid;grid-template-columns:1fr 1fr}
+  .toc .tc,.toc ol,.toc .pct{grid-column:1/3}
+  .toc ol{display:grid;grid-template-columns:1fr 1fr;column-gap:10px}
+}
+@media (max-width:760px){
+  .art-missing{padding:48px 0 60px}
+  .art-head{padding-top:20px;padding-bottom:24px}
+  .art-head .chapter{font-size:84px;top:6px;opacity:.2}
+  .art-head h1{font-size:23px;line-height:1.5;letter-spacing:-.03em}
+  .art-head .dek{font-size:15px}
+  .byline .tag{margin-left:0}
+  .art-layout{padding-top:26px}
+  .toc{grid-template-columns:1fr}
+  .toc .tc,.toc ol,.toc .pct{grid-column:1}
+  .toc ol{grid-template-columns:1fr}
+  .body{font-size:16px;line-height:1.95}
+  .body > p:first-of-type{font-size:17px}
+  .body h2{font-size:23px;margin-top:40px;flex-wrap:wrap;gap:8px}
+  .body h4{font-size:16px;margin-top:24px}
+  .body h5{font-size:14px;margin-top:20px}
+  .body h6{font-size:13px;margin-top:16px}
+  .body table{display:block;width:max-content;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .body blockquote{padding:14px 16px;border-left-width:7px}
+  .code pre{font-size:12px;padding:12px 14px}
+  .pull{padding:18px 18px 16px}
+  .pull p,.pull cite{padding-left:26px}
+  .pull p{font-size:18px}
+  .diagram{grid-template-columns:1fr;padding:14px}
+  .diagram .arr{display:none}
+  .diagram .split{grid-template-columns:1fr}
+  .art-end{grid-template-columns:1fr}
+  .art-end .r{text-align:left;align-items:flex-start}
+  .backline{flex-wrap:wrap;gap:8px 14px}
+  .fig figcaption{flex-direction:column;gap:2px}
+  .art-toast{bottom:calc(var(--bottombar-h) + var(--safe-bottom) + 12px);max-width:calc(100vw - 32px)}
+}

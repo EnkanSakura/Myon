@@ -7,7 +7,7 @@
 body.admin :focus-visible{outline:3px solid var(--ppk);outline-offset:3px}
 
 /* 页面布局：两栏撑满视口下的剩余高度；窄屏改成上下堆叠 */
-.about-md{margin-top:18px;height:clamp(460px,calc(100vh - 300px),640px)}
+.about-md{margin-top:18px;height:clamp(460px,calc(100vh - 300px),640px);height:clamp(460px,calc(100dvh - 300px),640px)}
 .about-md .md-panel{height:100%}
 
 /* 预览：深色台面上的一张纸卡（外观沿用首页 01 封面关于卡） */
@@ -74,7 +74,7 @@ body.admin :focus-visible{outline:3px solid var(--ppk);outline-offset:3px}
 
 @media (max-width:1100px){
   .about-md{grid-template-columns:1fr;height:auto}
-  .about-md .md-panel{height:clamp(360px,52vh,520px)}
+  .about-md .md-panel{height:clamp(340px,52vh,520px);height:clamp(340px,50dvh,520px)}
 }
 @media (max-width:600px){
   .about-card{padding:12px 13px 14px;box-shadow:6px 6px 0 var(--ppk-deep)}

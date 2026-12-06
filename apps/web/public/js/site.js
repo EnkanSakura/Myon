@@ -86,6 +86,88 @@
     paint();
   }
 
+  /* 窄屏与竖屏顶栏：靠右三横线按钮切换导航菜单（优先使用原生 Popover） */
+  function initNavMenu(){
+    var btn = document.querySelector('.topbar .nav-toggle');
+    var menu = document.getElementById('siteNavMenu');
+    if(!btn || !menu) return;
+
+    var collapsedMq = window.matchMedia
+      ? window.matchMedia('(max-width: 1100px), (orientation: portrait)')
+      : null;
+    var supportsPopover = typeof HTMLElement !== 'undefined'
+      && 'popover' in HTMLElement.prototype
+      && typeof menu.showPopover === 'function';
+
+    function isPopoverOpen(){
+      try { return !!(menu.matches && menu.matches(':popover-open')); } catch(e){ return false; }
+    }
+
+    function setExpanded(open){
+      var isOpen = !!open;
+      btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      btn.setAttribute('aria-label', T(isOpen ? 'common.nav.menuClose' : 'common.nav.menuOpen'));
+      btn.classList.toggle('is-open', isOpen);
+      menu.classList.toggle('is-open', isOpen);
+    }
+
+    function closeMenu(){
+      if(supportsPopover && menu.hasAttribute('popover') && isPopoverOpen()){
+        try { menu.hidePopover(); } catch(e){}
+      }
+      setExpanded(false);
+    }
+
+    function syncMode(){
+      var collapsed = !!(collapsedMq && collapsedMq.matches);
+      if(collapsed){
+        if(supportsPopover && !menu.hasAttribute('popover')){
+          menu.setAttribute('popover', 'auto');
+        }
+        setExpanded(supportsPopover ? isPopoverOpen() : menu.classList.contains('is-open'));
+      } else {
+        closeMenu();
+        if(menu.hasAttribute('popover')) menu.removeAttribute('popover');
+      }
+    }
+
+    if(supportsPopover){
+      menu.addEventListener('toggle', function(event){
+        if(collapsedMq && !collapsedMq.matches){
+          setExpanded(false);
+          return;
+        }
+        setExpanded(event.newState === 'open');
+      });
+    } else {
+      btn.addEventListener('click', function(){
+        if(collapsedMq && !collapsedMq.matches) return;
+        setExpanded(!menu.classList.contains('is-open'));
+      });
+      document.addEventListener('click', function(event){
+        if(!menu.classList.contains('is-open')) return;
+        if(menu.contains(event.target) || btn.contains(event.target)) return;
+        setExpanded(false);
+      });
+      document.addEventListener('keydown', function(event){
+        if(event.key !== 'Escape' || !menu.classList.contains('is-open')) return;
+        setExpanded(false);
+        btn.focus();
+      });
+    }
+
+    menu.addEventListener('click', function(event){
+      var link = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+      if(link) closeMenu();
+    });
+
+    if(collapsedMq){
+      if(collapsedMq.addEventListener) collapsedMq.addEventListener('change', syncMode);
+      else if(collapsedMq.addListener) collapsedMq.addListener(syncMode);
+    }
+    syncMode();
+  }
+
   /* 首页封面「关于」纸卡由服务端渲染成 HTML，这里只补入场动画的序号。 */
   function staggerAbout(){
     var el = document.getElementById('aboutBody');
@@ -181,9 +263,9 @@
   }
 
   if(document.readyState === 'loading'){
-    document.addEventListener('DOMContentLoaded', function(){ initTheme(); addToggle(); staggerAbout(); enhanceRepoCards(); });
+    document.addEventListener('DOMContentLoaded', function(){ initTheme(); addToggle(); initNavMenu(); staggerAbout(); enhanceRepoCards(); });
   } else {
-    initTheme(); addToggle(); staggerAbout(); enhanceRepoCards();
+    initTheme(); addToggle(); initNavMenu(); staggerAbout(); enhanceRepoCards();
   }
 
   /* 媒体只从 R2 读取：对象缺失时不要显示破图图标，让相框保留纸面。 */

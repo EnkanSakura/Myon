@@ -47,7 +47,7 @@ const nav = [
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{pageTitle}</title>
     <meta name="description" content={site.description} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -80,13 +80,51 @@ const nav = [
         <b>{site.name.toUpperCase()}</b><span>{site.subtitle} / {new Date().getFullYear()}</span>
       </a>
       <nav class="nav" aria-label={t('common.nav.mainLabel')}>
-        {
-          nav.map((item) => (
-            <a href={item.href} aria-current={item.id === active ? 'page' : undefined}>
-              {item.label}
-            </a>
-          ))
-        }
+        <button
+          class="nav-toggle"
+          type="button"
+          popovertarget="siteNavMenu"
+          popovertargetaction="toggle"
+          aria-controls="siteNavMenu"
+          aria-expanded="false"
+          aria-label={t('common.nav.menuOpen')}
+        >
+          <svg
+            class="nav-toggle-ico"
+            viewBox="0 0 20 20"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="square"
+          >
+            <g class="ic-menu">
+              <path d="M3 5h14" />
+              <path d="M3 10h14" />
+              <path d="M3 15h14" />
+            </g>
+            <g class="ic-close">
+              <path d="M4.5 4.5l11 11" />
+              <path d="M15.5 4.5l-11 11" />
+            </g>
+          </svg>
+        </button>
+        <div class="nav-menu" id="siteNavMenu">
+          {
+            nav.map((item) => (
+              <a href={item.href} aria-current={item.id === active ? 'page' : undefined}>
+                {item.label}
+              </a>
+            ))
+          }
+          <a class="nav-admin" href="/admin">
+            <span>{t('common.nav.admin')}</span>
+            <span class="nav-admin-meta">
+              <i class="lamp" aria-hidden="true" />
+              {t('common.nav.open')}
+            </span>
+          </a>
+        </div>
       </nav>
       <div class="page-sticker">{sticker}</div>
       <div class="topmeta">

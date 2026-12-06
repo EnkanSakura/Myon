@@ -63,7 +63,7 @@
 /* ==========================================================================
    弹层：工具表单（白纸 + 墨框 + 硬阴影，复用 admin.css 的 .dlg / .p-in）
    ========================================================================== */
-.tool-dlg{width:680px;max-height:calc(100vh - 24px);overflow-y:auto;padding:10px}
+.tool-dlg{width:680px;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;padding:10px}
 .tool-box{padding-bottom:16px}
 
 .tool-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
@@ -118,8 +118,22 @@
   .tf--pos{max-width:none}
 }
 @media (max-width:600px){
+  .tbl-wrap{overflow-x:visible;padding-bottom:0}
+  .tools-tbl{display:block;min-width:0;width:100%}
+  .tools-tbl colgroup,.tools-tbl thead{display:none}
+  .tools-tbl tbody{display:block}
+  .tools-tbl tbody tr.trow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 4px;border-bottom:2px solid var(--pline-2)}
+  .tools-tbl tbody tr[hidden]{display:none}
+  .tools-tbl tbody td{display:block;border-bottom:0;padding:0;width:auto}
   .tools-tbl .c-no{display:none}
-  .switch-label{display:none}
+  .tools-tbl .c-t{flex:1 1 100%;padding-right:0;min-width:0}
+  .tools-tbl .t-desc,.tools-tbl .t-slug{white-space:normal;overflow-wrap:anywhere}
+  .tools-tbl .c-kind{flex:1 1 100%;width:auto;padding-right:0}
+  .tools-tbl .kind-text{white-space:normal}
+  .tools-tbl .c-sw{width:auto;padding-left:0}
+  .tools-tbl .switch-label{display:inline}
+  .tools-tbl .c-ops{width:auto;margin-left:auto;padding-left:0}
+  .tools-tbl .op{min-height:32px;display:inline-flex;align-items:center}
   .t-name{font-size:13px}
-  .toast{left:14px;right:14px}
+  .toast{left:max(14px,var(--safe-left));right:max(14px,var(--safe-right))}
 }

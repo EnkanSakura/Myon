@@ -151,6 +151,26 @@
     if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
   });
+  var lbTouchX = null, lbTouchY = null;
+  dlg.addEventListener('touchstart', function (e) {
+    if (!e.touches || e.touches.length !== 1) { lbTouchX = null; lbTouchY = null; return; }
+    lbTouchX = e.touches[0].clientX;
+    lbTouchY = e.touches[0].clientY;
+  }, { passive: true });
+  dlg.addEventListener('touchcancel', function () {
+    lbTouchX = null; lbTouchY = null;
+  }, { passive: true });
+  dlg.addEventListener('touchend', function (e) {
+    if (lbTouchX === null || lbTouchY === null) return;
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) { lbTouchX = null; lbTouchY = null; return; }
+    var dx = lbTouchX - t.clientX;
+    var dy = lbTouchY - t.clientY;
+    lbTouchX = null; lbTouchY = null;
+    if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      go(dx > 0 ? 1 : -1);
+    }
+  }, { passive: true });
   dlg.addEventListener('close', function () {
     if (last) last.focus();
   });
