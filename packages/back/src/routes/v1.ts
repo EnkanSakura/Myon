@@ -8,7 +8,6 @@ import {
   toPublicSiteSettings,
 } from '@myon/shared';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
-import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { requireAdmin } from '../auth';
 import { isBangumiSubjectType } from '../bangumi';
@@ -37,6 +36,7 @@ import { readTraffic } from '../traffic';
 import type { AppBindings } from '../types';
 import admin from './v1/admin';
 import toolWorkbench from './v1/tools-workbench';
+import { validationError } from './validation';
 
 /**
  * v1 契约。挂载在 `apiBasePath`（/api/v1）下。
@@ -46,22 +46,6 @@ import toolWorkbench from './v1/tools-workbench';
  * 旧版本可能长期在线上。
  */
 const v1 = new Hono<{ Bindings: AppBindings }>();
-
-function validationError(
-  c: Context<{ Bindings: AppBindings }>,
-  error: { issues: Array<{ path: PropertyKey[]; message: string }> },
-) {
-  return c.json(
-    {
-      error: 'validation_failed',
-      issues: error.issues.map((issue) => ({
-        path: issue.path.map(String).join('.'),
-        message: issue.message,
-      })),
-    },
-    400,
-  );
-}
 
 /** 文章与动态的分类统计，/categories 与 /stats 共用。 */
 async function readCategoryCounts(client: ReturnType<typeof getDb>) {

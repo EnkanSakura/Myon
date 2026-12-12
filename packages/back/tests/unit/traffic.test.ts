@@ -42,6 +42,8 @@ describe('shouldTrackRequest', () => {
       '/admin/articles',
       '/favicon.svg',
       '/rss.xml',
+      '/robots.txt',
+      '/sitemap.xml',
     ]) {
       expect(shouldTrackRequest(page(path))).toBe(false);
     }

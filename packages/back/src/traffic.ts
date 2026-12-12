@@ -1,4 +1,9 @@
 import type { TrafficDay, TrafficSummary } from '@myon/shared';
+import {
+  ADMIN_PATH_PATTERN,
+  FEED_AND_META_PATH_PATTERNS,
+  STATIC_AND_API_PATH_PATTERNS,
+} from './site';
 
 /**
  * 访问统计：Worker 入口调用 `recordPageView` 写明细，后台总览调用 `readTraffic`
@@ -12,16 +17,10 @@ const MAX_PATH_LENGTH = 300;
 const SITE_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 /** 这些路径不算「访客打开了页面」。 */
-const SKIP_PATH_PATTERNS = [
-  /^\/api\//,
-  /^\/_astro\//,
-  /^\/assets\//,
-  /^\/media\//,
-  /^\/css\//,
-  /^\/js\//,
-  /^\/admin(?:\/|$)/,
-  /^\/favicon(?:\.ico|\.svg)?$/,
-  /^\/rss\.xml$/,
+const SKIP_PATH_PATTERNS: readonly RegExp[] = [
+  ADMIN_PATH_PATTERN,
+  ...STATIC_AND_API_PATH_PATTERNS,
+  ...FEED_AND_META_PATH_PATTERNS,
 ];
 
 /** 只记录浏览器直接打开的 HTML 页面（GET + Accept: text/html），并排除预取。 */

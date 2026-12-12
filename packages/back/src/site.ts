@@ -40,9 +40,8 @@ export async function bumpHtmlCacheEpoch(
   return next;
 }
 
-/** 不进入公开页面边缘缓存的路径：后台、API、静态资产与媒体。 */
-const EDGE_CACHE_BYPASS_PATTERNS: RegExp[] = [
-  /^\/admin(?:\/|$)/,
+/** 静态资源与 API 路径：不属于前台/后台 HTML 页面。 */
+export const STATIC_AND_API_PATH_PATTERNS: readonly RegExp[] = [
   /^\/api(?:\/|$)/,
   /^\/_astro\//,
   /^\/css\//,
@@ -50,6 +49,22 @@ const EDGE_CACHE_BYPASS_PATTERNS: RegExp[] = [
   /^\/assets\//,
   /^\/media\//,
   /^\/favicon(?:\.ico|\.svg)?$/,
+];
+
+/** 订阅与搜索引擎元数据路径：可走边缘缓存，但不被维护模式拦截，也不计入访问量或加载站点设置中间件。 */
+export const FEED_AND_META_PATH_PATTERNS: readonly RegExp[] = [
+  /^\/rss\.xml$/,
+  /^\/robots\.txt$/,
+  /^\/sitemap\.xml$/,
+];
+
+/** 后台页面路径：需要站点设置中间件，但不进入边缘缓存、维护模式与访问统计。 */
+export const ADMIN_PATH_PATTERN = /^\/admin(?:\/|$)/;
+
+/** 不进入公开页面边缘缓存的路径：后台、API、静态资产与媒体。 */
+const EDGE_CACHE_BYPASS_PATTERNS: readonly RegExp[] = [
+  ADMIN_PATH_PATTERN,
+  ...STATIC_AND_API_PATH_PATTERNS,
 ];
 
 /** 判断请求是否允许读写 Workers 边缘页面缓存（仅限未鉴权的公开 GET 请求）。 */
@@ -176,19 +191,11 @@ export function sanitizeFooterHtml(value: string): string {
   });
 }
 
-/** 维护模式不拦的路径：后台、API 与静态资源，维护页自己也要能加载。 */
-const MAINTENANCE_BYPASS_PATTERNS: RegExp[] = [
-  /^\/admin(?:\/|$)/,
-  /^\/api(?:\/|$)/,
-  /^\/_astro\//,
-  /^\/css\//,
-  /^\/js\//,
-  /^\/assets\//,
-  /^\/media\//,
-  /^\/favicon(?:\.ico|\.svg)?$/,
-  /^\/rss\.xml$/,
-  /^\/robots\.txt$/,
-  /^\/sitemap\.xml$/,
+/** 维护模式不拦的路径：后台、API、静态资源与订阅/元数据，维护页自己也要能加载。 */
+const MAINTENANCE_BYPASS_PATTERNS: readonly RegExp[] = [
+  ADMIN_PATH_PATTERN,
+  ...STATIC_AND_API_PATH_PATTERNS,
+  ...FEED_AND_META_PATH_PATTERNS,
 ];
 
 /**

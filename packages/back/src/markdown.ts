@@ -1,4 +1,8 @@
-import { defaultMediaImageSize, mediaImageQuality } from '@myon/shared';
+import {
+  defaultMediaImageSize,
+  mediaImageQuality,
+  type TocEntry,
+} from '@myon/shared';
 import katex from 'katex';
 import { marked } from 'marked';
 import sanitizeHtml from 'sanitize-html';
@@ -84,12 +88,7 @@ const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
   },
 };
 
-export interface TocEntry {
-  /** 注入到 h2 上的锚点 id，形如 s1 / s2。 */
-  id: string;
-  /** 去标签后的标题文字，供目录直接渲染。 */
-  label: string;
-}
+export type { TocEntry };
 
 const ALERT_LABELS: Record<string, string> = {
   NOTE: '注意',

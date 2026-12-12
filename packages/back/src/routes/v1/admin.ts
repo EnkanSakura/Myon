@@ -51,6 +51,7 @@ import {
 import { readSiteSettings, writeSiteSettings } from '../../site';
 import { readTraffic } from '../../traffic';
 import type { AppBindings } from '../../types';
+import { validationError } from '../validation';
 
 /** 后台接口：挂在 /api/v1/admin 下，整组需要管理员身份。 */
 const admin = new Hono<{ Bindings: AppBindings }>();
@@ -81,22 +82,6 @@ async function readJson(c: Ctx): Promise<unknown | undefined> {
   } catch {
     return undefined;
   }
-}
-
-function validationError(
-  c: Ctx,
-  error: { issues: Array<{ path: PropertyKey[]; message: string }> },
-) {
-  return c.json(
-    {
-      error: 'validation_failed',
-      issues: error.issues.map((issue) => ({
-        path: issue.path.map(String).join('.'),
-        message: issue.message,
-      })),
-    },
-    400,
-  );
 }
 
 function estimateReadingMinutes(markdown: string): number {

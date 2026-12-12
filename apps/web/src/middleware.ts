@@ -1,18 +1,14 @@
 import { defineMiddleware } from 'astro:middleware';
+import {
+  FEED_AND_META_PATH_PATTERNS,
+  STATIC_AND_API_PATH_PATTERNS,
+} from '@myon/back/site';
 import { loadPublicSiteSettings } from './lib/site';
 
 /** 这些路径不需要站点设置：API 自身、静态资源、媒体、RSS 与站点地图。 */
-const SKIP = [
-  /^\/api\//,
-  /^\/_astro\//,
-  /^\/css\//,
-  /^\/js\//,
-  /^\/assets\//,
-  /^\/media\//,
-  /^\/favicon(?:\.ico|\.svg)?$/,
-  /^\/rss\.xml$/,
-  /^\/robots\.txt$/,
-  /^\/sitemap\.xml$/,
+const SKIP: readonly RegExp[] = [
+  ...STATIC_AND_API_PATH_PATTERNS,
+  ...FEED_AND_META_PATH_PATTERNS,
 ];
 
 export const onRequest = defineMiddleware(async (context, next) => {
