@@ -6,7 +6,6 @@
   }
 
   /* ---------------- 维护模式：真实开关 ---------------- */
-  var TOKEN_KEY = "myon-admin-token";
   var pageEl = document.querySelector(".page[data-settings-api]");
   var SETTINGS_API = pageEl ? pageEl.getAttribute("data-settings-api") || "" : "";
   var TRAFFIC_API = pageEl ? pageEl.getAttribute("data-traffic-api") || "" : "";
@@ -17,24 +16,18 @@
   var maintV = document.getElementById("maintV");
   var sideLamp = document.getElementById("sideLamp");
   var sideLampText = document.getElementById("sideLampText");
-  var toastEl = document.getElementById("toast");
   var maintBusy = false;
-  var toastTimer = null;
 
   function toast(text) {
-    if (!toastEl) return;
-    toastEl.textContent = text;
-    toastEl.classList.add("is-on");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toastEl.classList.remove("is-on"); }, 3200);
+    if (window.MyonAdminToken) window.MyonAdminToken.toast(text);
   }
 
   function readToken() {
-    try { return (localStorage.getItem(TOKEN_KEY) || "").trim(); } catch (e) { return ""; }
+    return window.MyonAdminToken ? window.MyonAdminToken.read() : "";
   }
 
   function isAccessAuth() {
-    return document.body.getAttribute("data-auth-mode") === "access";
+    return !!(window.MyonAdminToken && window.MyonAdminToken.isAccessMode());
   }
 
   /** 页面里的开关、侧栏状态都按同一份真实状态绘制。 */

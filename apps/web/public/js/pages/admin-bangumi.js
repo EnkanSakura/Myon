@@ -10,7 +10,6 @@
     return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
   }
 
-  var TOKEN_KEY = "myon-admin-token";
   var STATUS = {
     watching: T("admin.bangumi.status.watching"),
     watched: T("admin.bangumi.status.watched"),
@@ -34,7 +33,6 @@
   var syncBtn = document.getElementById("syncMain");
   var syncLabel = document.getElementById("syncMainLabel");
   var exportBtn = document.getElementById("exportBtn");
-  var toastEl = document.getElementById("toast");
   var typeChips = document.querySelectorAll(".filterbar .chip[data-type]");
   var clearBtn = document.getElementById("clearFilters");
 
@@ -44,7 +42,6 @@
     loading: false,
     syncing: false
   };
-  var toastTimer = null;
 
   function $(id) { return document.getElementById(id); }
   function el(tag, className, text) {
@@ -58,9 +55,6 @@
     if (node) node.textContent = text;
   }
   function pad2(n) { return String(n).padStart(2, "0"); }
-  function readToken() {
-    try { return (localStorage.getItem(TOKEN_KEY) || "").trim(); } catch (e) { return ""; }
-  }
 
   function formatDate(value) {
     if (!value) return "—";
@@ -145,13 +139,7 @@
   }
 
   function toast(text) {
-    if (!toastEl) return;
-    toastEl.textContent = text;
-    toastEl.classList.add("is-on");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () {
-      toastEl.classList.remove("is-on");
-    }, 2600);
+    if (window.MyonAdminToken) window.MyonAdminToken.toast(text, 2600);
   }
 
   function readJson(response) {
@@ -331,14 +319,11 @@
     });
   }
 
-  function isAccessAuth() {
-    return !!(document.body && document.body.getAttribute("data-auth-mode") === "access");
-  }
-
   function syncBangumi() {
     if (state.syncing) return;
-    var token = readToken();
-    if (!token && !isAccessAuth()) {
+    var auth = window.MyonAdminToken;
+    var token = auth ? auth.read() : "";
+    if (!token && !(auth && auth.isAccessMode())) {
       toast(T("admin.bangumi.syncNeedToken"));
       return;
     }

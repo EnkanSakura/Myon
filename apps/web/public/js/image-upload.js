@@ -12,7 +12,6 @@
     return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
   }
 
-  var TOKEN_KEY = "myon-admin-token";
   var WEBP_QUALITY = 0.85;
   var MAX_SIDE = 2560;
   var MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
@@ -24,14 +23,6 @@
     gif_too_large: T("common.image.uploadErrors.gif_too_large"),
     gif_webp_too_large: T("common.image.uploadErrors.gif_webp_too_large")
   };
-
-  function readToken() {
-    try {
-      return (localStorage.getItem(TOKEN_KEY) || "").trim();
-    } catch (error) {
-      return "";
-    }
-  }
 
   function extensionOf(name) {
     var match = /\.([a-z0-9]+)$/i.exec(name || "");
@@ -138,13 +129,10 @@
     });
   }
 
-  function isAccessAuth() {
-    return !!(document.body && document.body.getAttribute("data-auth-mode") === "access");
-  }
-
   function gifToWebp(file, gifApi) {
-    var token = readToken();
-    if (!token && !isAccessAuth()) {
+    var auth = window.MyonAdminToken;
+    var token = auth ? auth.read() : "";
+    if (!token && !(auth && auth.isAccessMode())) {
       return Promise.reject(new Error(T("common.image.uploadErrors.needToken")));
     }
     if (!gifApi) {

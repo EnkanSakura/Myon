@@ -34,14 +34,13 @@
      尺寸档位来自页面 data-image-sizes（@myon/shared 的 mediaImageSizes），
      不传 sizes 时整条尺寸栏隐藏，行为与旧版一致（设置页 / 关于页）。
      图片处理复用 /js/image-upload.js（MyonImageUpload.prepareImage），
-     令牌仍是顶栏的 localStorage['myon-admin-token']，这里只读不写。
+     令牌由顶栏的 MyonAdminToken 统一读取，这里只读不写。
      ========================================================================== */
 
   function T(key, params) {
     return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
   }
 
-  var TOKEN_KEY = "myon-admin-token";
   var PAGE_SIZE = 100;
   var MAX_SOURCE_BYTES = 20 * 1024 * 1024;
   var MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
@@ -57,16 +56,8 @@
   var CACHE_TTL_MS = 5 * 60 * 1000;
   var CACHE_MAX_ENTRIES = 20;
 
-  function readToken() {
-    try {
-      return (localStorage.getItem(TOKEN_KEY) || "").trim();
-    } catch (error) {
-      return "";
-    }
-  }
-
   function isAccessAuth() {
-    return !!(document.body && document.body.getAttribute("data-auth-mode") === "access");
+    return !!(window.MyonAdminToken && window.MyonAdminToken.isAccessMode());
   }
 
   function hasAuth() {
@@ -965,7 +956,7 @@
       sizes: sizes.length ? sizes : null,
       size: sizes.length ? wanted : "",
       onPick: typeof opts.onPick === "function" ? opts.onPick : null,
-      token: readToken(),
+      token: window.MyonAdminToken ? window.MyonAdminToken.read() : "",
       items: [],
       total: 0,
       // 本地筛选结果：整库已载时由 localQuery() 给出，「加载更多」从它切片

@@ -12,8 +12,6 @@
     return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
   }
 
-  var TOKEN_KEY = "myon-admin-token";
-
   var pageEl = document.querySelector(".page[data-api]");
   var SAVE_API = pageEl ? pageEl.getAttribute("data-api") || "" : "";
   var READ_API = pageEl ? pageEl.getAttribute("data-read-api") || "" : "";
@@ -44,7 +42,6 @@
   var saveState = document.getElementById("saveState");
   var saveBtn = document.getElementById("saveBtn");
   var reloadBtn = document.getElementById("reloadBtn");
-  var toastEl = document.getElementById("toast");
   var banner = document.getElementById("abBanner");
   var bannerK = document.getElementById("abBannerK");
   var bannerTitle = document.getElementById("abBannerTitle");
@@ -56,11 +53,7 @@
   var saving = false;
   var loaded = false;
   var updatedAt = null;
-  var toastTimer = null;
 
-  function readStore(key) {
-    try { return localStorage.getItem(key); } catch (e) { return null; }
-  }
   function pad2(n) { return String(n).padStart(2, "0"); }
   function timeNow() {
     var d = new Date();
@@ -74,10 +67,7 @@
       " " + pad2(date.getHours()) + ":" + pad2(date.getMinutes());
   }
   function toast(text) {
-    toastEl.textContent = text;
-    toastEl.classList.add("is-on");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toastEl.classList.remove("is-on"); }, 3200);
+    if (window.MyonAdminToken) window.MyonAdminToken.toast(text);
   }
   function setState(text, on) {
     saveState.textContent = text;
@@ -202,14 +192,11 @@
       });
   }
 
-  function isAccessAuth() {
-    return !!(document.body && document.body.getAttribute("data-auth-mode") === "access");
-  }
-
   function save() {
     if (!loaded || saving) return;
-    var token = (readStore(TOKEN_KEY) || "").trim();
-    if (!token && !isAccessAuth()) {
+    var auth = window.MyonAdminToken;
+    var token = auth ? auth.read() : "";
+    if (!token && !(auth && auth.isAccessMode())) {
       setNotice("info", T("admin.auth.notConnectedTitle"), T("admin.auth.notConnectedText"), { token: true });
       toast(T("admin.auth.needTokenToast"));
       return;

@@ -16,7 +16,6 @@
   }
 
   /* ---------------- 常量与工具 ---------------- */
-  var TOKEN_KEY = "myon-admin-token";
   var THEME_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
   var RSS_RE = /^(\/|https?:\/\/)/;
   var COVER_RE = /^(\/|https?:\/\/)/;
@@ -52,9 +51,6 @@
   };
 
   function $(id) { return document.getElementById(id); }
-  function readStore(key) {
-    try { return localStorage.getItem(key); } catch (e) { return null; }
-  }
   function pad2(n) { return String(n).padStart(2, "0"); }
   function timeNow() {
     var d = new Date();
@@ -81,7 +77,6 @@
 
   var saveBtn = $("saveBtn");
   var saveState = $("saveState");
-  var toastEl = $("toast");
 
   var banner = $("setBanner");
   var bannerK = $("setBannerK");
@@ -121,12 +116,8 @@
   };
 
   /* ---------------- 提示条 ---------------- */
-  var toastTimer = null;
   function toast(text) {
-    toastEl.textContent = text;
-    toastEl.classList.add("is-on");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toastEl.classList.remove("is-on"); }, 3200);
+    if (window.MyonAdminToken) window.MyonAdminToken.toast(text);
   }
 
   function setNoticeTone(tone) {
@@ -751,15 +742,11 @@
     return ok;
   }
 
-  function isAccessAuth() {
-    return !!(document.body && document.body.getAttribute("data-auth-mode") === "access");
-  }
-
   /* ---------------- 接口请求 ---------------- */
   function request(method, body) {
     if (!API_URL) return Promise.reject(new Error(T("admin.overview.maintMissingApi")));
     var headers = { accept: "application/json" };
-    var token = (readStore(TOKEN_KEY) || "").trim();
+    var token = window.MyonAdminToken ? window.MyonAdminToken.read() : "";
     if (token) headers["x-admin-token"] = token;
     var init = { method: method, headers: headers, credentials: "same-origin", cache: "no-store" };
     if (body !== undefined) {
@@ -774,13 +761,12 @@
 
   /* ---------------- 加载设置 ---------------- */
   function loadSettings() {
-    var token = (readStore(TOKEN_KEY) || "").trim();
     state.ready = false;
     state.settings = null;
     setEditable(false);
     hideBanner();
 
-    if (!token && !isAccessAuth()) {
+    if (!(window.MyonAdminToken && window.MyonAdminToken.hasAuth())) {
       setStatus(T("admin.settings.stateDisconnected"), true);
       showBanner("info", T("admin.auth.notConnectedTitle"), T("admin.auth.notConnectedText"));
       showTokenButton(true);

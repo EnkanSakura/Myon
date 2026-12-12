@@ -16,7 +16,6 @@
     return window.MyonI18n ? window.MyonI18n.t(key, params) : key;
   }
 
-  var TOKEN_KEY = "myon-admin-token";
   var BUILTIN_LABEL = {
     "x-downloader": T("admin.tools.builtins.x-downloader"),
     "lc-calculator": T("admin.tools.builtins.lc-calculator"),
@@ -38,13 +37,6 @@
 
   function $(id) {
     return document.getElementById(id);
-  }
-  function readStore(key) {
-    try {
-      return localStorage.getItem(key);
-    } catch (e) {
-      return null;
-    }
   }
   function pad2(n) {
     return String(n).padStart(2, "0");
@@ -124,8 +116,6 @@
   var bannerTokenBtn = $("bannerToken");
   var bannerRetry = $("bannerRetry");
 
-  var toastEl = $("toast");
-
   var toolDlg = $("toolDlg");
   var toolForm = $("toolForm");
   var toolDlgTab = $("toolDlgTab");
@@ -168,14 +158,8 @@
   var emptyAction = null;
 
   /* ---------------- 提示条 ---------------- */
-  var toastTimer = null;
   function toast(text) {
-    toastEl.textContent = text;
-    toastEl.classList.add("is-on");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () {
-      toastEl.classList.remove("is-on");
-    }, 3200);
+    if (window.MyonAdminToken) window.MyonAdminToken.toast(text);
   }
 
   function fillIssueList(listEl, issues) {
@@ -242,14 +226,10 @@
     return err;
   }
 
-  function isAccessAuth() {
-    return !!(document.body && document.body.getAttribute("data-auth-mode") === "access");
-  }
-
   function apiRequest(path, options) {
     var opts = options || {};
     var headers = { accept: "application/json" };
-    var token = (readStore(TOKEN_KEY) || "").trim();
+    var token = window.MyonAdminToken ? window.MyonAdminToken.read() : "";
     if (token) headers["x-admin-token"] = token;
     var init = {
       method: opts.method || "GET",
@@ -414,8 +394,7 @@
       handleLoadError(apiError(0, T("admin.auth.missingApiUrl")));
       return;
     }
-    var token = (readStore(TOKEN_KEY) || "").trim();
-    if (!token && !isAccessAuth()) {
+    if (!(window.MyonAdminToken && window.MyonAdminToken.hasAuth())) {
       handleNoToken();
       return;
     }

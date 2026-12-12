@@ -14,7 +14,6 @@
   }
 
   /* ---------------- 常量与工具 ---------------- */
-  var TOKEN_KEY = "myon-admin-token";
   var MAX_BYTES = 8 * 1024 * 1024;
   var ALIAS_MAX_COUNT = 8;
   var ALIAS_MAX_LENGTH = 30;
@@ -48,12 +47,7 @@
     if (text !== undefined && text !== null) node.textContent = String(text);
     return node;
   }
-  function readStore(key) {
-    try { return localStorage.getItem(key); } catch (e) { return null; }
-  }
-
   /* ---------------- 元素 ---------------- */
-  var toastEl = $("toast");
   var authBanner = $("authBanner");
   var authK = $("authK");
   var authTitle = $("authTitle");
@@ -145,20 +139,13 @@
     pendingCatDelete: null
   };
 
-  var toastTimer = null;
   function toast(text) {
-    toastEl.textContent = text;
-    toastEl.classList.add("is-on");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toastEl.classList.remove("is-on"); }, 3200);
+    if (window.MyonAdminToken) window.MyonAdminToken.toast(text);
   }
 
   /* ---------------- 令牌 / 授权 ---------------- */
-  function tokenValue() { return (readStore(TOKEN_KEY) || "").trim(); }
-  function isAccessAuth() {
-    return !!(document.body && document.body.getAttribute("data-auth-mode") === "access");
-  }
-  function hasAuth() { return isAccessAuth() || !!tokenValue(); }
+  function tokenValue() { return window.MyonAdminToken ? window.MyonAdminToken.read() : ""; }
+  function hasAuth() { return !!(window.MyonAdminToken && window.MyonAdminToken.hasAuth()); }
   function setNoticeTone(tone) {
     each(NOTICE_TONES, function (name) { authBanner.classList.remove(name); });
     authBanner.classList.add("notice--" + tone);

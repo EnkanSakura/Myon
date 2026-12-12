@@ -6,7 +6,6 @@
   }
 
   /* ================= 常量 ================= */
-  var TOKEN_KEY = "myon-admin-token";
   var PAGE_LIMIT = 20;
   var MAX_BODY = 2000;
 
@@ -17,14 +16,8 @@
     var el = $(id);
     if (el) el.textContent = String(value);
   }
-  function readStore(key) {
-    try { return localStorage.getItem(key); } catch (e) { return null; }
-  }
   function pad2(n) { return String(n).padStart(2, "0"); }
-  function isAccessAuth() {
-    return !!(document.body && document.body.getAttribute("data-auth-mode") === "access");
-  }
-  function hasToken() { return isAccessAuth() || !!(readStore(TOKEN_KEY) || "").trim(); }
+  function hasToken() { return !!(window.MyonAdminToken && window.MyonAdminToken.hasAuth()); }
   function el(tag, className, text) {
     var node = document.createElement(tag);
     if (className) node.className = className;
@@ -157,7 +150,6 @@
   var btnResetFilter = $("btnResetFilter");
   var clearFilters = $("clearFilters");
   var imgToggle = $("imgToggle");
-  var toastEl = $("toast");
   var pgNow = $("pgNow");
   var pgTotal = $("pgTotal");
   var pgPrev = $("pgPrev");
@@ -224,13 +216,8 @@
   };
 
   /* ================= 提示 ================= */
-  var toastTimer = null;
   function toast(text) {
-    if (!toastEl) return;
-    toastEl.textContent = text;
-    toastEl.classList.add("is-on");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toastEl.classList.remove("is-on"); }, 3200);
+    if (window.MyonAdminToken) window.MyonAdminToken.toast(text);
   }
 
   function setNoticeTone(tone) {
@@ -277,7 +264,7 @@
   function api(method, url, body) {
     if (!url) return Promise.reject(new Error(T("admin.auth.missingApiUrl")));
     var headers = { accept: "application/json" };
-    var token = (readStore(TOKEN_KEY) || "").trim();
+    var token = window.MyonAdminToken ? window.MyonAdminToken.read() : "";
     if (token) headers["x-admin-token"] = token;
     var init = { method: method, headers: headers, cache: "no-store", credentials: "same-origin" };
     if (body instanceof FormData) {
