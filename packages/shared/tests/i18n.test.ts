@@ -3,7 +3,6 @@ import {
   defaultLocale,
   getMessages,
   getMessagesSubset,
-  i18n,
   type Locale,
   supportedLocales,
   t,
@@ -23,9 +22,8 @@ describe('i18n', () => {
     ]);
   });
 
-  it('resolves dotted keys across all namespaces and keeps t/i18n equivalent', () => {
+  it('resolves dotted keys across all namespaces', () => {
     expect(t('home.title')).toBe('Myon');
-    expect(i18n('home.title')).toBe('Myon');
     expect(t('common.actions.all')).toBe('全部');
     expect(t('common.chapters.articles')).toBe(
       getMessages().common.chapters.articles,

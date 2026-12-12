@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  bangumiInputSchema,
-  bangumiPatchSchema,
   defaultHomeLinks,
   defaultSiteSettings,
   defaultThemeColor,
@@ -216,9 +214,6 @@ describe('admin patch schemas', () => {
     expect(postPatchSchema.parse({ title: 'x' })).toEqual({ title: 'x' });
     expect(momentPatchSchema.parse({ body: 'x' })).toEqual({ body: 'x' });
     expect(galleryPatchSchema.parse({ name: 'x' })).toEqual({ name: 'x' });
-    expect(bangumiPatchSchema.parse({ watchedEps: 3 })).toEqual({
-      watchedEps: 3,
-    });
   });
 
   it('still apply non-category defaults when creating', () => {
@@ -248,11 +243,6 @@ describe('admin patch schemas', () => {
     ).toMatchObject({
       displayed: true,
       position: 0,
-    });
-    expect(bangumiInputSchema.parse({ title: 't' })).toMatchObject({
-      status: 'wish',
-      totalEps: 0,
-      watchedEps: 0,
     });
   });
 });

@@ -387,6 +387,10 @@ const links = [
     count: entry.total,
   })),
 ];
+const RecordsContainer = isOverview ? 'section' : Fragment;
+const recordsContainerProps = isOverview
+  ? { class: 'sec', 'aria-labelledby': 'recentTitle' }
+  : {};
 ---
 
 <SiteLayout title={t('site.bangumi.title')} active="bangumi" sticker={t('site.bangumi.sticker')}>
@@ -444,150 +448,121 @@ const links = [
         </span>
       </nav>
 
-      {isOverview ? (
-        <>
-          <section class="sec" aria-labelledby="recentTitle">
-            <div class="sec-head">
-              <div class="sec-title">
-                <h2 id="recentTitle">{t('site.bangumi.recentTitle')}</h2>
-                <span class="sticker">RECENT</span>
-              </div>
-              <div class="sec-side">
-                <span class="mono">{t('site.bangumi.recentMeta')}</span>
-              </div>
+      <RecordsContainer {...recordsContainerProps}>
+        {isOverview && (
+          <div class="sec-head">
+            <div class="sec-title">
+              <h2 id="recentTitle">{t('site.bangumi.recentTitle')}</h2>
+              <span class="sticker">RECENT</span>
             </div>
-            {records.length > 0 ? (
-              <div class="records">
-                {records.map((record) => (
-                  <article class="record">
-                    <span class="record-cover">
-                      {record.cover ? (
-                        <img src={record.cover} alt="" loading="lazy" data-cover />
-                      ) : (
-                        <span class="record-nofig">NO IMAGE</span>
-                      )}
-                    </span>
-                    <span class="record-main">
-                      <span class="record-kicker">
-                        <span class="sticker">{record.type}</span>
-                        <span class="record-status">{record.status}</span>
-                        <span class="record-score">{t('site.bangumi.myScore', { rating: record.rating })}</span>
-                      </span>
-                      <b class="record-title">{record.show.title}</b>
-                      <span class="record-meta">
-                        {record.progress.label} · {t('site.bangumi.updatedAt', { date: record.updated })}
-                      </span>
-                      {activeType === 'anime' && (
-                        <span class="record-next">{record.next.left} · {record.next.right}</span>
-                      )}
-                      {record.comment && <span class="record-comment">{record.comment}</span>}
-                    </span>
-                  </article>
-                ))}
-              </div>
+            <div class="sec-side">
+              <span class="mono">{t('site.bangumi.recentMeta')}</span>
+            </div>
+          </div>
+        )}
+        {records.length > 0 ? (
+          <div class="records">
+            {records.map((record) => (
+              <article class="record">
+                <span class="record-cover">
+                  {record.cover ? (
+                    <img src={record.cover} alt="" loading="lazy" data-cover />
+                  ) : (
+                    <span class="record-nofig">NO IMAGE</span>
+                  )}
+                </span>
+                <span class="record-main">
+                  <span class="record-kicker">
+                    <span class="sticker">{record.type}</span>
+                    <span class="record-status">{record.status}</span>
+                    <span class="record-score">{t('site.bangumi.myScore', { rating: record.rating })}</span>
+                  </span>
+                  <b class="record-title">{record.show.title}</b>
+                  <span class="record-meta">
+                    {record.progress.label} · {t('site.bangumi.updatedAt', { date: record.updated })}
+                  </span>
+                  {activeType === 'anime' && (
+                    <span class="record-next">{record.next.left} · {record.next.right}</span>
+                  )}
+                  {record.comment && <span class="record-comment">{record.comment}</span>}
+                </span>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div class="records-empty">
+            {isOverview ? (
+              t('site.bangumi.emptyAll')
             ) : (
-              <div class="records-empty">{t('site.bangumi.emptyAll')}</div>
+              <>
+                {t('site.bangumi.emptyCategory')}
+                <a class="arrow-link" href="/bangumi">{t('site.bangumi.backToOverview')} <span class="ar" aria-hidden="true">→</span></a>
+              </>
             )}
-          </section>
+          </div>
+        )}
+      </RecordsContainer>
 
-          <aside class="panel-box archive" aria-labelledby="archiveTitle">
-            <span class="panel-tab">STATUS / ARCHIVE</span>
-            <div class="archive-in">
-              <h2 id="archiveTitle">{t('site.bangumi.archiveTitle')}</h2>
-              <ol class="seasons">
-                {statusBuckets.map((bucket) => (
-                  <li>
-                    <span class="srow">
-                      <span class="sname">{bucket.label}</span>
-                      <span class="smeta">{t('site.bangumi.bucketCount', { count: bucket.count })}</span>
-                    </span>
-                  </li>
-                ))}
-              </ol>
+      {isOverview && (
+        <aside class="panel-box archive" aria-labelledby="archiveTitle">
+          <span class="panel-tab">STATUS / ARCHIVE</span>
+          <div class="archive-in">
+            <h2 id="archiveTitle">{t('site.bangumi.archiveTitle')}</h2>
+            <ol class="seasons">
+              {statusBuckets.map((bucket) => (
+                <li>
+                  <span class="srow">
+                    <span class="sname">{bucket.label}</span>
+                    <span class="smeta">{t('site.bangumi.bucketCount', { count: bucket.count })}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </aside>
+      )}
+
+      {activeType === 'anime' && (
+        <section class="sec" aria-labelledby="scheduleTitle">
+          <div class="sec-head">
+            <div class="sec-title">
+              <h2 id="scheduleTitle">{t('site.bangumi.scheduleTitle')}</h2>
+              <span class="sticker sticker--paper">{weekRange}</span>
             </div>
-          </aside>
-        </>
-      ) : (
-        <>
-          {records.length > 0 ? (
-            <div class="records">
-              {records.map((record) => (
-                <article class="record">
-                  <span class="record-cover">
-                    {record.cover ? (
-                      <img src={record.cover} alt="" loading="lazy" data-cover />
-                    ) : (
-                      <span class="record-nofig">NO IMAGE</span>
-                    )}
-                  </span>
-                  <span class="record-main">
-                    <span class="record-kicker">
-                      <span class="sticker">{record.type}</span>
-                      <span class="record-status">{record.status}</span>
-                      <span class="record-score">{t('site.bangumi.myScore', { rating: record.rating })}</span>
-                    </span>
-                    <b class="record-title">{record.show.title}</b>
-                    <span class="record-meta">
-                      {record.progress.label} · {t('site.bangumi.updatedAt', { date: record.updated })}
-                    </span>
-                    {activeType === 'anime' && (
-                      <span class="record-next">{record.next.left} · {record.next.right}</span>
-                    )}
-                    {record.comment && <span class="record-comment">{record.comment}</span>}
-                  </span>
-                </article>
+            <div class="sec-side">
+              <span class="mono">{t('site.bangumi.scheduleWeek', { week: weekNumber })}</span>
+            </div>
+          </div>
+          <div class="week-grid">
+            <div class="schedule" role="table" aria-label={t('site.bangumi.scheduleTableAria')}>
+              {week.map((day) => (
+                <div class:list={['d', { 'is-today': day.isToday }]} role="row">
+                  <div class="dh">
+                    <b>{day.weekday}</b>
+                    <span>{day.label}</span>
+                  </div>
+                  {day.shows.length > 0 ? (
+                    day.shows.map((show) => (
+                      <div class="show">
+                        <span class="st">{show.time ? t('site.bangumi.airWithTime', { time: show.time }) : t('site.bangumi.airToday')}</span>
+                        <span class="sn">{show.title}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <span class="empty">—</span>
+                  )}
+                </div>
               ))}
             </div>
-          ) : (
-            <div class="records-empty">
-              {t('site.bangumi.emptyCategory')}
-              <a class="arrow-link" href="/bangumi">{t('site.bangumi.backToOverview')} <span class="ar" aria-hidden="true">→</span></a>
-            </div>
-          )}
-
-          {activeType === 'anime' && (
-            <section class="sec" aria-labelledby="scheduleTitle">
-              <div class="sec-head">
-                <div class="sec-title">
-                  <h2 id="scheduleTitle">{t('site.bangumi.scheduleTitle')}</h2>
-                  <span class="sticker sticker--paper">{weekRange}</span>
-                </div>
-                <div class="sec-side">
-                  <span class="mono">{t('site.bangumi.scheduleWeek', { week: weekNumber })}</span>
-                </div>
-              </div>
-              <div class="week-grid">
-                <div class="schedule" role="table" aria-label={t('site.bangumi.scheduleTableAria')}>
-                  {week.map((day) => (
-                    <div class:list={['d', { 'is-today': day.isToday }]} role="row">
-                      <div class="dh">
-                        <b>{day.weekday}</b>
-                        <span>{day.label}</span>
-                      </div>
-                      {day.shows.length > 0 ? (
-                        day.shows.map((show) => (
-                          <div class="show">
-                            <span class="st">{show.time ? t('site.bangumi.airWithTime', { time: show.time }) : t('site.bangumi.airToday')}</span>
-                            <span class="sn">{show.title}</span>
-                          </div>
-                        ))
-                      ) : (
-                        <span class="empty">—</span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                <aside class="week-side">
-                  <span class="sticker sticker--ink">{t('site.bangumi.onAirBadge', { count: scheduleItems.length })}</span>
-                </aside>
-              </div>
-              <p class="week-foot">
-                <span>{t('site.bangumi.weekFootCount', { count: weekShowCount })}</span>
-                <span>{t('site.bangumi.weekFootSource')}</span>
-              </p>
-            </section>
-          )}
-        </>
+            <aside class="week-side">
+              <span class="sticker sticker--ink">{t('site.bangumi.onAirBadge', { count: scheduleItems.length })}</span>
+            </aside>
+          </div>
+          <p class="week-foot">
+            <span>{t('site.bangumi.weekFootCount', { count: weekShowCount })}</span>
+            <span>{t('site.bangumi.weekFootSource')}</span>
+          </p>
+        </section>
       )}
 
       {!isOverview && itemTotal > 0 && (

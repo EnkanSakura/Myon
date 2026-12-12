@@ -5,7 +5,6 @@ import type {
 } from '@cloudflare/workers-types';
 import { describe, expect, it } from 'vitest';
 import {
-  decodeMediaId,
   encodeMediaId,
   MAX_UPLOAD_BYTES,
   type MediaError,
@@ -54,15 +53,12 @@ function createMediaEnv(keys: string[] = []) {
 }
 
 describe('media id encoding', () => {
-  it('round-trips keys through a URL-safe id', () => {
+  it('encodes arbitrary unicode keys into deterministic URL-safe ids', () => {
     const key = 'uploads/202610/鬼之根付.webp';
     const id = encodeMediaId(key);
     expect(id).toMatch(/^[A-Za-z0-9_-]+$/);
-    expect(decodeMediaId(id)).toBe(key);
-  });
-
-  it('returns null for malformed ids', () => {
-    expect(decodeMediaId('***')).toBeNull();
+    expect(encodeMediaId(key)).toBe(id);
+    expect(encodeMediaId('uploads/202610/other.webp')).not.toBe(id);
   });
 });
 

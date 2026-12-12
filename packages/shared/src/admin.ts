@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { bangumiSubjectTypes } from './bangumi';
 import {
   mediaAliasesSchema,
   mediaCategoryNameMaxLength,
@@ -103,33 +102,6 @@ export const galleryInputSchema = z.object({
 });
 export const galleryPatchSchema = z.object(galleryFields).partial();
 export type GalleryInput = z.infer<typeof galleryInputSchema>;
-
-// ---------------------------------------------------------------------------
-// 追番
-// ---------------------------------------------------------------------------
-
-const bangumiFields = {
-  subjectType: z.enum(bangumiSubjectTypes),
-  bangumiId: z.number().int().positive().nullable().optional(),
-  title: z.string().min(1).max(200),
-  status: z.enum(['watching', 'watched', 'wish', 'paused']),
-  totalEps: z.number().int().min(0).max(9999),
-  watchedEps: z.number().int().min(0).max(9999),
-  score: z.number().int().min(0).max(10).nullable().optional(),
-  comment: z.string().max(500).nullable().optional(),
-  nextAirAt: z.string().max(40).nullable().optional(),
-  coverKey: z.string().max(300).nullable().optional(),
-};
-
-export const bangumiInputSchema = z.object({
-  ...bangumiFields,
-  subjectType: bangumiFields.subjectType.default('anime'),
-  status: bangumiFields.status.default('wish'),
-  totalEps: bangumiFields.totalEps.default(0),
-  watchedEps: bangumiFields.watchedEps.default(0),
-});
-export const bangumiPatchSchema = z.object(bangumiFields).partial();
-export type BangumiInput = z.infer<typeof bangumiInputSchema>;
 
 export const paginationSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),

@@ -1,6 +1,6 @@
 ---
 /**
- * 浏览器端 i18n 注入器：把指定命名空间的文案序列化为 JSON，再加载 /js/i18n.js。
+ * 浏览器端 i18n 注入器：把指定命名空间的文案序列化为 JSON，并内联初始化 window.MyonI18n。
  * 替换 `<` 为 `\u003c` 避免文案中出现 `</script>` 打断标签。
  */
 import {
@@ -53,6 +53,6 @@ const payload = JSON.stringify(getMessagesSubset(namespaces, locale)).replace(
         return r === undefined || r === null ? m : String(r);
       });
     }
-    window.MyonI18n = { t: t, i18n: t, get: get };
+    window.MyonI18n = { t: t, get: get };
   })();
 </script>

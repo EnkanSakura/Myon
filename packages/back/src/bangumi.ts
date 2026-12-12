@@ -3,7 +3,7 @@ import {
   type BangumiSubjectType,
   bangumiSubjectTypes,
 } from '@myon/shared';
-import { eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { getDb } from './db/client';
 import { bangumiShows } from './db/schema';
 import type { AppBindings } from './types';
@@ -414,29 +414,4 @@ export async function syncBangumi(env: AppBindings): Promise<SyncResult> {
   };
   for (const row of rows) byType[row.subjectType] += 1;
   return { ok: true, synced: rows.length, byType };
-}
-
-/** 手动把一条记录标成“看过”，供后台快速更新进度时使用。 */
-export async function markBangumiWatched(
-  env: AppBindings,
-  id: string,
-): Promise<boolean> {
-  const db = getDb(env.DB);
-  const row = await db
-    .select()
-    .from(bangumiShows)
-    .where(eq(bangumiShows.id, id))
-    .get();
-  if (!row) return false;
-  await db
-    .update(bangumiShows)
-    .set({
-      status: 'watched',
-      watchedEps: row.totalEps,
-      // 改成「看过」后不再需要下一话时间，清掉旧的放送日程。
-      nextAirAt: null,
-      updatedAt: new Date().toISOString(),
-    })
-    .where(eq(bangumiShows.id, id));
-  return true;
 }

@@ -124,7 +124,6 @@ const groups = [
         href: '/admin/bangumi',
         label: t('admin.layout.nav.bangumi'),
         count: String(counts.bangumi),
-        countId: 'railBangumi',
       },
       {
         id: 'tools',
@@ -137,15 +136,12 @@ const groups = [
   {
     label: t('admin.layout.groupAssets'),
     items: [
-      // 媒体库计数被不同脚本用两种 id 引用（mediaCount / railMedia），
-      // 这里把数字包一层内层节点，两个 id 都能取到。
       {
         id: 'media',
         href: '/admin/media',
         label: t('admin.layout.nav.media'),
         count: String(counts.media),
-        countId: 'mediaCount',
-        innerId: 'railMedia',
+        countId: 'railMedia',
       },
     ],
   },
@@ -211,7 +207,7 @@ const tail = [
                 >
                   <span>{item.label}</span>
                   <span class="c" id={'countId' in item ? item.countId : undefined}>
-                    {'innerId' in item ? <span id={item.innerId}>{item.count}</span> : item.count}
+                    {item.count}
                   </span>
                 </a>
               ))}

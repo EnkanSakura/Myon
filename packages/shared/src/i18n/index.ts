@@ -74,6 +74,3 @@ export function t(
   if (typeof resolved !== 'string') return path;
   return interpolateMessage(resolved, params);
 }
-
-/** Firefly 风格别名，与 `t()` 等价。 */
-export const i18n = t;

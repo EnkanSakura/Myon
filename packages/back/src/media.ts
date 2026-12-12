@@ -107,18 +107,6 @@ export function encodeMediaId(key: string): string {
     .replace(/=+$/g, '');
 }
 
-export function decodeMediaId(id: string): string | null {
-  try {
-    const base64 = id.replace(/-/g, '+').replace(/_/g, '/');
-    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
-    const binary = atob(padded);
-    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-    return new TextDecoder().decode(bytes);
-  } catch {
-    return null;
-  }
-}
-
 function storedFilename(key: string, customMetadata?: Record<string, string>) {
   const stored = customMetadata?.[META_FILENAME];
   if (stored) {
