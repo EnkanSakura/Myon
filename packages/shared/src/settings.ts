@@ -279,7 +279,16 @@ export function toPublicSiteSettings(
     home: {
       title: messages.home.title,
       lead: messages.home.lead,
-      pages: [...messages.home.pageLabels],
+      // 七页主标签统一取自 common.chapters，与各子路由页 .room-kicker 共用唯一数据源。
+      pages: [
+        messages.common.chapters.cover,
+        messages.common.chapters.articles,
+        messages.common.chapters.moments,
+        messages.common.chapters.gallery,
+        messages.common.chapters.bangumi,
+        messages.common.chapters.tools,
+        messages.common.chapters.afterword,
+      ],
       pageNotes: [...messages.home.pageNotes],
       stats: staticHomeStats(locale),
       links: normalizeLinks(

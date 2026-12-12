@@ -27,6 +27,9 @@ describe('i18n', () => {
     expect(t('home.title')).toBe('Myon');
     expect(i18n('home.title')).toBe('Myon');
     expect(t('common.actions.all')).toBe('全部');
+    expect(t('common.chapters.articles')).toBe(
+      getMessages().common.chapters.articles,
+    );
     expect(t('site.articles.title')).toBe('文章');
     expect(t('tools.index.title')).toBe('工具');
     expect(t('admin.layout.nav.overview')).toBe('总览');

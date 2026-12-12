@@ -149,6 +149,31 @@ test.describe('首页封面配置', () => {
       '可后台编辑',
     );
   });
+
+  test('各子路由页 .room-kicker 主标签与首页对应页 .kicker 保持一致', async ({
+    page,
+    request,
+  }) => {
+    const siteRes = await request.get('/api/v1/site');
+    expect(siteRes.status()).toBe(200);
+    const { settings } = (await siteRes.json()) as {
+      settings: { home: { pages: string[] } };
+    };
+    const subRoutes: Array<[string, number]> = [
+      ['/articles', 1],
+      ['/moments', 2],
+      ['/gallery', 3],
+      ['/bangumi', 4],
+      ['/tools', 5],
+    ];
+    for (const [route, pageIndex] of subRoutes) {
+      await page.goto(route);
+      await expect(
+        page.locator('.room-kicker .sticker').first(),
+        `${route} .room-kicker 应与首页第 ${pageIndex + 1} 页一致`,
+      ).toHaveText(settings.home.pages[pageIndex]);
+    }
+  });
 });
 
 // 自定义 pageNotes 的渲染路径由 packages/back/tests/unit/site.test.ts（toPublicSiteSettings）

@@ -58,7 +58,7 @@ describe('i18n messages', () => {
 
   it('exposes the default locale message tree', () => {
     const messages = getMessages();
-    expect(messages.home.pageLabels).toHaveLength(7);
+    expect(Object.values(messages.common.chapters)).toHaveLength(7);
     expect(messages.home.pageNotes).toHaveLength(5);
   });
 });
@@ -133,7 +133,15 @@ describe('site settings contract', () => {
     expect(publicSettings.home.title).toBe(messages.home.title);
     expect(publicSettings.home.cover.badge).toBe(messages.home.coverBadge);
     expect(publicSettings.end.title).toBe(messages.home.endTitle);
-    expect(publicSettings.home.pages).toHaveLength(7);
+    expect(publicSettings.home.pages).toEqual([
+      messages.common.chapters.cover,
+      messages.common.chapters.articles,
+      messages.common.chapters.moments,
+      messages.common.chapters.gallery,
+      messages.common.chapters.bangumi,
+      messages.common.chapters.tools,
+      messages.common.chapters.afterword,
+    ]);
     expect(publicSettings.home.pageNotes).toHaveLength(5);
     // 首页联系方式仍来自 KV，默认值与 defaultHomeLinks 一致
     expect(publicSettings.home.links).toEqual(defaultHomeLinks);

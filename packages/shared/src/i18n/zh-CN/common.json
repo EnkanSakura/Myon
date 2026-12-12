@@ -18,6 +18,15 @@
     "rss": "RSS",
     "sitemap": "Sitemap"
   },
+  "chapters": {
+    "cover": "CH.01 封面",
+    "articles": "CH.02 记录",
+    "moments": "CH.03 日常",
+    "gallery": "CH.04 收藏",
+    "bangumi": "CH.05 放送",
+    "tools": "CH.06 工坊",
+    "afterword": "CH.07 后记"
+  },
   "theme": {
     "system": "系统",
     "dark": "深色",

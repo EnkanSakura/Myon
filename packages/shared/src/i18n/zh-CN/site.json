@@ -83,7 +83,6 @@
   "articles": {
     "title": "文章",
     "sticker": "PAGE 02 / 07 · 文章",
-    "kicker": "CH.02 目次",
     "statPosts": "篇数 / POSTS",
     "statWords": "字数 / WORDS",
     "statTags": "标签 / TAGS",
@@ -130,7 +129,6 @@
   "moments": {
     "title": "动态",
     "sticker": "PAGE 03 / 07",
-    "kicker": "CH.03 四格",
     "statsAria": "动态统计",
     "statCuts": "条数 / CUTS",
     "statTags": "分类 / TAGS",
@@ -169,7 +167,6 @@
   "gallery": {
     "title": "展柜",
     "sticker": "PAGE 04 / 07 · 展柜",
-    "kicker": "CH.04 收藏",
     "statsAria": "展柜统计",
     "statItems": "件数 / ITEMS",
     "statCats": "分类数 / CATS",
@@ -203,7 +200,6 @@
   "bangumi": {
     "title": "追番",
     "sticker": "PAGE 05 / 07 · 追番",
-    "kicker": "CH.05 放送",
     "monthBadge": "{month} 月号",
     "overview": "总览",
     "statType": "本类 / TYPE",
