@@ -15,6 +15,7 @@
   padding:12px 15px;background:var(--panel);border:2px solid var(--pline);box-shadow:4px 4px 0 var(--ppk-deep);
   transition:border-color .15s var(--ease),opacity .15s var(--ease)}
 .wrow:hover{border-color:color-mix(in srgb, var(--pink) 50%, transparent)}
+.wrow[hidden]{display:none}
 .wrow.is-busy{opacity:.62}
 .wrow.is-busy .w-btn,.wrow.is-busy .w-input,.wrow.is-busy .w-select,.wrow.is-busy .w-score{cursor:wait}
 

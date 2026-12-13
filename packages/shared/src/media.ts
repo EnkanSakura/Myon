@@ -16,6 +16,9 @@ export const defaultMediaImageSize: MediaImageSize = '720';
 /** 内容图片导出质量（WebP）；后台缩略图用更低质量，由前端各自决定。 */
 export const mediaImageQuality = 80;
 
+/** 追番封面代理的统一缩放宽度（px）：前后台共用同一宽度以最大化 R2 与边缘缓存命中率。 */
+export const bangumiCoverWidth = 240;
+
 /** 动态最多配几张图；前台卡片与后台表单共用这个上限。 */
 export const momentMediaMaxCount = 9;
 

@@ -28,6 +28,7 @@
   if (!page) return;
   var apiBase = page.getAttribute("data-api") || "";
   var coverBase = apiBase.replace(/\/bangumi$/, "/bangumi/cover");
+  var coverWidth = (page.getAttribute("data-cover-width") || "240").trim();
   var syncApi = page.getAttribute("data-sync-api") || "";
   var listEl = document.getElementById("watchList");
   var syncBtn = document.getElementById("syncMain");
@@ -102,11 +103,12 @@
     return "/media/" + key.replace(/^\/+/, "");
   }
 
-  /** 封面优先走站内代理 + 边缘缓存；没有源图时退回已有 R2/手填封面。 */
+  /** 封面优先走站内代理 + R2/边缘缓存（与前台统一宽度）；没有源图时退回已有 R2/手填封面。 */
   function coverUrl(item) {
     var source = String(item.coverSource || "").trim();
     if (source) {
-      return coverBase + "?src=" + encodeURIComponent(source);
+      return coverBase + "?src=" + encodeURIComponent(source) +
+        (coverWidth ? "&w=" + encodeURIComponent(coverWidth) : "");
     }
     return mediaUrl(item.coverKey);
   }
@@ -199,7 +201,10 @@
   function typeLabel(type) { return SUBJECT_TYPE[type] || type; }
   function statusLabel(status) { return STATUS[status] || status; }
 
-  function renderRow(item) {
+  var rowEntries = [];
+  var emptyNode = null;
+
+  function renderRow(item, index) {
     var progress = progressOf(item);
     var row = el("article", "wrow");
     row.setAttribute("data-id", item.id);
@@ -208,12 +213,16 @@
 
     var frame = el("span", "mini-frame");
     var cover = coverUrl(item);
+    var img = null;
     if (cover) {
-      var img = document.createElement("img");
+      img = document.createElement("img");
       img.src = cover;
       img.alt = T("admin.bangumi.coverAlt", { title: item.title });
-      img.loading = "lazy";
+      img.width = 56;
+      img.height = 75;
+      img.loading = index < 8 ? "eager" : "lazy";
       img.decoding = "async";
+      if (index < 4) img.fetchPriority = "high";
       img.addEventListener("error", function () {
         img.remove();
         frame.classList.add("is-missing");
@@ -262,26 +271,54 @@
     prog.appendChild(el("span", "w-ep", progress.text));
     main.appendChild(prog);
     row.appendChild(main);
-    return row;
+    return {
+      type: item.subjectType || "anime",
+      node: row,
+      img: img
+    };
+  }
+
+  function ensureEmptyNode() {
+    if (emptyNode) return emptyNode;
+    var empty = el("div", "empty");
+    var content = el("div", "empty-c");
+    content.appendChild(el("p", "empty-t", T("admin.bangumi.emptyTitle")));
+    content.appendChild(el("p", "empty-d", T("admin.bangumi.emptyText")));
+    empty.appendChild(content);
+    empty.hidden = true;
+    emptyNode = empty;
+    return empty;
+  }
+
+  /** 列表数据就绪时一次性建行并挂载，后续切分类只切换 hidden，避免重建 <img>。 */
+  function mountRows() {
+    if (!listEl) return;
+    rowEntries = [];
+    var fragment = document.createDocumentFragment();
+    state.items.forEach(function (item, index) {
+      var entry = renderRow(item, index);
+      rowEntries.push(entry);
+      fragment.appendChild(entry.node);
+    });
+    fragment.appendChild(ensureEmptyNode());
+    listEl.replaceChildren(fragment);
   }
 
   function renderList() {
     if (!listEl) return;
-    var filtered = state.items.filter(function (item) {
-      return state.typeFilter === "all" || (item.subjectType || "anime") === state.typeFilter;
+    var visibleCount = 0;
+    rowEntries.forEach(function (entry) {
+      var visible = state.typeFilter === "all" || entry.type === state.typeFilter;
+      entry.node.hidden = !visible;
+      if (visible) {
+        if (visibleCount < 8 && entry.img && entry.img.loading === "lazy") {
+          entry.img.loading = "eager";
+        }
+        visibleCount += 1;
+      }
     });
-    listEl.replaceChildren();
-    if (filtered.length === 0) {
-      var empty = el("div", "empty");
-      var content = el("div", "empty-c");
-      content.appendChild(el("p", "empty-t", T("admin.bangumi.emptyTitle")));
-      content.appendChild(el("p", "empty-d", T("admin.bangumi.emptyText")));
-      empty.appendChild(content);
-      listEl.appendChild(empty);
-    } else {
-      filtered.forEach(function (item) { listEl.appendChild(renderRow(item)); });
-    }
-    setText("fbCount", T("admin.bangumi.shownCount", { count: filtered.length }));
+    if (emptyNode) emptyNode.hidden = visibleCount > 0;
+    setText("fbCount", T("admin.bangumi.shownCount", { count: visibleCount }));
   }
 
   function renderMetrics() {
@@ -308,6 +345,7 @@
 
   function renderAll() {
     renderMetrics();
+    mountRows();
     renderList();
   }
 

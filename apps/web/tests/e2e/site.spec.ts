@@ -330,4 +330,54 @@ test.describe('性能与 SEO 优化', () => {
       'noindex, nofollow',
     );
   });
+
+  test('追番页封面统一带 w=240 且首屏优先加载', async ({ page }) => {
+    // 本地环境直连 lain.bgm.tv 往往不可达，这里拦截代理接口返回 1x1 占位图以稳定校验属性与请求参数
+    const pixel = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    const requestedCoverUrls: string[] = [];
+    await page.route('**/api/v1/bangumi/cover*', async (route) => {
+      requestedCoverUrls.push(route.request().url());
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: pixel,
+      });
+    });
+
+    await page.goto('/bangumi');
+    const covers = page.locator('.record-cover img[data-cover]');
+    const count = await covers.count();
+    expect(count).toBeGreaterThan(0);
+
+    const first = covers.first();
+    await expect(first).toHaveAttribute('width', '104');
+    await expect(first).toHaveAttribute('height', '142');
+    await expect(first).toHaveAttribute('loading', 'eager');
+    await expect(first).toHaveAttribute('fetchpriority', 'high');
+    await expect(first).toHaveAttribute('decoding', 'async');
+    const firstSrc = (await first.getAttribute('src')) ?? '';
+    if (firstSrc.includes('/api/v1/bangumi/cover')) {
+      expect(firstSrc).toContain('w=240');
+    }
+
+    if (count > 6) {
+      await expect(covers.nth(6)).toHaveAttribute('loading', 'lazy');
+    }
+    for (const url of requestedCoverUrls) {
+      expect(url).toContain('w=240');
+    }
+
+    await page.goto('/bangumi?type=anime');
+    const animeCovers = page.locator('.record-cover img[data-cover]');
+    if ((await animeCovers.count()) > 0) {
+      await expect(animeCovers.first()).toHaveAttribute('loading', 'eager');
+      await expect(animeCovers.first()).toHaveAttribute(
+        'fetchpriority',
+        'high',
+      );
+    }
+  });
 });

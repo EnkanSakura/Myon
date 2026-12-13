@@ -23,9 +23,14 @@ import {
 import { MAX_ICONS, resolveIconSvgs } from '../icons';
 import {
   BANGUMI_COVER_CACHE_SECONDS,
+  BANGUMI_COVER_FALLBACK_CACHE_SECONDS,
+  BANGUMI_COVER_QUALITY,
+  bangumiCoverR2Key,
+  bangumiUpstreamCandidates,
   isBangumiCoverContentType,
   MAX_BANGUMI_COVER_BYTES,
   normalizeBangumiCoverUrl,
+  parseBangumiCoverWidth,
 } from '../image';
 import { fetchLinkPreview } from '../link-preview';
 import { renderArticle, renderMarkdown } from '../markdown';
@@ -282,21 +287,197 @@ v1.get('/gallery', async (c) => {
   });
 });
 
+/** 把 ArrayBuffer 转成一次性字节流，供 Cloudflare Images info / transform 消费。 */
+function bytesStream(bytes: ArrayBuffer): ReadableStream<Uint8Array> {
+  return new Response(bytes).body as ReadableStream<Uint8Array>;
+}
+
+/** 将非关键的缓存回填挂到 Worker waitUntil，避免阻塞响应返回。 */
+function runInBackground(
+  c: { executionCtx: { waitUntil(promise: Promise<unknown>): void } },
+  task: Promise<unknown>,
+): void {
+  const safe = task.catch((error) => {
+    console.error('[bangumi-cover] background task failed', error);
+  });
+  try {
+    c.executionCtx.waitUntil(safe);
+  } catch {
+    // 单测或非 Workers 环境没有 ExecutionContext，允许后台任务自然完成。
+  }
+}
+
+/** 仅允许本站 D1 已收录的追番封面写入 R2 / 触发 Images 变换，防止外部刷额度。 */
+async function isKnownBangumiCover(
+  env: AppBindings,
+  target: string,
+): Promise<boolean> {
+  try {
+    const rows = await getDb(env.DB)
+      .select({ id: bangumiShows.id })
+      .from(bangumiShows)
+      .where(eq(bangumiShows.coverSource, target))
+      .limit(1);
+    return rows.length > 0;
+  } catch (error) {
+    console.error('[bangumi-cover] allowlist lookup failed', error);
+    return false;
+  }
+}
+
+type CoverUpstreamResult =
+  | { ok: true; body: ArrayBuffer; contentType: string }
+  | { ok: false; status: 413 | 502; error: string };
+
+/** 回源单次超时：缩略图正常 <1.5s，超时即快速失败避免拖死页面 load。 */
+const COVER_UPSTREAM_TIMEOUT_MS = 6000;
+
+/** 按候选顺序回源拉取封面（先拉 Bangumi 400px 缩略图，仅 HTTP 错误时回退原图；网络/超时立即失败）。 */
+async function fetchBangumiUpstream(
+  candidates: string[],
+): Promise<CoverUpstreamResult> {
+  let lastError: CoverUpstreamResult = {
+    ok: false,
+    status: 502,
+    error: 'cover_fetch_failed',
+  };
+
+  for (let index = 0; index < candidates.length; index += 1) {
+    const candidate = candidates[index];
+    const isLast = index === candidates.length - 1;
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () => controller.abort(),
+      COVER_UPSTREAM_TIMEOUT_MS,
+    );
+    try {
+      const upstream = await fetch(candidate, {
+        headers: {
+          accept: 'image/avif,image/webp,image/png,image/jpeg,image/*',
+          'user-agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          referer: 'https://bgm.tv/',
+        },
+        signal: controller.signal,
+      });
+      if (!upstream.ok) {
+        lastError = {
+          ok: false,
+          status: 502,
+          error: `cover_upstream_${upstream.status}`,
+        };
+        if (!isLast) continue;
+        return lastError;
+      }
+
+      const declaredLength = Number(
+        upstream.headers.get('content-length') ?? 0,
+      );
+      if (
+        Number.isFinite(declaredLength) &&
+        declaredLength > MAX_BANGUMI_COVER_BYTES
+      ) {
+        lastError = { ok: false, status: 413, error: 'cover_too_large' };
+        if (!isLast) continue;
+        return lastError;
+      }
+
+      const contentType = upstream.headers.get('content-type');
+      if (!isBangumiCoverContentType(contentType)) {
+        lastError = {
+          ok: false,
+          status: 502,
+          error: 'invalid_cover_content_type',
+        };
+        if (!isLast) continue;
+        return lastError;
+      }
+
+      const body = await upstream.arrayBuffer();
+      if (body.byteLength > MAX_BANGUMI_COVER_BYTES) {
+        lastError = { ok: false, status: 413, error: 'cover_too_large' };
+        if (!isLast) continue;
+        return lastError;
+      }
+
+      return {
+        ok: true,
+        body,
+        contentType: contentType || 'image/jpeg',
+      };
+    } catch (error) {
+      // 同主机网络不可达或超时时不再重试原图，避免单张封面把等待时间翻倍。
+      console.error('[bangumi-cover] upstream fetch failed', candidate, error);
+      return { ok: false, status: 502, error: 'cover_fetch_failed' };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return lastError;
+}
+
+/** 用 Cloudflare Images 绑定等比缩小（不放大）并输出 WebP；绑定缺失或失败返回 null。 */
+async function transformBangumiCover(
+  images: ImagesBinding | undefined,
+  bytes: ArrayBuffer,
+  targetWidth: number,
+): Promise<{ body: ArrayBuffer; contentType: string } | null> {
+  if (!images) return null;
+  try {
+    const info = await images.info(bytesStream(bytes));
+    if (!('width' in info) || !('height' in info)) return null;
+    const pipeline = images.input(bytesStream(bytes));
+    const resized =
+      info.width > targetWidth
+        ? pipeline.transform({
+            width: targetWidth,
+            height: Math.max(
+              1,
+              Math.round(info.height * (targetWidth / info.width)),
+            ),
+          })
+        : pipeline;
+    const result = await resized.output({
+      format: 'image/webp',
+      quality: BANGUMI_COVER_QUALITY,
+    });
+    return {
+      body: await result.response().arrayBuffer(),
+      contentType: 'image/webp',
+    };
+  } catch (error) {
+    console.error('[bangumi-cover] image transform failed', targetWidth, error);
+    return null;
+  }
+}
+
 /**
  * Bangumi 封面代理：浏览器只访问本站，不直接连 lain.bgm.tv。
- * 命中 Cloudflare 边缘缓存时直接返回；未命中才回源，回源后缓存一年。
+ * 缓存层级：Edge Cache API → R2 二层缓存（仅 D1 已收录封面 + 统一缩放宽）→ 上游缩略图 + Images WebP。
+ * 不带 `w` 参数时保留原有 v1 原图透传契约。
  */
 v1.get('/bangumi/cover', async (c) => {
   const target = normalizeBangumiCoverUrl(c.req.query('src'));
   if (!target) {
     return c.json({ error: 'invalid_cover_url' }, 400);
   }
+  const parsedWidth = parseBangumiCoverWidth(c.req.query('w'));
+  if (!parsedWidth.ok) {
+    return c.json({ error: 'invalid_cover_width' }, 400);
+  }
+  const width = parsedWidth.width;
 
   const cache =
     typeof caches !== 'undefined'
       ? ((caches as unknown as { default?: Cache }).default ?? null)
       : null;
-  const cacheKey = new Request(c.req.url, { method: 'GET' });
+  const cacheUrl = new URL(c.req.url);
+  cacheUrl.search = '';
+  cacheUrl.searchParams.set('src', target);
+  if (width !== null) cacheUrl.searchParams.set('w', String(width));
+  const cacheKey = new Request(cacheUrl.toString(), { method: 'GET' });
+
   if (cache) {
     try {
       const hit = await cache.match(cacheKey);
@@ -315,64 +496,101 @@ v1.get('/bangumi/cover', async (c) => {
     }
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
-  try {
-    const upstream = await fetch(target, {
-      headers: {
-        accept: 'image/avif,image/webp,image/png,image/jpeg,image/*',
-        'user-agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-        referer: 'https://bgm.tv/',
-      },
-      signal: controller.signal,
-    });
-    if (!upstream.ok) {
-      return c.json({ error: `cover_upstream_${upstream.status}` }, 502);
-    }
-
-    const declaredLength = Number(upstream.headers.get('content-length') ?? 0);
-    if (
-      Number.isFinite(declaredLength) &&
-      declaredLength > MAX_BANGUMI_COVER_BYTES
-    ) {
-      return c.json({ error: 'cover_too_large' }, 413);
-    }
-
-    const contentType = upstream.headers.get('content-type');
-    if (!isBangumiCoverContentType(contentType)) {
-      return c.json({ error: 'invalid_cover_content_type' }, 502);
-    }
-
-    const body = await upstream.arrayBuffer();
-    if (body.byteLength > MAX_BANGUMI_COVER_BYTES) {
-      return c.json({ error: 'cover_too_large' }, 413);
-    }
-
-    const response = new Response(body, {
-      status: 200,
-      headers: {
-        'content-type': contentType || 'image/jpeg',
-        'cache-control': `public, max-age=${BANGUMI_COVER_CACHE_SECONDS}, immutable`,
-        'access-control-allow-origin': '*',
-      },
-    });
-
-    if (cache) {
-      try {
-        await cache.put(cacheKey, response.clone());
-      } catch (error) {
-        // 缓存写入失败不影响本次返回，下次请求会重新回源。
-        console.error('[bangumi-cover] cache write failed', error);
+  let known = false;
+  let r2Key: string | null = null;
+  if (width !== null) {
+    known = await isKnownBangumiCover(c.env, target);
+    if (known) {
+      r2Key = await bangumiCoverR2Key(target, width);
+      if (typeof c.env.MEDIA?.get === 'function') {
+        try {
+          const object = await c.env.MEDIA.get(r2Key);
+          if (object) {
+            const bytes = await object.arrayBuffer();
+            const response = new Response(bytes, {
+              status: 200,
+              headers: {
+                'content-type':
+                  object.httpMetadata?.contentType || 'image/webp',
+                'cache-control': `public, max-age=${BANGUMI_COVER_CACHE_SECONDS}, immutable`,
+                'access-control-allow-origin': '*',
+                'x-content-type-options': 'nosniff',
+                'x-cover-cache': 'r2',
+              },
+            });
+            if (cache) {
+              runInBackground(c, cache.put(cacheKey, response.clone()));
+            }
+            return response;
+          }
+        } catch (error) {
+          console.error('[bangumi-cover] r2 read failed', r2Key, error);
+        }
       }
     }
-    return response;
-  } catch (error) {
-    console.error('[bangumi-cover] upstream fetch failed', target, error);
-    return c.json({ error: 'cover_fetch_failed' }, 502);
-  } finally {
-    clearTimeout(timer);
   }
+
+  const upstream = await fetchBangumiUpstream(
+    bangumiUpstreamCandidates(target, width),
+  );
+  if (!upstream.ok) {
+    return c.json({ error: upstream.error }, upstream.status);
+  }
+
+  let finalBody = upstream.body;
+  let finalContentType = upstream.contentType;
+  let optimized = false;
+  if (width !== null && known) {
+    const transformed = await transformBangumiCover(
+      c.env.IMAGES,
+      upstream.body,
+      width,
+    );
+    if (transformed) {
+      finalBody = transformed.body;
+      finalContentType = transformed.contentType;
+      optimized = true;
+    }
+  }
+
+  const isFallback = width !== null && known && !optimized;
+  const cacheControl = isFallback
+    ? `public, max-age=${BANGUMI_COVER_FALLBACK_CACHE_SECONDS}`
+    : `public, max-age=${BANGUMI_COVER_CACHE_SECONDS}, immutable`;
+
+  const response = new Response(finalBody, {
+    status: 200,
+    headers: {
+      'content-type': finalContentType,
+      'cache-control': cacheControl,
+      'access-control-allow-origin': '*',
+      'x-content-type-options': 'nosniff',
+    },
+  });
+
+  if (
+    width !== null &&
+    known &&
+    optimized &&
+    r2Key &&
+    typeof c.env.MEDIA?.put === 'function'
+  ) {
+    runInBackground(
+      c,
+      c.env.MEDIA.put(r2Key, finalBody.slice(0), {
+        httpMetadata: {
+          contentType: finalContentType,
+          cacheControl,
+        },
+      }),
+    );
+  }
+
+  if (cache) {
+    runInBackground(c, cache.put(cacheKey, response.clone()));
+  }
+
+  return response;
 });
 
 v1.get('/bangumi', async (c) => {

@@ -174,7 +174,7 @@ async function transformedResponse(
  */
 export const GET: APIRoute = async ({ params, url }) => {
   const key = params.key ?? '';
-  if (!key || key.includes('..')) {
+  if (!key || key.includes('..') || key.startsWith('_cache/')) {
     return new Response('Not found', { status: 404 });
   }
 

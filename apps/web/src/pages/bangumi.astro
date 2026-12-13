@@ -12,6 +12,7 @@ import {
   type BangumiShow,
   type BangumiStatus,
   type BangumiSubjectType,
+  bangumiCoverWidth,
   bangumiSubjectTypeLabels,
   bangumiSubjectTypes,
   getMessages,
@@ -265,14 +266,16 @@ async function readWatchingAnime(): Promise<BangumiShow[]> {
   return collected;
 }
 
-const stats = await readStats();
-const overviewRecent = isOverview
-  ? await readPage('?sort=recent&limit=8')
-  : { items: [], total: 0 };
-const categoryPage = isOverview
-  ? { items: [], total: 0 }
-  : await readPage(`?type=${activeType}&limit=${PAGE_SIZE}&offset=${offset}`);
-const scheduleItems = activeType === 'anime' ? await readWatchingAnime() : [];
+const [stats, overviewRecent, categoryPage, scheduleItems] = await Promise.all([
+  readStats(),
+  isOverview
+    ? readPage('?sort=recent&limit=8')
+    : Promise.resolve({ items: [], total: 0 }),
+  isOverview
+    ? Promise.resolve({ items: [], total: 0 })
+    : readPage(`?type=${activeType}&limit=${PAGE_SIZE}&offset=${offset}`),
+  activeType === 'anime' ? readWatchingAnime() : Promise.resolve([]),
+]);
 
 const byType = stats?.bangumi.byType;
 const byStatus = stats?.bangumi.byStatus;
@@ -350,11 +353,11 @@ const statusBuckets = (
   }))
   .filter((bucket) => bucket.count > 0);
 
-/** 封面走站内代理 + 边缘缓存；没有源图时退回已有 R2/手填封面。 */
+/** 封面走站内代理 + R2/边缘缓存（统一缩放到 240px WebP）；没有源图时退回已有 R2/手填封面。 */
 const coverUrlFor = (show: BangumiShow): string | null => {
   const source = show.coverSource?.trim();
   if (source) {
-    return `${apiBasePath}/bangumi/cover?src=${encodeURIComponent(source)}`;
+    return `${apiBasePath}/bangumi/cover?src=${encodeURIComponent(source)}&w=${bangumiCoverWidth}`;
   }
   return mediaUrl(show.coverKey);
 };
@@ -462,11 +465,20 @@ const recordsContainerProps = isOverview
         )}
         {records.length > 0 ? (
           <div class="records">
-            {records.map((record) => (
+            {records.map((record, index) => (
               <article class="record">
                 <span class="record-cover">
                   {record.cover ? (
-                    <img src={record.cover} alt="" loading="lazy" data-cover />
+                    <img
+                      src={record.cover}
+                      alt=""
+                      width="104"
+                      height="142"
+                      loading={index < 6 ? 'eager' : 'lazy'}
+                      decoding="async"
+                      fetchpriority={index < 4 ? 'high' : undefined}
+                      data-cover
+                    />
                   ) : (
                     <span class="record-nofig">NO IMAGE</span>
                   )}

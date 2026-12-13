@@ -4,7 +4,7 @@
  * 条目由 Bangumi 同步维护，后台不再提供编辑/删除；只保留手动同步与导出。
  * 样式：public/css/pages/admin-bangumi.css；脚本：public/js/pages/admin-bangumi.js
  */
-import { apiBasePath, t } from '@myon/shared';
+import { apiBasePath, bangumiCoverWidth, t } from '@myon/shared';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { assetUrl } from '../../lib/assets';
 
@@ -21,7 +21,7 @@ const syncApi = `${apiBasePath}/admin/bangumi/sync`;
     <link rel="stylesheet" href={assetUrl('/css/pages/admin-bangumi.css')} />
   </Fragment>
 
-<div class="page" data-api={bangumiApi} data-sync-api={syncApi}>
+<div class="page" data-api={bangumiApi} data-sync-api={syncApi} data-cover-width={String(bangumiCoverWidth)}>
 
     <!-- ---------- 页头 ---------- -->
     <header class="phead">

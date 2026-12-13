@@ -266,6 +266,23 @@ test.describe('后台共享组件', () => {
           ).toBe(0);
           await expect(page.locator('#cfmDlg')).toHaveCount(0);
           await expect(page.locator('.notice')).toHaveCount(0);
+          // 封面走统一 w=240，且切换分类时复用已有行节点不重建 DOM
+          const firstRow = page.locator('#watchList .wrow').first();
+          const firstImg = firstRow.locator('img');
+          if ((await firstImg.count()) > 0) {
+            await expect(firstImg).toHaveAttribute('width', '56');
+            await expect(firstImg).toHaveAttribute('height', '75');
+            const src = (await firstImg.getAttribute('src')) ?? '';
+            if (src.includes('/api/v1/bangumi/cover')) {
+              expect(src).toContain('w=240');
+            }
+          }
+          await firstRow.evaluate((el) => el.setAttribute('data-reused', '1'));
+          await page.locator('.filterbar .chip[data-type="anime"]').click();
+          await page.locator('.filterbar .chip[data-type="all"]').click();
+          await expect(
+            page.locator('#watchList .wrow[data-reused="1"]'),
+          ).toHaveCount(1);
         } else if (spec.path === '/admin/media') {
           // 空状态、分页、提示条在媒体库是同一套结构
           await expect(

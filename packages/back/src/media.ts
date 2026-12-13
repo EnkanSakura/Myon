@@ -14,6 +14,7 @@ import {
 import { getDb } from './db/client';
 import { media, mediaAliases, mediaCategories } from './db/schema';
 import { sanitizeSvg } from './icons';
+import { INTERNAL_R2_CACHE_PREFIX } from './image';
 import type { AppBindings } from './types';
 
 /**
@@ -298,7 +299,11 @@ async function listAllObjects(env: AppBindings): Promise<R2ListResult> {
       cursor,
       limit: 1000,
     });
-    objects.push(...page.objects);
+    objects.push(
+      ...page.objects.filter(
+        (object) => !object.key.startsWith(INTERNAL_R2_CACHE_PREFIX),
+      ),
+    );
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor && objects.length < MAX_LIST_OBJECTS);
 

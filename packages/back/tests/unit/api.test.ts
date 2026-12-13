@@ -27,6 +27,10 @@ interface EnvStubs {
   postRow?: unknown[];
   /** 后台 PATCH 校验文章 slug 冲突时返回的行（仅 id 列）。 */
   postSlugConflictRow?: unknown[];
+  /** 追番封面 D1 白名单查表：存在记录时返回命中行。 */
+  bangumiCoverKnown?: boolean;
+  /** 可选 Cloudflare Images 绑定桩，供封面缩略图测试。 */
+  images?: ImagesBinding;
 }
 
 function createEnv(
@@ -45,12 +49,17 @@ function createEnv(
     const isBangumiGroup =
       normalized.includes('from "bangumi_shows"') &&
       normalized.includes('group by');
+    const isBangumiCoverLookup =
+      normalized.includes('from "bangumi_shows"') &&
+      normalized.includes('"bangumi_shows"."cover_source" =');
     const isBangumiById =
       normalized.includes('from "bangumi_shows"') &&
+      !isBangumiCoverLookup &&
       normalized.includes(' where ');
     const isBangumiList =
       normalized.includes('from "bangumi_shows"') &&
       !isBangumiGroup &&
+      !isBangumiCoverLookup &&
       !isBangumiById &&
       !normalized.includes('count(*)');
     const isMomentsTable = normalized.includes('from "moments"');
@@ -81,25 +90,29 @@ function createEnv(
     // drizzle 的 select 带字段时走 raw()；行是 values 数组而不是对象。
     const rows = isBangumiGroup
       ? (stubs.bangumiGroups ?? [])
-      : isBangumiById && stubs.bangumiRow
-        ? [stubs.bangumiRow]
-        : isBangumiList && stubs.bangumiList
-          ? stubs.bangumiList
-          : isMomentsById && stubs.momentsRow
-            ? [stubs.momentsRow]
-            : isMomentsList && stubs.momentsList
-              ? stubs.momentsList
-              : isGalleryNoConflict && stubs.galleryNoConflictRow
-                ? [stubs.galleryNoConflictRow]
-                : isGalleryById && stubs.galleryRow
-                  ? [stubs.galleryRow]
-                  : isGalleryList && stubs.galleryList
-                    ? stubs.galleryList
-                    : isPostSlugConflict && stubs.postSlugConflictRow
-                      ? [stubs.postSlugConflictRow]
-                      : isPostById && stubs.postRow
-                        ? [stubs.postRow]
-                        : [];
+      : isBangumiCoverLookup
+        ? stubs.bangumiCoverKnown
+          ? [['bg_1']]
+          : []
+        : isBangumiById && stubs.bangumiRow
+          ? [stubs.bangumiRow]
+          : isBangumiList && stubs.bangumiList
+            ? stubs.bangumiList
+            : isMomentsById && stubs.momentsRow
+              ? [stubs.momentsRow]
+              : isMomentsList && stubs.momentsList
+                ? stubs.momentsList
+                : isGalleryNoConflict && stubs.galleryNoConflictRow
+                  ? [stubs.galleryNoConflictRow]
+                  : isGalleryById && stubs.galleryRow
+                    ? [stubs.galleryRow]
+                    : isGalleryList && stubs.galleryList
+                      ? stubs.galleryList
+                      : isPostSlugConflict && stubs.postSlugConflictRow
+                        ? [stubs.postSlugConflictRow]
+                        : isPostById && stubs.postRow
+                          ? [stubs.postRow]
+                          : [];
 
     const stmt = {
       bind: (...params: unknown[]) => {
@@ -130,20 +143,52 @@ function createEnv(
     },
   };
 
-  // 够用的 R2 桩：媒体库列表直接遍历对象。
+  // 够用的 R2 桩：媒体库列表直接遍历对象；封面二层缓存支持按 key 读写字节。
   const objects = new Map<
     string,
-    { key: string; size: number; customMetadata?: Record<string, string> }
+    {
+      key: string;
+      size: number;
+      bytes?: ArrayBuffer;
+      httpMetadata?: { contentType?: string; cacheControl?: string };
+      customMetadata?: Record<string, string>;
+    }
   >();
   const media = {
+    get: async (key: string) => {
+      const entry = objects.get(key);
+      if (!entry) return null;
+      const buf = entry.bytes ?? new ArrayBuffer(0);
+      return {
+        key: entry.key,
+        size: entry.size,
+        httpMetadata: entry.httpMetadata,
+        customMetadata: entry.customMetadata,
+        arrayBuffer: async () => buf.slice(0),
+      };
+    },
     put: async (
       key: string,
-      _value: unknown,
-      options?: { customMetadata?: Record<string, string> },
+      value: unknown,
+      options?: {
+        httpMetadata?: { contentType?: string; cacheControl?: string };
+        customMetadata?: Record<string, string>;
+      },
     ) => {
+      let bytes: ArrayBuffer | undefined;
+      if (value instanceof ArrayBuffer) {
+        bytes = value.slice(0);
+      } else if (ArrayBuffer.isView(value)) {
+        bytes = value.buffer.slice(
+          value.byteOffset,
+          value.byteOffset + value.byteLength,
+        ) as ArrayBuffer;
+      }
       objects.set(key, {
         key,
-        size: 1,
+        size: bytes?.byteLength ?? 1,
+        bytes,
+        httpMetadata: options?.httpMetadata,
         customMetadata: options?.customMetadata,
       });
       return { key };
@@ -167,13 +212,16 @@ function createEnv(
     },
     MEDIA: media,
     SETTINGS: settings,
+    IMAGES: stubs.images,
     ENVIRONMENT: environment,
     ADMIN_TOKEN: adminToken,
     statements,
     bound,
+    r2Objects: objects,
   } as unknown as AppBindings & {
     statements: string[];
     bound: Array<{ sql: string; params: unknown[] }>;
+    r2Objects: typeof objects;
   };
 }
 
@@ -1218,6 +1266,175 @@ describe('bangumi cover proxy', () => {
     expect(((await res.json()) as { error: string }).error).toBe(
       'invalid_cover_url',
     );
+  });
+
+  it('rejects non-whitelisted cover widths', async () => {
+    const src = 'https://lain.bgm.tv/pic/cover/l/aa/bb/width-test.jpg';
+    const res = await app.request(
+      `/api/v1/bangumi/cover?src=${encodeURIComponent(src)}&w=999`,
+      {},
+      createEnv('test'),
+    );
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      'invalid_cover_width',
+    );
+  });
+
+  it('transforms known covers to WebP, persists to R2, and serves subsequent hits from R2', async () => {
+    const webp = Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0x01, 0x02]);
+    const transformSpy = vi.fn();
+    const imagesStub = {
+      info: vi.fn(async () => ({
+        format: 'image/jpeg',
+        width: 1200,
+        height: 1800,
+        fileSize: 500000,
+      })),
+      input: vi.fn(() => {
+        const chain = {
+          transform: (opts: unknown) => {
+            transformSpy(opts);
+            return chain;
+          },
+          output: vi.fn(async () => ({
+            response: () =>
+              new Response(webp, { headers: { 'content-type': 'image/webp' } }),
+          })),
+        };
+        return chain;
+      }),
+    } as unknown as ImagesBinding;
+
+    const testEnv = createEnv('test', undefined, {
+      bangumiCoverKnown: true,
+      images: imagesStub,
+    });
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL) =>
+        new Response(png, { headers: { 'content-type': 'image/jpeg' } }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const src = 'https://lain.bgm.tv/pic/cover/l/aa/bb/r2-hit-test.jpg';
+      const first = await app.request(
+        `/api/v1/bangumi/cover?src=${encodeURIComponent(src)}&w=240`,
+        {},
+        testEnv,
+      );
+      expect(first.status).toBe(200);
+      expect(first.headers.get('content-type')).toBe('image/webp');
+      expect(first.headers.get('cache-control')).toContain('max-age=31536000');
+      expect(await first.arrayBuffer()).toEqual(webp.buffer);
+      // 优先请求 /r/400/ 上游缩略图并按 240px 等比缩放
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0]?.[0]).toBe(
+        'https://lain.bgm.tv/r/400/pic/cover/l/aa/bb/r2-hit-test.jpg',
+      );
+      expect(transformSpy).toHaveBeenCalledWith({ width: 240, height: 360 });
+      // 等待后台 R2 put 完成
+      await Promise.resolve();
+      const r2Keys = [...testEnv.r2Objects.keys()];
+      expect(r2Keys).toHaveLength(1);
+      expect(r2Keys[0]).toMatch(/^_cache\/bangumi\/[0-9a-f]{64}-w240\.webp$/);
+
+      // 第二次请求直接命中 R2，不再回源也不再调用 Images
+      const second = await app.request(
+        `/api/v1/bangumi/cover?src=${encodeURIComponent(src)}&w=240`,
+        {},
+        testEnv,
+      );
+      expect(second.status).toBe(200);
+      expect(second.headers.get('content-type')).toBe('image/webp');
+      expect(second.headers.get('x-cover-cache')).toBe('r2');
+      expect(await second.arrayBuffer()).toEqual(webp.buffer);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(imagesStub.input).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('falls back to original URL when /r/400/ thumbnail fails and uses short cache when IMAGES is unavailable', async () => {
+    const testEnv = createEnv('test', undefined, {
+      bangumiCoverKnown: true,
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/r/400/')) {
+        return new Response('not found', { status: 404 });
+      }
+      return new Response(png, { headers: { 'content-type': 'image/png' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const src = 'https://lain.bgm.tv/pic/cover/l/ee/ff/fallback-test.jpg';
+      const res = await app.request(
+        `/api/v1/bangumi/cover?src=${encodeURIComponent(src)}&w=240`,
+        {},
+        testEnv,
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('image/png');
+      expect(res.headers.get('cache-control')).toBe('public, max-age=300');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock.mock.calls[1]?.[0]).toBe(src);
+      expect(testEnv.r2Objects.size).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('skips R2 and IMAGES for unknown Bangumi URLs not recorded in D1', async () => {
+    const imagesStub = {
+      info: vi.fn(),
+      input: vi.fn(),
+    } as unknown as ImagesBinding;
+    const testEnv = createEnv('test', undefined, {
+      bangumiCoverKnown: false,
+      images: imagesStub,
+    });
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL) =>
+        new Response(png, { headers: { 'content-type': 'image/jpeg' } }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const src = 'https://lain.bgm.tv/pic/cover/l/99/88/unknown-show.jpg';
+      const res = await app.request(
+        `/api/v1/bangumi/cover?src=${encodeURIComponent(src)}&w=240`,
+        {},
+        testEnv,
+      );
+      expect(res.status).toBe(200);
+      expect(imagesStub.info).not.toHaveBeenCalled();
+      expect(imagesStub.input).not.toHaveBeenCalled();
+      expect(testEnv.r2Objects.size).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('fails fast without retrying the same unreachable host on network error', async () => {
+    const fetchMock = vi.fn(async () => {
+      throw new DOMException('The operation was aborted', 'AbortError');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const src = 'https://lain.bgm.tv/pic/cover/l/ee/ff/timeout-test.jpg';
+      const res = await app.request(
+        `/api/v1/bangumi/cover?src=${encodeURIComponent(src)}&w=240`,
+        {},
+        createEnv('test', undefined, { bangumiCoverKnown: true }),
+      );
+      expect(res.status).toBe(502);
+      expect(((await res.json()) as { error: string }).error).toBe(
+        'cover_fetch_failed',
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('rejects upstream responses that are not images', async () => {
