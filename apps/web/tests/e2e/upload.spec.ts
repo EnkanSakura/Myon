@@ -281,7 +281,11 @@ function addToken(page: Page) {
 
 test('媒体库把 PNG 在前端转成 WebP 再上传', async ({ page }) => {
   await addToken(page);
-  await page.goto('/admin/media', { waitUntil: 'networkidle' });
+  await page.goto('/admin/media');
+  await expect(page.locator('#mediaGrid')).toHaveAttribute(
+    'aria-busy',
+    'false',
+  );
 
   const uploadResponse = page.waitForResponse(
     (response) =>
@@ -329,7 +333,11 @@ test('GIF 先经 Worker 代理换成 animated WebP 再上传', async ({ page }) 
       ),
     });
   });
-  await page.goto('/admin/media', { waitUntil: 'networkidle' });
+  await page.goto('/admin/media');
+  await expect(page.locator('#mediaGrid')).toHaveAttribute(
+    'aria-busy',
+    'false',
+  );
 
   const uploadResponse = page.waitForResponse(
     (response) =>
@@ -360,7 +368,11 @@ test('GIF 先经 Worker 代理换成 animated WebP 再上传', async ({ page }) 
 // 上传前在页头选择分类：响应 item 的 categoryId / categoryName 跟着走，R2 key 仍不含分类。
 test('上传时选择分类，item 分类字段与 key 前缀正确', async ({ page }) => {
   await addToken(page);
-  await page.goto('/admin/media', { waitUntil: 'networkidle' });
+  await page.goto('/admin/media');
+  await expect(page.locator('#mediaGrid')).toHaveAttribute(
+    'aria-busy',
+    'false',
+  );
 
   // 分类下拉的选项由列表接口回填，等 combo.js 替身同步后再选
   await expect(
@@ -440,7 +452,7 @@ test('媒体库网格缩略图用低清预览，不拉原图', async ({ page }) 
     });
   });
 
-  await page.goto('/admin/media', { waitUntil: 'networkidle' });
+  await page.goto('/admin/media');
   const thumb = page.locator('#mediaGrid .mcard img').first();
   await expect(thumb).toHaveAttribute(
     'src',
@@ -461,7 +473,7 @@ test('媒体库网格缩略图用低清预览，不拉原图', async ({ page }) 
 test('分类 chips 走服务端筛选并显示分类与别名', async ({ page }) => {
   await addToken(page);
   const api = await mockMediaApi(page);
-  await page.goto('/admin/media', { waitUntil: 'networkidle' });
+  await page.goto('/admin/media');
 
   // 默认只看未分类：只剩 legacy 这一张
   await expect(page.locator('#mediaGrid .mcard')).toHaveCount(1);
@@ -506,7 +518,7 @@ test('分类 chips 走服务端筛选并显示分类与别名', async ({ page })
 test('分类/别名弹窗 PATCH body 正确且卡片更新', async ({ page }) => {
   await addToken(page);
   await mockMediaApi(page);
-  await page.goto('/admin/media', { waitUntil: 'networkidle' });
+  await page.goto('/admin/media');
   // 默认筛「未分类」；先切到文章分类再操作目标卡片
   await page.locator('#catChips [data-category="cat_posts"]').click();
   await expect(
@@ -562,7 +574,7 @@ test('分类/别名弹窗 PATCH body 正确且卡片更新', async ({ page }) =>
 test('搜索按别名命中，请求带 q 参数', async ({ page }) => {
   await addToken(page);
   const api = await mockMediaApi(page);
-  await page.goto('/admin/media', { waitUntil: 'networkidle' });
+  await page.goto('/admin/media');
   await expect(page.locator('#mediaGrid .mcard')).toHaveCount(1);
 
   await page.locator('#q').fill('旧图');
@@ -581,7 +593,7 @@ test('搜索按别名命中，请求带 q 参数', async ({ page }) => {
 test('管理分类弹窗可以新增 / 改名 / 排序 / 删除', async ({ page }) => {
   await addToken(page);
   const api = await mockMediaApi(page);
-  await page.goto('/admin/media', { waitUntil: 'networkidle' });
+  await page.goto('/admin/media');
   await expect(page.locator('#mediaGrid .mcard')).toHaveCount(1);
 
   await page.locator('#btnCats').click();
@@ -677,7 +689,7 @@ test('媒体转换接口：size=240 生成 WebP，size=orig 返回原图', async
 test('列表筛选来回切换命中缓存，不重复请求', async ({ page }) => {
   await addToken(page);
   const api = await mockMediaApi(page);
-  await page.goto('/admin/media', { waitUntil: 'networkidle' });
+  await page.goto('/admin/media');
   await expect(page.locator('#mediaGrid .mcard')).toHaveCount(1);
   expect(api.listRequests).toHaveLength(1);
 
@@ -772,7 +784,7 @@ test('刷新分类时保留旧快照并显示刷新中', async ({ page }) => {
     });
   });
 
-  await page.goto('/admin/media', { waitUntil: 'networkidle' });
+  await page.goto('/admin/media');
   await expect(page.locator('#mediaGrid .mcard').first()).toHaveAttribute(
     'data-key',
     'uploads/202512/legacy.webp',

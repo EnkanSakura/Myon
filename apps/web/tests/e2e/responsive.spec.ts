@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN ?? 'dev-admin-token';
 
@@ -24,6 +24,50 @@ const ADMIN_ROUTES = [
   '/admin/settings',
   '/admin/about',
 ];
+
+/** 按各后台页的真实就绪信号等待异步数据渲染，避免每个路由空等 500ms networkidle。 */
+async function waitForAdminRouteReady(page: Page, route: string) {
+  switch (route) {
+    case '/admin':
+      await expect(page.locator('#maintSwitch')).toBeVisible();
+      await expect(page.locator('#chart')).toHaveAttribute(
+        'aria-busy',
+        'false',
+      );
+      break;
+    case '/admin/articles':
+    case '/admin/tools':
+      await expect(page.locator('#listState')).toBeHidden();
+      break;
+    case '/admin/moments':
+      await expect(
+        page.locator('#noteList .note-r, #emptyNotes:not([hidden])').first(),
+      ).toBeVisible();
+      break;
+    case '/admin/gallery':
+      await expect(page.locator('#galGrid')).toHaveAttribute(
+        'aria-busy',
+        'false',
+      );
+      break;
+    case '/admin/bangumi':
+      await expect(page.locator('#watchList')).toHaveAttribute(
+        'aria-busy',
+        'false',
+      );
+      break;
+    case '/admin/media':
+      await expect(page.locator('#mediaGrid')).toHaveAttribute(
+        'aria-busy',
+        'false',
+      );
+      break;
+    case '/admin/settings':
+    case '/admin/about':
+      await expect(page.locator('#saveBtn')).toBeEnabled();
+      break;
+  }
+}
 
 test.describe('移动端与竖屏自适应', () => {
   test('桌面竖屏（1080×1920）首页单列无裁切并支持横向翻页', async ({
@@ -189,25 +233,21 @@ test.describe('移动端与竖屏自适应', () => {
     }
   });
 
-  test('手机与平板竖屏下全站前后台页面无横向溢出', async ({ browser }) => {
-    for (const preset of [
-      { name: '手机 390×844', width: 390, height: 844, isMobile: true },
-      { name: '平板竖屏 820×1180', width: 820, height: 1180, isMobile: false },
-    ]) {
+  // 按视口 × 前/后台拆成 4 个并行用例，保留全部 17 路由 × 2 视口组合，并用真实就绪信号替代 networkidle。
+  for (const preset of [
+    { name: '手机 390×844', width: 390, height: 844, isMobile: true },
+    { name: '平板竖屏 820×1180', width: 820, height: 1180, isMobile: false },
+  ]) {
+    test(`${preset.name}下全站前台页面无横向溢出`, async ({ browser }) => {
       const context = await browser.newContext({
         viewport: { width: preset.width, height: preset.height },
         hasTouch: true,
         isMobile: preset.isMobile,
       });
       try {
-        await context.addInitScript((token) => {
-          localStorage.setItem('myon-admin-token', token);
-        }, ADMIN_TOKEN);
         const page = await context.newPage();
-
-        for (const route of [...PUBLIC_ROUTES, ...ADMIN_ROUTES]) {
+        for (const route of PUBLIC_ROUTES) {
           await page.goto(route);
-          await page.waitForLoadState('networkidle');
           const { scrollWidth, innerWidth } = await page.evaluate(() => ({
             scrollWidth: document.documentElement.scrollWidth,
             innerWidth: window.innerWidth,
@@ -220,55 +260,79 @@ test.describe('移动端与竖屏自适应', () => {
       } finally {
         await context.close();
       }
-    }
-  });
+    });
 
-  test('展柜灯箱在平板与桌面竖屏下采用上下堆叠且不超出视口', async ({
+    test(`${preset.name}下全站后台页面无横向溢出`, async ({ browser }) => {
+      const context = await browser.newContext({
+        viewport: { width: preset.width, height: preset.height },
+        hasTouch: true,
+        isMobile: preset.isMobile,
+      });
+      try {
+        await context.addInitScript((token) => {
+          localStorage.setItem('myon-admin-token', token);
+        }, ADMIN_TOKEN);
+        const page = await context.newPage();
+        for (const route of ADMIN_ROUTES) {
+          await page.goto(route);
+          await waitForAdminRouteReady(page, route);
+          const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+            scrollWidth: document.documentElement.scrollWidth,
+            innerWidth: window.innerWidth,
+          }));
+          expect(
+            scrollWidth,
+            `${preset.name} ${route} scrollWidth=${scrollWidth} > ${innerWidth}`,
+          ).toBeLessThanOrEqual(innerWidth);
+        }
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
+  // gallery.css 竖屏断点为 (max-width:1100px)/(orientation:portrait)；820×1180 与 1080×1920 命中同一套规则且横向更紧。
+  test('展柜灯箱在竖屏（820×1180）下采用上下堆叠且不超出视口', async ({
     page,
   }) => {
-    for (const size of [
-      { width: 820, height: 1180 },
-      { width: 1080, height: 1920 },
-    ]) {
-      await page.setViewportSize(size);
-      await page.goto('/gallery');
-      const firstOpen = page.locator('.gal-grid .ex .ex-open').first();
-      await expect(firstOpen).toBeVisible();
-      await firstOpen.click();
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await page.goto('/gallery');
+    const firstOpen = page.locator('.gal-grid .ex .ex-open').first();
+    await expect(firstOpen).toBeVisible();
+    await firstOpen.click();
 
-      const lb = page.locator('#lb');
-      await expect(lb).toHaveAttribute('open', '');
-      // 等待弹窗开场 rotate(-1deg) -> none 动画落定后度量上下盒模型坐标
-      await expect
-        .poll(async () => {
-          const boxes = await page.evaluate(() => {
-            const dlg = document.getElementById('lb')?.getBoundingClientRect();
-            const inner = document.querySelector('#lb .lb-inner');
-            const fig = document
-              .querySelector('#lb .lb-fig')
-              ?.getBoundingClientRect();
-            const side = document
-              .querySelector('#lb .lb-side')
-              ?.getBoundingClientRect();
-            const cols = inner
-              ? getComputedStyle(inner).gridTemplateColumns.trim().split(/\s+/)
-                  .length
-              : 0;
-            return {
-              cols,
-              dlgWidth: dlg?.width ?? 0,
-              viewportWidth: window.innerWidth,
-              overlap: (fig?.bottom ?? 0) - (side?.top ?? 0),
-            };
-          });
-          return (
-            boxes.cols === 1 &&
-            boxes.dlgWidth <= boxes.viewportWidth &&
-            boxes.overlap <= 1
-          );
-        })
-        .toBe(true);
-    }
+    const lb = page.locator('#lb');
+    await expect(lb).toHaveAttribute('open', '');
+    // 等待弹窗开场 rotate(-1deg) -> none 动画落定后度量上下盒模型坐标
+    await expect
+      .poll(async () => {
+        const boxes = await page.evaluate(() => {
+          const dlg = document.getElementById('lb')?.getBoundingClientRect();
+          const inner = document.querySelector('#lb .lb-inner');
+          const fig = document
+            .querySelector('#lb .lb-fig')
+            ?.getBoundingClientRect();
+          const side = document
+            .querySelector('#lb .lb-side')
+            ?.getBoundingClientRect();
+          const cols = inner
+            ? getComputedStyle(inner).gridTemplateColumns.trim().split(/\s+/)
+                .length
+            : 0;
+          return {
+            cols,
+            dlgWidth: dlg?.width ?? 0,
+            viewportWidth: window.innerWidth,
+            overlap: (fig?.bottom ?? 0) - (side?.top ?? 0),
+          };
+        });
+        return (
+          boxes.cols === 1 &&
+          boxes.dlgWidth <= boxes.viewportWidth &&
+          boxes.overlap <= 1
+        );
+      })
+      .toBe(true);
   });
 
   test('后台手机触控端：文章/工具表格卡片化免横滚，媒体卡操作常驻可见', async ({
@@ -301,17 +365,19 @@ test.describe('移动端与竖屏自适应', () => {
       const swBox = await toolSwitch.boundingBox();
       expect((swBox?.x ?? 0) + (swBox?.width ?? 0)).toBeLessThanOrEqual(390);
 
-      // 触控端媒体卡：操作条不用 hover 直接可见且可点击
+      // 触控端媒体卡：操作条不用 hover 直接可见且可点击（原 #grid 错选且 if(count>0) 导致静默跳过）
       await page.goto('/admin/media');
-      const mediaAct = page.locator('#grid .mcard .mo').first();
-      if ((await mediaAct.count()) > 0) {
-        await expect(mediaAct).toBeVisible();
-        const opacity = await page
-          .locator('#grid .mcard .mover')
-          .first()
-          .evaluate((el) => getComputedStyle(el).opacity);
-        expect(opacity).toBe('1');
-      }
+      await expect(page.locator('#mediaGrid')).toHaveAttribute(
+        'aria-busy',
+        'false',
+      );
+      const mediaAct = page.locator('#mediaGrid .mcard .mo').first();
+      await expect(mediaAct).toBeVisible();
+      const opacity = await page
+        .locator('#mediaGrid .mcard .mover')
+        .first()
+        .evaluate((el) => getComputedStyle(el).opacity);
+      expect(opacity).toBe('1');
     } finally {
       await context.close();
     }
@@ -320,6 +386,7 @@ test.describe('移动端与竖屏自适应', () => {
   test('竖屏与窄屏：顶栏单行并由靠右三横线按钮展开含后台入口的二级菜单，页脚单行排列', async ({
     page,
   }) => {
+    // v2.css 仅区分 ≤760px（手机）与 (max-width:1100px)/(orientation:portrait)（820×1180 与 1080×1920 规则相同且前者更窄）
     for (const preset of [
       {
         name: '手机竖屏 390×844',
@@ -332,13 +399,6 @@ test.describe('移动端与竖屏自适应', () => {
         name: '平板竖屏 820×1180',
         width: 820,
         height: 1180,
-        topMax: 74,
-        barMax: 60,
-      },
-      {
-        name: '桌面竖屏 1080×1920',
-        width: 1080,
-        height: 1920,
         topMax: 74,
         barMax: 60,
       },
@@ -501,6 +561,7 @@ test.describe('移动端与竖屏自适应', () => {
   test('竖屏下首页图片大小与元素覆盖关系和横屏保持一致且不越界', async ({
     page,
   }) => {
+    // home.css 仅区分 ≤760px 与 (max-width:1100px)/(orientation:portrait)；820×1180 与 1080×1920 规则与尺寸上限完全一致且前者更易越界
     for (const preset of [
       {
         name: '手机竖屏 390×844',
@@ -514,14 +575,6 @@ test.describe('移动端与竖屏自适应', () => {
         name: '平板竖屏 820×1180',
         width: 820,
         height: 1180,
-        p1MaxWidth: 525,
-        p4MaxWidth: 700,
-        p4MaxHeight: 520,
-      },
-      {
-        name: '桌面竖屏 1080×1920',
-        width: 1080,
-        height: 1920,
         p1MaxWidth: 525,
         p4MaxWidth: 700,
         p4MaxHeight: 520,

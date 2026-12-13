@@ -1,7 +1,9 @@
 import { type APIRequestContext, expect, test } from '@playwright/test';
 
-// 后台写接口的 e2e：鉴权 + 文章/动态 CRUD + 媒体上传/删除 + Bangumi 手动同步，
+// 后台写接口的 e2e：鉴权 + 文章/动态/工具 CRUD + 媒体上传/删除，
 // 外加四个前台列表的 ?page= 宽松分页冒烟。
+// （Bangumi 同步会访问外部 api.bgm.tv 且易受本地凭据与网络影响，
+//   契约与 200/502 映射由 packages/back/tests/unit/bangumi.test.ts 与 api.test.ts 覆盖。）
 //
 // 环境依赖：`apps/web/.dev.vars` 里配置了 ADMIN_TOKEN（本地默认 dev-admin-token）。
 // `pnpm dev` 会加载它；如果没配置，后台接口会返回 503 而不是 401，本文件的鉴权用例会失败。
@@ -60,12 +62,6 @@ interface MediaItem {
   categoryId: string | null;
   categoryName: string | null;
   aliases: string[];
-}
-
-interface BangumiSyncResult {
-  ok: boolean;
-  synced: number;
-  reason?: string;
 }
 
 function uniqueSuffix(): string {
@@ -302,25 +298,6 @@ test.describe('后台关于页', () => {
           data: { markdown: original.markdown },
         })
         .catch(() => undefined);
-    }
-  });
-});
-
-test.describe('后台 Bangumi 同步', () => {
-  test('手动同步返回 ok 或 not_configured', async ({ request }) => {
-    const res = await request.post('/api/v1/admin/bangumi/sync', {
-      headers: ADMIN_HEADERS,
-    });
-    // 本地没配 BANGUMI_ACCESS_TOKEN 时是 200 + {ok:true,synced:0,reason:'not_configured'}；
-    // 配了但上游失败时是 502 + {ok:false,reason:'bgm_*'}，两种都不该让用例挂。
-    expect([200, 502]).toContain(res.status());
-    const body = (await res.json()) as BangumiSyncResult;
-    expect(typeof body.ok).toBe('boolean');
-    if (body.ok) {
-      expect(body.synced).toBeGreaterThanOrEqual(0);
-      if (body.reason !== undefined) expect(body.reason).toBe('not_configured');
-    } else {
-      expect(body.reason).toBeTruthy();
     }
   });
 });
@@ -640,12 +617,14 @@ const PAGED_ROUTES = [
 ];
 
 test.describe('前台列表分页', () => {
-  for (const route of PAGED_ROUTES) {
-    test(`${route.path} 返回 200 并保留页头`, async ({ page }) => {
+  test('四个前台列表页接受 ?page=2 返回 200 并保留页头', async ({ page }) => {
+    for (const route of PAGED_ROUTES) {
       const res = await page.goto(route.path);
-      expect(res?.status()).toBe(200);
-      await expect(page.locator('h1').first()).toContainText(route.heading);
+      expect(res?.status(), route.path).toBe(200);
+      await expect(page.locator('h1').first(), route.path).toContainText(
+        route.heading,
+      );
       expect(page.url()).toContain('page=2');
-    });
-  }
+    }
+  });
 });

@@ -78,6 +78,16 @@ test.describe('展柜', () => {
       await page.locator('.ex .sticker, .ex .ex-meta, .ex .cap').count(),
     ).toBe(0);
 
+    // 在筛选前检查 hover 展签：种子里至少有带展签的藏品，避免筛选后隐藏或 if(count>0) 静默跳过
+    const noteFigure = page.locator('.ex:has(.ex-note)').first();
+    await expect(noteFigure).toBeVisible();
+    const note = noteFigure.locator('.ex-note');
+    await expect(note).toHaveCSS('opacity', '0');
+    await noteFigure.hover();
+    await expect(note).toHaveCSS('opacity', '1');
+    await expect(note.locator('.ex-note-k')).toHaveText(/^[A-Z]-\d{3} \//);
+    await expect(note.locator('.ex-note-name')).not.toBeEmpty();
+
     const tab = page.locator('.filterbar-tab').nth(1);
     const category = await tab.getAttribute('data-cat');
     expect(category).toBeTruthy();
@@ -91,16 +101,6 @@ test.describe('展柜', () => {
         'data-cat',
         category as string,
       );
-    }
-
-    const noteFigure = page.locator('.ex:has(.ex-note)').first();
-    if ((await noteFigure.count()) > 0) {
-      const note = noteFigure.locator('.ex-note');
-      await expect(note).toHaveCSS('opacity', '0');
-      await noteFigure.hover();
-      await expect(note).toHaveCSS('opacity', '1');
-      await expect(note.locator('.ex-note-k')).toHaveText(/^[A-Z]-\d{3} \//);
-      await expect(note.locator('.ex-note-name')).not.toBeEmpty();
     }
 
     await visible.first().locator('.ex-open').click();

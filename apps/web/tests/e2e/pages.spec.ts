@@ -18,47 +18,51 @@ function contentSrc(item: {
   return `${base}?size=${size}&q=80`;
 }
 
-// 前台房间、工具页与九个后台页面的路由覆盖（首页标题来自站点设置，单独断言）。
-const routes = [
-  { path: '/articles', heading: '文章' },
-  { path: '/moments', heading: '动态' },
-  { path: '/gallery', heading: '展柜' },
-  { path: '/bangumi', heading: '追番' },
-  { path: '/tools', heading: '工具' },
+// 前台公开路由覆盖（首页由 home.spec.ts 覆盖，九个后台路由由 admin-components.spec.ts 覆盖）。
+const PUBLIC_ROUTES: Array<{
+  path: string;
+  heading: string;
+  homePageIndex?: number;
+}> = [
+  { path: '/articles', heading: '文章', homePageIndex: 1 },
+  { path: '/moments', heading: '动态', homePageIndex: 2 },
+  { path: '/gallery', heading: '展柜', homePageIndex: 3 },
+  { path: '/bangumi', heading: '追番', homePageIndex: 4 },
+  { path: '/tools', heading: '工具', homePageIndex: 5 },
   { path: '/tools/x-downloader', heading: 'X 视频 / GIF 下载器' },
-  { path: '/admin', heading: '总览' },
-  { path: '/admin/articles', heading: '文章' },
-  { path: '/admin/moments', heading: '动态' },
-  { path: '/admin/gallery', heading: '展柜' },
-  { path: '/admin/bangumi', heading: '追番' },
-  { path: '/admin/media', heading: '媒体库' },
-  { path: '/admin/tools', heading: '工具' },
-  { path: '/admin/settings', heading: '设置' },
-  { path: '/admin/about', heading: '关于' },
 ];
 
 test.describe('页面路由', () => {
-  test('/ 正常渲染', async ({ page, request }) => {
-    const res = await request.get('/api/v1/site');
-    expect(res.status()).toBe(200);
-    const { settings } = (await res.json()) as {
-      settings: { home: { title: string } };
+  test('前台公开路由正常渲染、无旧链接/清理类名且章节主标签与首页一致', async ({
+    page,
+    request,
+  }) => {
+    const siteRes = await request.get('/api/v1/site');
+    expect(siteRes.status()).toBe(200);
+    const { settings } = (await siteRes.json()) as {
+      settings: { home: { pages: string[] } };
     };
-    const nav = await page.goto('/');
-    expect(nav?.status()).toBe(200);
-    await expect(page.locator('h1').first()).toContainText(settings.home.title);
-    await expect(page.locator('a[href$=".html"]')).toHaveCount(0);
-  });
 
-  for (const route of routes) {
-    test(`${route.path} 正常渲染`, async ({ page }) => {
+    for (const route of PUBLIC_ROUTES) {
       const res = await page.goto(route.path);
-      expect(res?.status()).toBe(200);
-      await expect(page.locator('h1').first()).toContainText(route.heading);
-      // 迁移后不应再有指向设计稿 .html 的链接
-      await expect(page.locator('a[href$=".html"]')).toHaveCount(0);
-    });
-  }
+      expect(res?.status(), route.path).toBe(200);
+      await expect(page.locator('h1').first(), route.path).toContainText(
+        route.heading,
+      );
+      // 迁移后不应再有指向设计稿 .html 的链接与已清理视觉类名
+      await expect(page.locator('a[href$=".html"]'), route.path).toHaveCount(0);
+      expect(await page.locator('.sub').count(), route.path).toBe(0);
+      expect(await page.locator('.narration').count(), route.path).toBe(0);
+      expect(await page.locator('.kai-note').count(), route.path).toBe(0);
+      expect(await page.locator('.syncbar').count(), route.path).toBe(0);
+      if (route.homePageIndex !== undefined) {
+        await expect(
+          page.locator('.room-kicker .sticker').first(),
+          `${route.path} .room-kicker 应与首页第 ${route.homePageIndex + 1} 页一致`,
+        ).toHaveText(settings.home.pages[route.homePageIndex] ?? '');
+      }
+    }
+  });
 });
 
 test.describe('文章详情', () => {

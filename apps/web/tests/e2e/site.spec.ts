@@ -30,35 +30,6 @@ test.describe('浮动底栏', () => {
       '/sitemap.xml',
     );
   });
-
-  test('首页左格保留翻页器，中右格与内页一致', async ({ page }) => {
-    await page.goto('/');
-    const bar = page.locator('.sitebar');
-    await expect(bar.locator('.pager button')).toHaveCount(7);
-    await expect(bar.locator('.sb-icp')).toContainText(/ICP|备案/);
-    await expect(bar.locator('.sb-right a')).toHaveCount(3);
-    await expect(bar.locator('.sb-right .sb-sitemap')).toHaveAttribute(
-      'href',
-      '/sitemap.xml',
-    );
-  });
-});
-
-test.describe('首页翻页', () => {
-  test('没有主题色闪光层，面板用透明度切换', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('.flash')).toHaveCount(0);
-
-    const transition = await page
-      .locator('.panel')
-      .first()
-      .evaluate((el) => getComputedStyle(el).transitionProperty);
-    expect(transition).toContain('opacity');
-    expect(transition).not.toContain('transform');
-
-    await page.locator('.pager button[data-go="1"]').click();
-    await expect(page.locator('#pageSticker')).toContainText('PAGE 02');
-  });
 });
 
 test.describe('文章展示', () => {
@@ -173,25 +144,6 @@ test.describe('站点配置与订阅', () => {
 });
 
 test.describe('视觉清理', () => {
-  test('所有前台页面不再有 .sub / .narration / .kai-note / syncbar', async ({
-    page,
-  }) => {
-    for (const path of [
-      '/articles',
-      '/moments',
-      '/gallery',
-      '/bangumi',
-      '/tools',
-      '/tools/x-downloader',
-    ]) {
-      await page.goto(path);
-      expect(await page.locator('.sub').count(), path).toBe(0);
-      expect(await page.locator('.narration').count(), path).toBe(0);
-      expect(await page.locator('.kai-note').count(), path).toBe(0);
-      expect(await page.locator('.syncbar').count(), path).toBe(0);
-    }
-  });
-
   test('三态主题：系统 → 深色 → 浅色 → 系统，并实时跟随系统变化', async ({
     page,
   }) => {

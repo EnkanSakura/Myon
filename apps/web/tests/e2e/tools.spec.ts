@@ -419,17 +419,6 @@ test.describe('工具页与真实数据', () => {
     await expect(page.locator('a[href="/tools"]').first()).toBeVisible();
   });
 
-  test('后台总览不再展示设计稿假数据', async ({ page }) => {
-    await page.goto('/admin');
-    await expect(page.locator('h1').first()).toContainText('总览');
-    const body = page.locator('body');
-    await expect(body).not.toContainText('示例数据');
-    await expect(body).not.toContainText('占位数据');
-    await expect(body).not.toContainText('24,318');
-    await expect(body).not.toContainText('38 MB');
-    await expect(body).not.toContainText('2a1f3c9');
-  });
-
   test('traffic 接口需管理员鉴权并返回真实结构', async ({ request }) => {
     const adminToken = process.env.ADMIN_TOKEN ?? 'dev-admin-token';
     // 未鉴权访问流量统计应返回 401

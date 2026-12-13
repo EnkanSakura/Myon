@@ -1,22 +1,80 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN ?? 'dev-admin-token';
 
 /**
- * 后台共享组件的回归守卫（见 design-spec.md §9.1）：
+ * 后台路由与共享组件的回归守卫（见 design-spec.md §9.1）：
  * 开关 .switch / 空状态 .empty / 分页 .pager / 提示条 .notice / 筛选栏 .filterbar
  * 在 admin.css 里各只有一套实现，页面与脚本不得再出现旧的逐页类名。
+ *
+ * 将九个后台页的未登录结构断言收敛为单次访问（按 3 组并行），
+ * 避免同一组页面在多个用例里重复 goto 30+ 次。
  */
-const ADMIN_ROUTES = [
-  '/admin',
-  '/admin/articles',
-  '/admin/moments',
-  '/admin/gallery',
-  '/admin/bangumi',
-  '/admin/media',
-  '/admin/settings',
-  '/admin/tools',
-  '/admin/about',
+interface AdminRouteSpec {
+  path: string;
+  heading: string;
+  singleSection?: boolean;
+  filterbar?: boolean;
+  notice?: boolean;
+  pager?: boolean;
+}
+
+const ADMIN_ROUTE_GROUPS: Array<{ name: string; routes: AdminRouteSpec[] }> = [
+  {
+    name: '总览 / 文章 / 动态',
+    routes: [
+      { path: '/admin', heading: '总览', singleSection: true },
+      {
+        path: '/admin/articles',
+        heading: '文章',
+        filterbar: true,
+        notice: true,
+        pager: true,
+      },
+      {
+        path: '/admin/moments',
+        heading: '动态',
+        singleSection: true,
+        filterbar: true,
+        notice: true,
+        pager: true,
+      },
+    ],
+  },
+  {
+    name: '展柜 / 追番 / 媒体库',
+    routes: [
+      {
+        path: '/admin/gallery',
+        heading: '展柜',
+        singleSection: true,
+        filterbar: true,
+        notice: true,
+        pager: true,
+      },
+      {
+        path: '/admin/bangumi',
+        heading: '追番',
+        singleSection: true,
+        filterbar: true,
+      },
+      {
+        path: '/admin/media',
+        heading: '媒体库',
+        filterbar: true,
+        notice: true,
+        pager: true,
+      },
+    ],
+  },
+  {
+    name: '工具 / 设置 / 关于',
+    routes: [
+      { path: '/admin/tools', heading: '工具', singleSection: true },
+      { path: '/admin/settings', heading: '设置', notice: true },
+      { path: '/admin/about', heading: '关于' },
+    ],
+  },
 ];
 
 // 旧类名清单：命中任意一个都说明又有人另造了一套。
@@ -67,47 +125,160 @@ const LEGACY_SELECTORS = [
   '.sec-num',
 ];
 
-test.describe('后台共享组件', () => {
-  test('九个后台页都不再出现旧的逐页类名', async ({ page }) => {
-    for (const route of ADMIN_ROUTES) {
-      await page.goto(route);
-      const legacyCount = await page.evaluate(
-        (selectors) =>
-          selectors.reduce(
-            (sum, selector) => sum + document.querySelectorAll(selector).length,
-            0,
-          ),
-        LEGACY_SELECTORS,
-      );
-      expect(legacyCount, `${route} 仍有旧组件类名`).toBe(0);
-    }
-  });
+async function assertFilterbarContract(page: Page, route: string) {
+  const filterbar = page.locator('.filterbar').first();
+  await expect(filterbar, `${route} 缺 .filterbar`).toBeVisible();
+  // chips 是可选项：动态页的分类筛选已改成原生 select，只有存在的页面才校验顺序
+  const chips = filterbar.locator('.fb-chips');
+  const hasChips = (await chips.count()) > 0;
+  if (hasChips) {
+    await expect(chips, `${route} 缺 chips`).toBeVisible();
+  }
+  await expect(filterbar.locator('.fb-count'), `${route} 缺计数`).toBeVisible();
+  await expect(filterbar.locator('.fb-clear'), `${route} 缺清除`).toBeVisible();
 
-  test('单区块列表页不加区块标题与编号', async ({ page }) => {
-    // 这些页面只有一个列表区块，不需要 .block-h / 编号；多区块页面才用轻量区块标题
-    const routes = [
-      '/admin',
-      '/admin/moments',
-      '/admin/gallery',
-      '/admin/bangumi',
-      '/admin/tools',
-    ];
-    for (const route of routes) {
-      await page.goto(route);
-      await expect(
-        page.locator('.block-h'),
-        `${route} 不该有 .block-h`,
-      ).toHaveCount(0);
-      await expect(
-        page.locator('.block-t'),
-        `${route} 不该有区块标题`,
-      ).toHaveCount(0);
-      await expect(
-        page.locator('.page > .num-badge'),
-        `${route} 不该有区块编号`,
-      ).toHaveCount(0);
+  const order = await filterbar.evaluate((node) =>
+    Array.from(node.children).map((child) => {
+      const className =
+        typeof child.className === 'string' ? child.className : '';
+      if (className.includes('fb-chips')) return 'chips';
+      if (className.includes('fb-toggle')) return 'toggle';
+      if (className.includes('fb-search')) return 'search';
+      if (className.includes('fb-sort')) return 'sort';
+      if (className.includes('fb-count')) return 'count';
+      if (className.includes('fb-clear')) return 'clear';
+      return 'other';
+    }),
+  );
+  const index = (name: string) => (order as string[]).indexOf(name);
+  if (hasChips) {
+    expect(index('chips'), `${route} chips 不在最前`).toBeLessThan(
+      index('count'),
+    );
+  }
+  expect(index('count'), `${route} 计数不在清除前`).toBeLessThan(
+    index('clear'),
+  );
+  for (const name of ['search', 'sort']) {
+    if (index(name) >= 0) {
+      if (hasChips) {
+        expect(index(name), `${route} ${name} 顺序不对`).toBeGreaterThan(
+          index('chips'),
+        );
+      }
+      expect(index(name), `${route} ${name} 顺序不对`).toBeLessThan(
+        index('count'),
+      );
     }
-  });
+  }
+
+  if (route === '/admin/moments') {
+    // 动态页分类筛选换成原生 select（由 combo.js 增强为 MyonCombo 外观），
+    // 原生控件被隐藏，可见的是 #catSel-combo；不再有 chips。
+    await expect(chips, '动态页不该再有分类 chips').toHaveCount(0);
+    await expect(filterbar.locator('#catSel')).toHaveCount(1);
+    await expect(filterbar.locator('#catSel-combo')).toBeVisible();
+    expect(index('sort'), '动态页分类下拉不在计数之前').toBeGreaterThanOrEqual(
+      0,
+    );
+    expect(index('sort'), '动态页分类下拉不在计数之前').toBeLessThan(
+      index('count'),
+    );
+  }
+}
+
+test.describe('后台共享组件', () => {
+  for (const group of ADMIN_ROUTE_GROUPS) {
+    test(`路由与共享组件契约（${group.name}）`, async ({ page }) => {
+      for (const spec of group.routes) {
+        const res = await page.goto(spec.path);
+        expect(res?.status(), spec.path).toBe(200);
+        await expect(page.locator('h1').first(), spec.path).toContainText(
+          spec.heading,
+        );
+        await expect(
+          page.locator('a[href$=".html"]'),
+          `${spec.path} 不应含 .html 链接`,
+        ).toHaveCount(0);
+
+        const legacyCount = await page.evaluate(
+          (selectors) =>
+            selectors.reduce(
+              (sum, selector) =>
+                sum + document.querySelectorAll(selector).length,
+              0,
+            ),
+          LEGACY_SELECTORS,
+        );
+        expect(legacyCount, `${spec.path} 仍有旧组件类名`).toBe(0);
+
+        if (spec.singleSection) {
+          await expect(
+            page.locator('.block-h'),
+            `${spec.path} 不该有 .block-h`,
+          ).toHaveCount(0);
+          await expect(
+            page.locator('.block-t'),
+            `${spec.path} 不该有区块标题`,
+          ).toHaveCount(0);
+          await expect(
+            page.locator('.page > .num-badge'),
+            `${spec.path} 不该有区块编号`,
+          ).toHaveCount(0);
+        }
+
+        if (spec.filterbar) {
+          await assertFilterbarContract(page, spec.path);
+        }
+
+        if (spec.notice) {
+          await expect(
+            page.locator('.notice').first(),
+            `${spec.path} 缺 .notice`,
+          ).toBeVisible();
+        }
+
+        if (spec.pager) {
+          // 无数据 / 未填令牌时分页整条是 hidden 的，这里只要求结构存在且是同一套类名
+          await expect(
+            page.locator('.pager').first(),
+            `${spec.path} 缺 .pager`,
+          ).toBeAttached();
+        }
+
+        if (spec.path === '/admin') {
+          // 后台总览不再展示设计稿假数据
+          const body = page.locator('body');
+          await expect(body).not.toContainText('示例数据');
+          await expect(body).not.toContainText('占位数据');
+          await expect(body).not.toContainText('24,318');
+          await expect(body).not.toContainText('38 MB');
+          await expect(body).not.toContainText('2a1f3c9');
+        } else if (spec.path === '/admin/bangumi') {
+          // 后台追番只读：没有行内编辑控件，页面级提示条已删
+          await expect(page.locator('#watchList .wrow').first()).toBeVisible();
+          expect(
+            await page
+              .locator(
+                '#watchList input, #watchList select, #watchList textarea, #watchList button',
+              )
+              .count(),
+          ).toBe(0);
+          await expect(page.locator('#cfmDlg')).toHaveCount(0);
+          await expect(page.locator('.notice')).toHaveCount(0);
+        } else if (spec.path === '/admin/media') {
+          // 空状态、分页、提示条在媒体库是同一套结构
+          await expect(
+            page.locator('.notice.notice--info').first(),
+          ).toBeVisible();
+          await expect(page.locator('.empty').first()).toBeVisible();
+          await expect(page.locator('.pager')).toBeVisible();
+          await expect(page.locator('.pager-info')).toContainText('每页');
+          await expect(page.locator('.pager-btn').first()).toBeVisible();
+        }
+      }
+    });
+  }
 
   test('开关只有一套：工具页与总览共用 .switch', async ({ page }) => {
     // 工具列表来自 D1，需要先注入管理令牌才会渲染出行
@@ -127,109 +298,6 @@ test.describe('后台共享组件', () => {
     // 总览的维护模式开关也是同一套类名
     await page.goto('/admin');
     await expect(page.locator('.lamp .switch').first()).toBeVisible();
-  });
-
-  test('后台追番只读：没有行内编辑控件', async ({ page }) => {
-    await page.goto('/admin/bangumi');
-    await expect(page.locator('#watchList .wrow').first()).toBeVisible();
-    expect(
-      await page
-        .locator(
-          '#watchList input, #watchList select, #watchList textarea, #watchList button',
-        )
-        .count(),
-    ).toBe(0);
-    await expect(page.locator('#cfmDlg')).toHaveCount(0);
-    // 页面级提示条（.notice）已删除：只读说明改由 toast 反馈
-    await expect(page.locator('.notice')).toHaveCount(0);
-  });
-
-  test('空状态、分页、提示条在媒体库是同一套结构', async ({ page }) => {
-    await page.goto('/admin/media');
-    await expect(page.locator('.notice.notice--info').first()).toBeVisible();
-    await expect(page.locator('.empty').first()).toBeVisible();
-    await expect(page.locator('.pager')).toBeVisible();
-    await expect(page.locator('.pager-info')).toContainText('每页');
-    await expect(page.locator('.pager-btn').first()).toBeVisible();
-  });
-
-  test('五页的筛选栏都是 .filterbar，顺序统一', async ({ page }) => {
-    const routes = [
-      '/admin/articles',
-      '/admin/media',
-      '/admin/moments',
-      '/admin/gallery',
-      '/admin/bangumi',
-    ];
-    for (const route of routes) {
-      await page.goto(route);
-      const filterbar = page.locator('.filterbar').first();
-      await expect(filterbar, `${route} 缺 .filterbar`).toBeVisible();
-      // chips 是可选项：动态页的分类筛选已改成原生 select，只有存在的页面才校验顺序
-      const chips = filterbar.locator('.fb-chips');
-      const hasChips = (await chips.count()) > 0;
-      if (hasChips) {
-        await expect(chips, `${route} 缺 chips`).toBeVisible();
-      }
-      await expect(
-        filterbar.locator('.fb-count'),
-        `${route} 缺计数`,
-      ).toBeVisible();
-      await expect(
-        filterbar.locator('.fb-clear'),
-        `${route} 缺清除`,
-      ).toBeVisible();
-
-      const order = await filterbar.evaluate((node) =>
-        Array.from(node.children).map((child) => {
-          const className =
-            typeof child.className === 'string' ? child.className : '';
-          if (className.includes('fb-chips')) return 'chips';
-          if (className.includes('fb-toggle')) return 'toggle';
-          if (className.includes('fb-search')) return 'search';
-          if (className.includes('fb-sort')) return 'sort';
-          if (className.includes('fb-count')) return 'count';
-          if (className.includes('fb-clear')) return 'clear';
-          return 'other';
-        }),
-      );
-      const index = (name: string) => (order as string[]).indexOf(name);
-      if (hasChips) {
-        expect(index('chips'), `${route} chips 不在最前`).toBeLessThan(
-          index('count'),
-        );
-      }
-      expect(index('count'), `${route} 计数不在清除前`).toBeLessThan(
-        index('clear'),
-      );
-      for (const name of ['search', 'sort']) {
-        if (index(name) >= 0) {
-          if (hasChips) {
-            expect(index(name), `${route} ${name} 顺序不对`).toBeGreaterThan(
-              index('chips'),
-            );
-          }
-          expect(index(name), `${route} ${name} 顺序不对`).toBeLessThan(
-            index('count'),
-          );
-        }
-      }
-
-      if (route === '/admin/moments') {
-        // 动态页分类筛选换成原生 select（由 combo.js 增强为 MyonCombo 外观），
-        // 原生控件被隐藏，可见的是 #catSel-combo；不再有 chips。
-        await expect(chips, '动态页不该再有分类 chips').toHaveCount(0);
-        await expect(filterbar.locator('#catSel')).toHaveCount(1);
-        await expect(filterbar.locator('#catSel-combo')).toBeVisible();
-        expect(
-          index('sort'),
-          '动态页分类下拉不在计数之前',
-        ).toBeGreaterThanOrEqual(0);
-        expect(index('sort'), '动态页分类下拉不在计数之前').toBeLessThan(
-          index('count'),
-        );
-      }
-    }
   });
 
   test('管理令牌集中在顶栏弹窗，不再散落在各页', async ({ page }) => {
@@ -266,35 +334,5 @@ test.describe('后台共享组件', () => {
       await page.evaluate(() => localStorage.getItem('myon-admin-token')),
     ).toBeNull();
     await expect(page.locator('#adminTokenState')).toHaveText('未填写');
-  });
-
-  test('五个有异步数据的后台页都有 .notice，四个分页页都有 .pager', async ({
-    page,
-  }) => {
-    const withNotice = [
-      '/admin/articles',
-      '/admin/moments',
-      '/admin/gallery',
-      '/admin/media',
-      '/admin/settings',
-    ];
-    for (const route of withNotice) {
-      await page.goto(route);
-      const notice = page.locator('.notice').first();
-      await expect(notice, `${route} 缺 .notice`).toBeVisible();
-    }
-
-    const withPager = [
-      '/admin/articles',
-      '/admin/moments',
-      '/admin/gallery',
-      '/admin/media',
-    ];
-    for (const route of withPager) {
-      await page.goto(route);
-      // 无数据 / 未填令牌时分页整条是 hidden 的，这里只要求结构存在且是同一套类名
-      const pager = page.locator('.pager').first();
-      await expect(pager, `${route} 缺 .pager`).toBeAttached();
-    }
   });
 });

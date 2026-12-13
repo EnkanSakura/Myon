@@ -657,6 +657,31 @@ describe('admin content write API', () => {
       reason: 'not_configured',
     });
   });
+
+  it('returns 502 when bangumi upstream fails', async () => {
+    const syncEnv = {
+      ...createEnv('test', 'secret-token'),
+      BANGUMI_ACCESS_TOKEN: 'bgm-token',
+      BANGUMI_USERNAME: 'myon',
+    } as AppBindings;
+    const fetchMock = vi.fn(async () => new Response('', { status: 500 }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const res = await app.request(
+        '/api/v1/admin/bangumi/sync',
+        { method: 'POST', headers: auth },
+        syncEnv,
+      );
+      expect(res.status).toBe(502);
+      expect(await res.json()).toEqual({
+        ok: false,
+        synced: 0,
+        reason: 'bgm_500',
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('admin GIF to WebP proxy', () => {
