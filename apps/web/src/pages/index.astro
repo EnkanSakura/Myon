@@ -5,7 +5,9 @@ import app from '@myon/back';
 import { renderMarkdown } from '@myon/back/markdown';
 import type { AppBindings } from '@myon/back/types';
 import {
+  type BangumiRankingResponse,
   type BangumiShow,
+  defaultBangumiRankTiers,
   defaultSiteSettings,
   formatPageTitle,
   type GalleryItem,
@@ -22,6 +24,7 @@ import {
   toPublicSiteSettings,
 } from '@myon/shared';
 import katexCssUrl from 'katex/dist/katex.min.css?url';
+import BangumiRankingBoard from '../components/BangumiRankingBoard.astro';
 import I18nScript from '../components/I18nScript.astro';
 import SiteBar from '../components/SiteBar.astro';
 import ThemeTokens from '../components/ThemeTokens.astro';
@@ -93,6 +96,7 @@ const [
   momentsData,
   galleryData,
   bangumiData,
+  bangumiRankingData,
   iconData,
 ] = await Promise.all([
   readHomeApi<SiteStats>('/api/v1/stats'),
@@ -101,14 +105,27 @@ const [
   readHomeApi<ToolListResponse>('/api/v1/tools'),
   readHomeApi<Paginated<MomentListItem>>('/api/v1/moments?limit=4'),
   readHomeApi<Paginated<GalleryItem>>('/api/v1/gallery?limit=3'),
-  // 第 5 页是动画放送：只取动画，limit 放到上限用于生成本周放送表。
+  // 第 5 页是追番：动画用于生成在追与本周放送表，同时并发读作品排行。
   readHomeApi<Paginated<BangumiShow>>('/api/v1/bangumi?type=anime&limit=100'),
+  readHomeApi<BangumiRankingResponse>('/api/v1/bangumi/ranking'),
   iconNames.length > 0
     ? readHomeApi<{ icons: SiteIcon[] }>(
         `/api/v1/icons?names=${encodeURIComponent(iconNames.join(','))}`,
       )
     : Promise.resolve(null),
 ]);
+
+const emptyHomeRanking: BangumiRankingResponse = {
+  tiers: [...defaultBangumiRankTiers],
+  byType: {
+    anime: defaultBangumiRankTiers.map((tier) => ({ tier, items: [] })),
+    book: defaultBangumiRankTiers.map((tier) => ({ tier, items: [] })),
+    music: defaultBangumiRankTiers.map((tier) => ({ tier, items: [] })),
+    game: defaultBangumiRankTiers.map((tier) => ({ tier, items: [] })),
+    real: defaultBangumiRankTiers.map((tier) => ({ tier, items: [] })),
+  },
+};
+const bangumiRanking = bangumiRankingData ?? emptyHomeRanking;
 
 const siteStats = statsData;
 const publishedCount = siteStats?.posts.published ?? 0;
@@ -165,16 +182,6 @@ const animeShows = (bangumiData?.items ?? []).filter(
 const animeWatchingCount =
   siteStats?.bangumi.byType.anime.watching ?? animeShows.length;
 const bangumiWatchingCount = siteStats?.bangumi.watching ?? animeWatchingCount;
-const watchedShows = animeShows
-  .toSorted((a, b) => {
-    // 有放送日期的排在前面（更有可能是正在更新的一季），其次按最近更新。
-    if (!!a.nextAirAt !== !!b.nextAirAt) return a.nextAirAt ? -1 : 1;
-    if (a.nextAirAt && b.nextAirAt) {
-      return a.nextAirAt.localeCompare(b.nextAirAt);
-    }
-    return b.updatedAt.localeCompare(a.updatedAt);
-  })
-  .slice(0, 3);
 const airingShows = animeShows.filter((item) => item.nextAirAt);
 
 // 第 6 页：工具抽屉来自 D1（只取启用项），不再写死工具名与调用次数。
@@ -264,16 +271,6 @@ function hasAirTime(value: string): boolean {
   return !!parts && (parts.hour !== 0 || parts.minute !== 0);
 }
 
-/** 放送信息：有具体时刻显示「周X HH:mm」，只有日期时只显示星期。 */
-function formatAirAt(value: string): string {
-  const parts = shanghaiParts(value);
-  if (!parts) return '';
-  const day = WEEKDAY_LABELS[parts.weekday];
-  return hasAirTime(value)
-    ? `${day} ${pad2(parts.hour)}:${pad2(parts.minute)}`
-    : day;
-}
-
 /** 放送时刻（HH:mm）；只有日期时返回空串，由调用方省略这一行。 */
 function formatAirClock(value: string): string {
   if (!hasAirTime(value)) return '';
@@ -282,31 +279,12 @@ function formatAirClock(value: string): string {
   return `${pad2(parts.hour)}:${pad2(parts.minute)}`;
 }
 
-/** 距离下一话还有多久：小时 / 天。 */
-function formatCountdown(value: string): string {
-  const target = new Date(value).getTime();
-  if (Number.isNaN(target)) return '';
-  const diffMs = target - Date.now();
-  if (diffMs <= 0) return t('site.homePage.airSoon');
-  const hours = Math.ceil(diffMs / 3600000);
-  return hours <= 24
-    ? t('site.homePage.airInHours', { hours })
-    : t('site.homePage.airInDays', { days: Math.ceil(diffMs / 86400000) });
-}
-
 /** 摘要文字：压掉换行，超长截断。 */
 function brief(text: string, max = 90): string {
   const plain = String(text || '')
     .replace(/\s+/g, ' ')
     .trim();
   return plain.length > max ? `${plain.slice(0, max)}…` : plain;
-}
-
-/** 追番卡进度条：总集数不超过 12 时按真实集数，否则固定 12 格按比例填充。 */
-function progressTicks(watched: number, total: number): boolean[] {
-  const segments = total > 0 && total <= 12 ? total : 12;
-  const filled = total > 0 ? Math.round((watched / total) * segments) : 0;
-  return Array.from({ length: segments }, (_, index) => index < filled);
 }
 
 /** 本周放送表：只聚合同步数据带 nextAirAt 的在追动画（周一到周日）。 */
@@ -453,6 +431,7 @@ try {
 {aboutHasMath && <link rel="stylesheet" href={katexCssUrl}>}
 {aboutHasExtras && <link rel="stylesheet" href={assetUrl('/css/markdown-extras.css')}>}
 <ThemeTokens themeColor={site.themeColor} metaColor={site.themeColor} />
+<link rel="stylesheet" href={assetUrl('/css/bangumi-ranking.css')}>
 <link rel="stylesheet" href={assetUrl('/css/pages/home.css')}>
 <script type="application/ld+json" is:inline set:html={homeJsonLd} />
 <I18nScript namespaces={['common', 'site']} />
@@ -502,7 +481,7 @@ try {
       </a>
     </div>
   </nav>
-  <div class="page-sticker" id="pageSticker">PAGE 01 / 07</div>
+  <div class="page-sticker" id="pageSticker">{t('site.homePage.pageSticker', { page: '01', total: '07' })}</div>
   <div class="topmeta"><span><i class="lamp"></i>{t('common.nav.open')}</span><a href="/admin">{t('common.nav.admin')}</a></div>
 </header>
 
@@ -708,7 +687,7 @@ try {
     </div>
   </section>
 
-  <!-- 05 追番：动画在追与本周放送都来自 Bangumi 同步到 D1 的数据 -->
+  <!-- 05 追番：作品排行在前，本周放送在最后 -->
   <section class="panel p5" data-room={t('site.homePage.rooms.bangumi')} data-no="05" aria-label={t('site.homePage.ariaPanels.p5')}>
     <div class="inner">
       <div class="head reveal" style="--i:0">
@@ -719,57 +698,68 @@ try {
         </div>
         <div class="onair">
           <span class="dot"></span>
-          <span>{watchedShows.length > 0 ? `${t('site.homePage.bangumiOnAir', { anime: animeWatchingCount })}${bangumiWatchingCount > animeWatchingCount ? t('site.homePage.bangumiOnAirAll', { all: bangumiWatchingCount }) : ''}` : t('site.homePage.bangumiEmptyOnAir')}</span>
-          {watchedShows.length > 0 && (
-            <a class="arrow-link" href="/bangumi">{t('site.homePage.allRecords')} <span class="ar">→</span></a>
-          )}
+          <span>{animeShows.length > 0 ? `${t('site.homePage.bangumiOnAir', { anime: animeWatchingCount })}${bangumiWatchingCount > animeWatchingCount ? t('site.homePage.bangumiOnAirAll', { all: bangumiWatchingCount }) : ''}` : t('site.homePage.bangumiEmptyOnAir')}</span>
+          <a class="arrow-link" href="/bangumi">{t('site.homePage.allRecords')} <span class="ar">→</span></a>
         </div>
       </div>
-      {watchedShows.length > 0 ? (
-        <div class="programs reveal" style="--i:1">
-          {watchedShows.map((show, index) => (
-            <a class="program" href="/bangumi">
-              <div class="ptop">
-                <span class="pno">{String(index + 1).padStart(2, '0')}</span>
-                <span class="ep">{show.totalEps > 0 ? `EP.${show.watchedEps} / ${show.totalEps}` : `EP.${show.watchedEps}`}</span>
-              </div>
-              <h3>{show.title}</h3>
-              <div class="meta">{show.score ? t('site.homePage.scoreLabel', { score: show.score }) : t('site.homePage.animeWatching')}{show.nextAirAt ? t('site.homePage.nextAirMeta', { time: formatAirAt(show.nextAirAt) }) : t('site.homePage.airTbd')}</div>
-              <div class="prog">
-                {progressTicks(show.watchedEps, show.totalEps).map((on) => (
-                  <i class:list={[{ on }]}></i>
-                ))}
-              </div>
-              <div class="next">
-                <span>{show.nextAirAt ? t('site.homePage.nextEpisode', { time: formatAirAt(show.nextAirAt) }) : t('site.homePage.progressLabel')}</span>
-                <span>{show.nextAirAt && hasAirTime(show.nextAirAt) ? formatCountdown(show.nextAirAt) : `${show.watchedEps} / ${show.totalEps}`}</span>
-              </div>
-            </a>
-          ))}
-        </div>
-      ) : (
-        <div class="home-empty">
-          <p>{t('site.homePage.emptyBangumi')}</p>
-          <a class="arrow-link" href="/bangumi">{t('site.homePage.allRecords')} <span class="ar" aria-hidden="true">→</span></a>
-        </div>
-      )}
+
+      <div class="p5-ranking reveal" style="--i:1">
+        <BangumiRankingBoard ranking={bangumiRanking} compact />
+      </div>
+
       {airingShows.length > 0 && (
-        <div class="schedule reveal" style="--i:2" aria-label={t('site.homePage.weekScheduleAria')}>
-          {airingSchedule.map((day) => (
-            <div class:list={['d', { 'is-today': day.isToday }]}>
-              <b>{day.label}</b>
-              {day.shows.length > 0 ? (
-                <span>
-                  {day.shows.slice(0, 2).map((show, index) => (
-                    <Fragment>{index > 0 && <br />}{show.title}{show.time && <br />}{show.time}</Fragment>
-                  ))}
-                  {day.shows.length > 2 && <Fragment><br />{t('site.homePage.moreShows', { count: day.shows.length - 2 })}</Fragment>}
-                </span>
-              ) : (
-                <span>—</span>
-              )}
+        <div class="p5-watching reveal" style="--i:2">
+          <div class="p5-subhead">
+            <div class="p5-subhead-l">
+              <h3 id="p5WatchingTitle">{t('site.bangumi.homeWatchingTitle')}</h3>
+              <span class="sticker">ON AIR</span>
             </div>
-          ))}
+            <span class="p5-subhead-meta">
+              {t('site.homePage.weekScheduleCount', { count: airingShows.length })}
+            </span>
+          </div>
+          <div
+            class="schedule-scroll"
+            tabindex="0"
+            role="region"
+            aria-labelledby="p5WatchingTitle"
+          >
+            <div class="schedule p5-schedule" aria-label={t('site.homePage.weekScheduleAria')}>
+              {airingSchedule.map((day, dayIndex) => (
+                <div
+                  class:list={[
+                    'p5-day',
+                    {
+                      'is-today': day.isToday,
+                      'has-shows': day.shows.length > 0,
+                      'is-empty': day.shows.length === 0,
+                    },
+                  ]}
+                >
+                  <div class="p5-day-head">
+                    <span class="p5-day-meta">
+                      <span class="p5-day-no">
+                        {day.isToday
+                          ? t('site.homePage.weekScheduleToday')
+                          : String(dayIndex + 1).padStart(2, '0')}
+                      </span>
+                      <b class="p5-day-count">{day.shows.length}</b>
+                    </span>
+                    <strong class="p5-day-label">{day.label}</strong>
+                  </div>
+                  {day.shows.map((show) => (
+                    <div
+                      class="p5-day-cell"
+                      title={show.time ? `${show.time} · ${show.title}` : show.title}
+                    >
+                      {show.time && <span class="p5-day-time">{show.time}</span>}
+                      <span class="p5-day-title">{show.title}</span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       )}
     </div>
@@ -867,7 +857,7 @@ try {
     ? window.matchMedia('(max-width: 1100px), (orientation: portrait)')
     : null;
   function isHorizontal(){ return !!(horizMq && horizMq.matches); }
-  function T(key){ return window.MyonI18n ? window.MyonI18n.t(key) : key; }
+  function T(key, params){ return window.MyonI18n ? window.MyonI18n.t(key, params) : key; }
 
   function paint(prevIdx, deferCue){
     if(leavingTimer){ clearTimeout(leavingTimer); leavingTimer = null; }
@@ -889,7 +879,7 @@ try {
     }
     pager.forEach(function(b, i){ b.setAttribute('aria-current', i === idx ? 'true' : 'false'); });
     var no = ('0' + (idx + 1)).slice(-2);
-    pageSticker.textContent = 'PAGE ' + no + ' / 07';
+    pageSticker.textContent = T('site.homePage.pageSticker', { page: no, total: '07' });
     if(sheetPg) sheetPg.textContent = no;
     try { sessionStorage.setItem('myon-v2-panel', String(idx)); } catch(e){}
     if(location.hash !== '#p=' + idx){ try { history.replaceState(null, '', '#p=' + idx); } catch(e){} }
@@ -1059,7 +1049,7 @@ try {
 
   var touchX = null, touchY = null, touchSkip = false;
   function isHorizontalScrollZone(target){
-    var el = target && target.closest ? target.closest('pre, table, .nav, .pager, .filterbar-tabs') : null;
+    var el = target && target.closest ? target.closest('pre, table, .nav, .pager, .filterbar-tabs, .schedule-scroll') : null;
     return !!(el && el.scrollWidth > el.clientWidth + 2);
   }
   window.addEventListener('touchstart', function(e){
@@ -1124,5 +1114,6 @@ try {
 })();
 </script>
 <script is:inline src={assetUrl('/js/site.js')} defer></script>
+<script is:inline src={assetUrl('/js/bangumi-ranking.js')} defer></script>
 </body>
 </html>

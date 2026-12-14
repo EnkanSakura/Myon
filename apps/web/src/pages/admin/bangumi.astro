@@ -1,14 +1,29 @@
 ---
 /**
- * 后台追番：只读列表，数据来自公开 GET /api/v1/bangumi。
- * 条目由 Bangumi 同步维护，后台不再提供编辑/删除；只保留手动同步与导出。
+ * 后台追番：单页三子页（?tab=records|featured|ranking）：
+ * - 作品记录：只读列表（由 Bangumi 同步维护）+ 手动同步与导出；
+ * - 推荐条目：五类各最多 6 条 + 总览从各类已推荐中选 6 条（自定义顺序）；
+ * - 作品排行：全站共用档位自定义 + 五类各自排榜。
  * 样式：public/css/pages/admin-bangumi.css；脚本：public/js/pages/admin-bangumi.js
  */
-import { apiBasePath, bangumiCoverWidth, t } from '@myon/shared';
+import {
+  apiBasePath,
+  bangumiCoverWidth,
+  bangumiFeaturedMaxCount,
+  bangumiRankTierMaxCount,
+  bangumiRankTierMinCount,
+  bangumiSubjectTypeLabels,
+  bangumiSubjectTypes,
+  t,
+} from '@myon/shared';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { assetUrl } from '../../lib/assets';
 
 const bangumiApi = `${apiBasePath}/bangumi`;
+const featuredApi = `${apiBasePath}/bangumi/featured`;
+const featuredSaveApi = `${apiBasePath}/admin/bangumi/featured`;
+const rankingApi = `${apiBasePath}/bangumi/ranking`;
+const rankingSaveApi = `${apiBasePath}/admin/bangumi/ranking`;
 const syncApi = `${apiBasePath}/admin/bangumi/sync`;
 ---
 
@@ -21,7 +36,19 @@ const syncApi = `${apiBasePath}/admin/bangumi/sync`;
     <link rel="stylesheet" href={assetUrl('/css/pages/admin-bangumi.css')} />
   </Fragment>
 
-<div class="page" data-api={bangumiApi} data-sync-api={syncApi} data-cover-width={String(bangumiCoverWidth)}>
+<div
+  class="page"
+  data-api={bangumiApi}
+  data-featured-api={featuredApi}
+  data-featured-save-api={featuredSaveApi}
+  data-ranking-api={rankingApi}
+  data-ranking-save-api={rankingSaveApi}
+  data-sync-api={syncApi}
+  data-cover-width={String(bangumiCoverWidth)}
+  data-featured-max={String(bangumiFeaturedMaxCount)}
+  data-tier-min={String(bangumiRankTierMinCount)}
+  data-tier-max={String(bangumiRankTierMaxCount)}
+>
 
     <!-- ---------- 页头 ---------- -->
     <header class="phead">
@@ -46,44 +73,198 @@ const syncApi = `${apiBasePath}/admin/bangumi/sync`;
       </div>
     </header>
 
-    <!-- ---------- 统计 ---------- -->
-    <section class="metrics" aria-label={t('admin.bangumi.metricsAria')}>
-      <div class="metric">
-        <div class="m-k"><i aria-hidden="true"></i>{t('admin.bangumi.mWatched')}</div>
-        <div class="m-v" id="mWatched">—</div>
-        <div class="m-f" id="mWatchedNote">—</div>
-      </div>
-      <div class="metric">
-        <div class="m-k"><i aria-hidden="true"></i>{t('admin.bangumi.mWatching')}</div>
-        <div class="m-v" id="mWatching">—</div>
-        <div class="m-f" id="mWatchingNote">—</div>
-      </div>
-      <div class="metric">
-        <div class="m-k"><i aria-hidden="true"></i>{t('admin.bangumi.mWish')}</div>
-        <div class="m-v" id="mWish">—</div>
-        <div class="m-f" id="mWishNote">—</div>
-      </div>
-    </section>
+    <!-- ---------- 三子页切换（作品记录 / 推荐条目 / 作品排行） ---------- -->
+    <nav class="bg-subnav" role="tablist" aria-label={t('admin.bangumi.tabsAria')}>
+      <button
+        class="bg-subtab is-on"
+        type="button"
+        role="tab"
+        id="subtabRecords"
+        aria-selected="true"
+        aria-controls="paneRecords"
+        data-tab="records"
+      >
+        <span>{t('admin.bangumi.tabRecords')}</span>
+        <b class="bg-subtab-c" id="tabCountRecords">—</b>
+      </button>
+      <button
+        class="bg-subtab"
+        type="button"
+        role="tab"
+        id="subtabFeatured"
+        aria-selected="false"
+        aria-controls="paneFeatured"
+        data-tab="featured"
+      >
+        <span>{t('common.bangumi.featured')}</span>
+        <b class="bg-subtab-c" id="tabCountFeatured">—</b>
+      </button>
+      <button
+        class="bg-subtab"
+        type="button"
+        role="tab"
+        id="subtabRanking"
+        aria-selected="false"
+        aria-controls="paneRanking"
+        data-tab="ranking"
+      >
+        <span>{t('common.bangumi.ranking')}</span>
+        <b class="bg-subtab-c" id="tabCountRanking">—</b>
+      </button>
+    </nav>
 
-    <!-- ---------- 追番记录 ---------- -->
-    <div class="filterbar" aria-label={t('admin.bangumi.filterAria')}>
-      <div class="fb-chips" role="group" aria-label={t('admin.bangumi.filterTypeAria')}>
-        <button class="chip is-on" type="button" data-type="all" aria-pressed="true">{t('common.actions.all')}</button>
-        <button class="chip" type="button" data-type="anime" aria-pressed="false">{t('admin.bangumi.types.anime')}</button>
-        <button class="chip" type="button" data-type="book" aria-pressed="false">{t('admin.bangumi.types.book')}</button>
-        <button class="chip" type="button" data-type="music" aria-pressed="false">{t('admin.bangumi.types.music')}</button>
-        <button class="chip" type="button" data-type="game" aria-pressed="false">{t('admin.bangumi.types.game')}</button>
-        <button class="chip" type="button" data-type="real" aria-pressed="false">{t('admin.bangumi.types.real')}</button>
+    <!-- ---------- 子页 1：作品记录（只读同步列表） ---------- -->
+    <div class="bg-pane" id="paneRecords" role="tabpanel" aria-labelledby="subtabRecords" data-pane="records">
+      <section class="metrics" aria-label={t('admin.bangumi.metricsAria')}>
+        <div class="metric">
+          <div class="m-k"><i aria-hidden="true"></i>{t('admin.bangumi.mWatched')}</div>
+          <div class="m-v" id="mWatched">—</div>
+          <div class="m-f" id="mWatchedNote">—</div>
+        </div>
+        <div class="metric">
+          <div class="m-k"><i aria-hidden="true"></i>{t('admin.bangumi.mWatching')}</div>
+          <div class="m-v" id="mWatching">—</div>
+          <div class="m-f" id="mWatchingNote">—</div>
+        </div>
+        <div class="metric">
+          <div class="m-k"><i aria-hidden="true"></i>{t('admin.bangumi.mWish')}</div>
+          <div class="m-v" id="mWish">—</div>
+          <div class="m-f" id="mWishNote">—</div>
+        </div>
+      </section>
+
+      <div class="filterbar" aria-label={t('admin.bangumi.filterAria')}>
+        <div class="fb-chips" role="group" aria-label={t('admin.bangumi.filterTypeAria')}>
+          <button class="chip is-on" type="button" data-type="all" aria-pressed="true">{t('common.actions.all')}</button>
+          <button class="chip" type="button" data-type="anime" aria-pressed="false">{t('common.bangumi.types.anime')}</button>
+          <button class="chip" type="button" data-type="book" aria-pressed="false">{t('common.bangumi.types.book')}</button>
+          <button class="chip" type="button" data-type="music" aria-pressed="false">{t('common.bangumi.types.music')}</button>
+          <button class="chip" type="button" data-type="game" aria-pressed="false">{t('common.bangumi.types.game')}</button>
+          <button class="chip" type="button" data-type="real" aria-pressed="false">{t('common.bangumi.types.real')}</button>
+        </div>
+
+        <span class="fb-count" id="fbCount" aria-live="polite">{t('admin.bangumi.shownDefault')}</span>
+        <button class="fb-clear" id="clearFilters" type="button">{t('common.actions.clear')}</button>
       </div>
 
-      <span class="fb-count" id="fbCount" aria-live="polite">{t('admin.bangumi.shownDefault')}</span>
-      <button class="fb-clear" id="clearFilters" type="button">{t('common.actions.clear')}</button>
+      <div class="watch-list" id="watchList" aria-live="polite" aria-busy="true">
+        <div class="empty">
+          <div class="empty-c"><p class="empty-d">{t('admin.bangumi.loading')}</p></div>
+        </div>
+      </div>
     </div>
 
-    <div class="watch-list" id="watchList" aria-live="polite" aria-busy="true">
-      <div class="empty">
-        <div class="empty-c"><p class="empty-d">{t('admin.bangumi.loading')}</p></div>
+    <!-- ---------- 子页 2：推荐条目（总览 + 五类各最多 6 项） ---------- -->
+    <div class="bg-pane" id="paneFeatured" role="tabpanel" aria-labelledby="subtabFeatured" data-pane="featured" hidden>
+      <div class="bg-pane-bar">
+        <div class="bg-pane-copy">
+          <h2 class="bg-pane-title">{t('common.bangumi.featured')}</h2>
+          <p class="bg-pane-desc">{t('admin.bangumi.featuredDesc')}</p>
+        </div>
+        <div class="bg-pane-acts">
+          <span class="bg-state-pill" id="featState" aria-live="polite">{t('admin.bangumi.stateClean')}</span>
+          <button class="btn btn--pink" type="button" id="featSaveBtn">{t('common.actions.save')}</button>
+        </div>
       </div>
+
+      <div class="bg-scope-bar" id="featScopes" role="group" aria-label={t('admin.bangumi.featuredScopeAria')}>
+        <button class="bg-scope-chip is-on" type="button" data-scope="overview" aria-pressed="true">
+          <span>{t('common.bangumi.overview')}</span>
+          <b data-scope-count="overview">0/6</b>
+        </button>
+        {bangumiSubjectTypes.map((type) => (
+          <button class="bg-scope-chip" type="button" data-scope={type} aria-pressed="false">
+            <span>{bangumiSubjectTypeLabels[type]}</span>
+            <b data-scope-count={type}>0/6</b>
+          </button>
+        ))}
+      </div>
+
+      <p class="bg-scope-hint" id="featOverviewHint" hidden>{t('admin.bangumi.featuredOverviewHint')}</p>
+
+      <div class="bg-split">
+        <section class="bg-panel" aria-labelledby="featSelectedHeading">
+          <div class="bg-panel-head">
+            <h3 class="bg-panel-title" id="featSelectedHeading">{t('admin.bangumi.featuredSelectedTitle', { count: 0, max: bangumiFeaturedMaxCount })}</h3>
+            <button class="w-btn w-btn--danger" type="button" id="featClearScopeBtn">{t('admin.bangumi.featuredClearScope')}</button>
+          </div>
+          <div class="bg-slot-list" id="featSelectedList"></div>
+        </section>
+
+        <section class="bg-panel" aria-labelledby="featCandidateHeading">
+          <div class="bg-panel-head">
+            <h3 class="bg-panel-title" id="featCandidateHeading">{t('admin.bangumi.featuredCandidatesTitle')}</h3>
+            <input
+              class="bg-search"
+              id="featSearch"
+              type="search"
+              placeholder={t('admin.bangumi.featuredSearch')}
+              aria-label={t('admin.bangumi.featuredSearch')}
+            />
+          </div>
+          <div class="bg-cand-list" id="featCandidateList"></div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ---------- 子页 3：作品排行（全站档位 + 按类别分榜） ---------- -->
+    <div class="bg-pane" id="paneRanking" role="tabpanel" aria-labelledby="subtabRanking" data-pane="ranking" hidden>
+      <div class="bg-pane-bar">
+        <div class="bg-pane-copy">
+          <h2 class="bg-pane-title">{t('common.bangumi.ranking')}</h2>
+          <p class="bg-pane-desc">{t('admin.bangumi.rankingDesc')}</p>
+        </div>
+        <div class="bg-pane-acts">
+          <span class="bg-state-pill" id="rankState" aria-live="polite">{t('admin.bangumi.stateClean')}</span>
+          <button class="btn btn--pink" type="button" id="rankSaveBtn">{t('common.actions.save')}</button>
+        </div>
+      </div>
+
+      <section class="bg-panel bg-tier-panel" aria-labelledby="rankTiersHeading">
+        <div class="bg-panel-head">
+          <div class="bg-panel-head-l">
+            <h3 class="bg-panel-title" id="rankTiersHeading">{t('admin.bangumi.rankingTiersTitle')}</h3>
+            <span class="bg-panel-meta" id="rankTierCount">—</span>
+          </div>
+          <button class="w-btn" type="button" id="rankTierAddBtn">{t('admin.bangumi.rankingTierAdd')} ＋</button>
+        </div>
+        <div class="bg-tier-list" id="rankTierList"></div>
+      </section>
+
+      <div class="bg-scope-bar" id="rankCatTabs" role="group" aria-label={t('admin.bangumi.rankingCatAria')}>
+        {bangumiSubjectTypes.map((type, index) => (
+          <button
+            class:list={['bg-scope-chip', { 'is-on': index === 0 }]}
+            type="button"
+            data-rank-cat={type}
+            aria-pressed={index === 0 ? 'true' : 'false'}
+          >
+            <span>{bangumiSubjectTypeLabels[type]}</span>
+            <b data-rank-cat-count={type}>0</b>
+          </button>
+        ))}
+      </div>
+
+      <section class="bg-panel" aria-labelledby="rankBoardHeading">
+        <div class="bg-panel-head">
+          <h3 class="bg-panel-title" id="rankBoardHeading">{t('admin.bangumi.rankingBoardTitle')}</h3>
+        </div>
+        <div class="bg-rank-board" id="rankBoard"></div>
+      </section>
+
+      <section class="bg-panel" aria-labelledby="rankPoolHeading">
+        <div class="bg-panel-head">
+          <h3 class="bg-panel-title" id="rankPoolHeading">{t('admin.bangumi.rankingPoolTitle', { count: 0 })}</h3>
+          <input
+            class="bg-search"
+            id="rankSearch"
+            type="search"
+            placeholder={t('admin.bangumi.rankingSearch')}
+            aria-label={t('admin.bangumi.rankingSearch')}
+          />
+        </div>
+        <div class="bg-pool-list" id="rankPool"></div>
+      </section>
     </div>
 
   </div>

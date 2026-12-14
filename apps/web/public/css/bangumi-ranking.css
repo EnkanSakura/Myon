@@ -1,0 +1,74 @@
+/* ==========================================================================
+   作品排行共享样式（首页 .p5 与前台 /bangumi 共用）
+   遵循 design-spec：无圆角、硬边框硬阴影、纸墨粉令牌、照片原色不叠滤镜。
+   ========================================================================== */
+
+.rank-section{display:flex;flex-direction:column;gap:16px;min-width:0}
+.rank-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  border-bottom:var(--border) solid var(--ink);padding-bottom:12px}
+.rank-title-wrap{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.rank-title{margin:0;font-size:clamp(24px,2.8vw,36px);line-height:1.1;letter-spacing:-.02em}
+.rank-section--compact .rank-title{font-size:clamp(20px,2.2vw,28px)}
+
+.rank-tabs{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rank-tab{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;
+  border:2px solid var(--ink);background:var(--paper);color:var(--ink);
+  font-family:var(--mono);font-size:var(--fs-2);letter-spacing:.08em;line-height:1.2;
+  box-shadow:var(--hard-sm);cursor:pointer;
+  transition:background .14s var(--ease),color .14s var(--ease),transform .14s var(--ease)}
+.rank-tab:hover{background:var(--pink-wash);transform:translate(-1px,-1px)}
+.rank-tab.is-on{background:var(--pink);color:var(--on-pink)}
+.rank-tab b{font-weight:700;opacity:.82}
+
+.rank-panel[hidden]{display:none}
+
+.rank-board{display:flex;flex-direction:column;border:var(--border) solid var(--ink);
+  background:var(--paper);box-shadow:var(--hard-sm)}
+.rank-row{display:grid;grid-template-columns:104px minmax(0,1fr);border-bottom:2px solid var(--ink)}
+.rank-row:last-child{border-bottom:0}
+
+.rank-tier{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  padding:12px 8px;border-right:var(--border) solid var(--ink);text-align:center;min-height:92px}
+.rank-tier-no{font-family:var(--mono);font-size:var(--fs-1);letter-spacing:.12em;opacity:.75}
+.rank-tier-name{font-family:var(--sans);font-size:16px;font-weight:900;line-height:1.25;overflow-wrap:anywhere}
+
+/* 五档纸墨粉对比色阶：所有档位在浅色与深色模式下均保持高对比度 */
+.rank-row[data-rank-tone="0"] .rank-tier{background:var(--pink);color:var(--on-pink)}
+.rank-row[data-rank-tone="1"] .rank-tier{background:var(--ink);color:var(--paper)}
+.rank-row[data-rank-tone="2"] .rank-tier{background:var(--pink-wash);color:var(--ink)}
+.rank-row[data-rank-tone="3"] .rank-tier{background:var(--paper-2);color:var(--ink)}
+.rank-row[data-rank-tone="4"] .rank-tier{background:var(--paper-3);color:var(--ink-62)}
+
+.rank-items{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px;padding:12px;min-width:0}
+.rank-section--compact .rank-tier{min-height:80px;padding:8px 6px}
+.rank-section--compact .rank-items{gap:8px;padding:8px 12px}
+
+.rank-item{margin:0;width:68px;flex:none}
+.rank-section--compact .rank-item{width:60px}
+.rank-cover{display:block;width:68px;height:92px;border:2px solid var(--ink);
+  background:var(--paper-2);overflow:hidden;position:relative;box-shadow:2px 2px 0 var(--shade)}
+.rank-section--compact .rank-cover{width:60px;height:80px}
+.rank-cover img{display:block;width:100%;height:100%;object-fit:cover}
+.rank-nofig{display:flex;align-items:center;justify-content:center;width:100%;height:100%;
+  font-family:var(--mono);font-size:var(--fs-1);letter-spacing:.06em;color:var(--ink-62);text-align:center;padding:4px}
+.rank-cover.is-missing::after{content:attr(data-missing-label);position:absolute;inset:0;
+  display:flex;align-items:center;justify-content:center;padding:4px;text-align:center;
+  font-family:var(--mono);font-size:var(--fs-1);letter-spacing:.06em;color:var(--ink-62)}
+
+.rank-empty-tier{align-self:center;font-family:var(--mono);font-size:var(--fs-1);
+  letter-spacing:.12em;color:var(--ink-62);padding:4px 0}
+.rank-empty{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:20px 16px;border:2px dashed var(--line-2);background:var(--paper);
+  font-size:var(--fs-5);line-height:1.7;color:var(--ink-62)}
+.rank-empty-sub{font-family:var(--mono);font-size:var(--fs-1);letter-spacing:.1em;color:var(--ink-62)}
+
+/* 响应式 */
+@media (max-width:760px){
+  .rank-head{align-items:flex-start;flex-direction:column;gap:12px}
+  .rank-row{grid-template-columns:68px minmax(0,1fr)}
+  .rank-tier{min-height:76px;padding:8px 4px}
+  .rank-tier-name{font-size:13px}
+  .rank-items{gap:8px;padding:8px}
+  .rank-item,.rank-section--compact .rank-item{width:56px}
+  .rank-cover,.rank-section--compact .rank-cover{width:56px;height:76px}
+}

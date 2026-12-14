@@ -1,0 +1,175 @@
+---
+/**
+ * 作品排行共享组件：首页第 05 页（.p5）与前台 /bangumi 共用。
+ * 样式：public/css/bangumi-ranking.css；交互脚本：public/js/bangumi-ranking.js。
+ */
+import {
+  apiBasePath,
+  type BangumiRankingResponse,
+  type BangumiShow,
+  type BangumiSubjectType,
+  bangumiCoverWidth,
+  bangumiSubjectTypeLabels,
+  bangumiSubjectTypes,
+  t,
+} from '@myon/shared';
+import { mediaUrl } from '../lib/media';
+
+interface Props {
+  ranking: BangumiRankingResponse;
+  initialType?: BangumiSubjectType;
+  compact?: boolean;
+  headingId?: string;
+}
+
+const { ranking, initialType, compact = false, headingId } = Astro.props;
+
+const countsByType = Object.fromEntries(
+  bangumiSubjectTypes.map((type) => [
+    type,
+    (ranking.byType[type] ?? []).reduce(
+      (sum, group) => sum + group.items.length,
+      0,
+    ),
+  ]),
+) as Record<BangumiSubjectType, number>;
+
+// 未指定初始类别时优先展示第一个已排榜的类别，全部为空时回落到动画。
+const firstRankedType =
+  bangumiSubjectTypes.find((type) => countsByType[type] > 0) ?? 'anime';
+const activeType: BangumiSubjectType = initialType ?? firstRankedType;
+
+const coverUrlFor = (show: BangumiShow): string | null => {
+  const source = show.coverSource?.trim();
+  if (source) {
+    return `${apiBasePath}/bangumi/cover?src=${encodeURIComponent(source)}&w=${bangumiCoverWidth}`;
+  }
+  return mediaUrl(show.coverKey);
+};
+
+const totalRanked = bangumiSubjectTypes.reduce(
+  (sum, type) => sum + countsByType[type],
+  0,
+);
+
+const scoreNote = (show: BangumiShow): string => {
+  const parts = [show.title];
+  if (typeof show.score === 'number') {
+    parts.push(t('common.bangumi.myScore', { score: show.score.toFixed(0) }));
+  }
+  if (show.comment?.trim()) parts.push(show.comment.trim());
+  return parts.join(' · ');
+};
+
+/** 档位色阶：映射到 0..4 五级纸墨粉对比梯度，兼容任意自定义档位数量。 */
+const tierTone = (index: number, total: number): string => {
+  if (total <= 1 || index === 0) return '0';
+  if (index === total - 1) return '4';
+  const ratio = index / (total - 1);
+  if (ratio <= 0.34) return '1';
+  if (ratio <= 0.67) return '2';
+  return '3';
+};
+---
+
+<div
+  class:list={['rank-section', { 'rank-section--compact': compact }]}
+  data-ranking-board
+  data-active-type={activeType}
+>
+  <div class="rank-head">
+    <div class="rank-title-wrap">
+      {headingId ? (
+        <h2 class="rank-title" id={headingId}>{t('common.bangumi.ranking')}</h2>
+      ) : (
+        <h3 class="rank-title">{t('common.bangumi.ranking')}</h3>
+      )}
+      <span class="sticker">TIER LIST</span>
+    </div>
+    <div class="rank-tabs" role="tablist" aria-label={t('site.bangumi.rankingTabsAria')}>
+      {bangumiSubjectTypes.map((type) => {
+        const isCurrent = type === activeType;
+        return (
+          <button
+            class:list={['rank-tab', { 'is-on': isCurrent }]}
+            type="button"
+            role="tab"
+            aria-selected={isCurrent ? 'true' : 'false'}
+            data-rank-tab={type}
+          >
+            <span>{bangumiSubjectTypeLabels[type]}</span>
+            <b>{countsByType[type]}</b>
+          </button>
+        );
+      })}
+    </div>
+  </div>
+
+  {bangumiSubjectTypes.map((type) => {
+    const groups = ranking.byType[type] ?? [];
+    const isCurrent = type === activeType;
+    const catCount = countsByType[type];
+    return (
+      <div
+        class="rank-panel"
+        role="tabpanel"
+        data-rank-panel={type}
+        hidden={!isCurrent}
+      >
+        {catCount > 0 ? (
+          <div class="rank-board" aria-label={`${bangumiSubjectTypeLabels[type]} · ${t('common.bangumi.ranking')}`}>
+            {groups.map((group, index) => (
+              <div
+                class="rank-row"
+                data-rank-tone={tierTone(index, groups.length)}
+              >
+                <div class="rank-tier">
+                  <span class="rank-tier-no">{String(index + 1).padStart(2, '0')}</span>
+                  <b class="rank-tier-name">{group.tier.name}</b>
+                </div>
+                <div class="rank-items">
+                  {group.items.length > 0 ? (
+                    group.items.map((show) => {
+                      const cover = coverUrlFor(show);
+                      const tip = scoreNote(show);
+                      return (
+                        <figure class="rank-item" data-show-id={show.id} title={tip} aria-label={show.title}>
+                          <span class="rank-cover" data-missing-label={t('common.media.noCover')}>
+                            {cover ? (
+                              <img
+                                src={cover}
+                                alt={show.title}
+                                width={compact ? 56 : 64}
+                                height={compact ? 76 : 86}
+                                loading="lazy"
+                                decoding="async"
+                                data-rank-cover
+                              />
+                            ) : (
+                              <span class="rank-nofig">{t('common.media.noCover')}</span>
+                            )}
+                          </span>
+                        </figure>
+                      );
+                    })
+                  ) : (
+                    <span class="rank-empty-tier">{t('common.bangumi.none')}</span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div class="rank-empty">
+            <span>{t('site.bangumi.rankingEmptyCategory')}</span>
+            {totalRanked === 0 && (
+              <span class="rank-empty-sub">
+                {ranking.tiers.map((tier) => tier.name).join(' / ')}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  })}
+</div>

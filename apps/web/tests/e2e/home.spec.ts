@@ -255,24 +255,19 @@ test('第 2–6 页展示 D1 真实数据，图位不复用封面图', async ({
     expect(gallerySrcs.has((await img.getAttribute('src')) ?? '')).toBe(true);
   }
 
-  // P5 追番：在追卡片与放送表来自 Bangumi 同步数据；有放送日期的排在前面
-  await expect(page.locator('.p5 .program')).toHaveCount(
-    Math.min(3, watching.length),
-  );
-  const orderedWatching = watching.slice().sort((a, b) => {
-    if (!!a.nextAirAt !== !!b.nextAirAt) return a.nextAirAt ? -1 : 1;
-    if (a.nextAirAt && b.nextAirAt) {
-      return a.nextAirAt.localeCompare(b.nextAirAt);
-    }
-    return b.updatedAt.localeCompare(a.updatedAt);
-  });
-  if (orderedWatching.length > 0) {
-    await expect(page.locator('.p5 .program h3').first()).toHaveText(
-      orderedWatching[0]?.title ?? '',
+  // P5 追番：展示作品排行（不再渲染 .programs 卡片），有放送日期时以 7 列柱状表展示全部在追排期
+  await expect(page.locator('.p5 .programs')).toHaveCount(0);
+  await expect(page.locator('.p5 .program')).toHaveCount(0);
+  await expect(page.locator('.p5 [data-ranking-board]')).toHaveCount(1);
+  const airingShows = watching.filter((item) => item.nextAirAt);
+  const hasAiring = airingShows.length > 0;
+  await expect(page.locator('.p5 .schedule')).toHaveCount(hasAiring ? 1 : 0);
+  if (hasAiring) {
+    await expect(page.locator('.p5 .p5-schedule .p5-day')).toHaveCount(7);
+    await expect(page.locator('.p5 .p5-schedule .p5-day-cell')).toHaveCount(
+      airingShows.length,
     );
   }
-  const hasAiring = watching.some((item) => item.nextAirAt);
-  await expect(page.locator('.p5 .schedule')).toHaveCount(hasAiring ? 1 : 0);
 
   // P6 工具：抽屉来自 D1 启用项（后台 CRUD 会并行增删，不绑定瞬时条数）
   const drawers = page.locator('.p6 .drawers .drawer:not(.drawer--more)');
