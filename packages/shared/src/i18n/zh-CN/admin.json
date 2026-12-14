@@ -972,6 +972,7 @@
     "previewFile": "首页 01 封面 · 纸卡",
     "previewCardAria": "首页关于卡预览",
     "previewCardHead": "README.md · 关于",
+    "previewEmpty": "内容为空 · 首页关于卡将不显示段落",
     "previewLocal": "本地预览",
     "sourceLoading": "来源：读取中…",
     "sourceUnsaved": "来源：未保存的编辑",

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bangumiSubjectTypeLabels,
+  defaultBangumiRankTiers,
   defaultLocale,
+  defaultSiteSettings,
   getMessages,
   getMessagesSubset,
   type Locale,
@@ -55,5 +58,23 @@ describe('i18n', () => {
     expect(Object.keys(subset).sort()).toEqual(['common', 'site']);
     expect(subset.common.actions.save).toBe('保存');
     expect(subset.site.gallery.title).toBe('展柜');
+  });
+
+  it('derives bangumi labels, default rank tiers and site defaults from i18n', () => {
+    const messages = getMessages();
+    expect(bangumiSubjectTypeLabels).toEqual(messages.common.bangumi.types);
+    expect(defaultBangumiRankTiers.map((tier) => tier.name)).toEqual([
+      messages.common.bangumi.defaultTiers.tier_hang,
+      messages.common.bangumi.defaultTiers.tier_top,
+      messages.common.bangumi.defaultTiers.tier_upper,
+      messages.common.bangumi.defaultTiers.tier_npc,
+      messages.common.bangumi.defaultTiers.tier_la,
+    ]);
+    expect(defaultSiteSettings.site_subtitle).toBe(
+      messages.home.defaults.siteSubtitle,
+    );
+    expect(defaultSiteSettings.site_description).toBe(
+      messages.home.defaults.siteDescription,
+    );
   });
 });

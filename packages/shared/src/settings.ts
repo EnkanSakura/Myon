@@ -44,22 +44,25 @@ export const siteSettingsKvKey = 'site-settings:v1';
 /** 默认主题色。改它等于改设计基线，一般只在后台覆盖。 */
 export const defaultThemeColor = '#EC88C2';
 
+const homeMessages = getMessages().home;
+const homeDefaults = homeMessages.defaults;
+
 /** 首页联系方式默认值：标签、链接与图标都随数组存在 KV 里，后台可改。 */
 export const defaultHomeLinks: HomeLink[] = [
-  { label: '写邮件', href: 'mailto:hi@myon.studio' },
+  { label: homeDefaults.linkEmailLabel, href: 'mailto:hi@myon.studio' },
   { label: 'GitHub', href: '#' },
   { label: 'Bangumi', href: '#' },
   { label: 'RSS', href: '/articles' },
 ];
 
 export const defaultSiteSettings: SiteSettings = {
-  site_name: 'Myon',
-  site_subtitle: '同人志',
-  site_description: '一个人的二次元生活志',
-  site_author: 'Myon',
+  site_name: homeMessages.title,
+  site_subtitle: homeDefaults.siteSubtitle,
+  site_description: homeDefaults.siteDescription,
+  site_author: homeMessages.title,
   theme_color: defaultThemeColor,
   footer_tech: 'Astro · Cloudflare Workers · D1 · R2',
-  footer_icp: '京ICP备 2026000000 号',
+  footer_icp: homeDefaults.footerIcp,
   footer_rss: '/rss.xml',
   footer_email: 'hi@myon.studio',
   home_links: JSON.stringify(defaultHomeLinks),
@@ -67,10 +70,9 @@ export const defaultSiteSettings: SiteSettings = {
   // 第 2 页两张装饰图：留空表示沿用封面图，保证旧设置视觉零变化。
   home_p2_figure_a: '',
   home_p2_figure_b: '',
-  home_afterword_body: `这一册做到第七页的时候，窗外刚好天亮了。
-下一册想多放一点动画截图和旅行速写，也可能什么计划都没有，想到哪画到哪。`,
-  home_afterword_sign: '—— Myon，于 10 月的某个凌晨',
-  home_afterword_next: 'NEXT ISSUE · ？',
+  home_afterword_body: homeDefaults.afterwordBody,
+  home_afterword_sign: homeDefaults.afterwordSign,
+  home_afterword_next: homeDefaults.afterwordNext,
   maintenance_enabled: 'false',
 };
 

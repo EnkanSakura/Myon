@@ -96,7 +96,7 @@ const mediaBase = mediaSample ? mediaSample.replace('__KEY__', '') : '/media/';
         <div class="md-panel-body md-panel-body--preview">
           <aside class="about-card" aria-label={t('admin.about.previewCardAria')}>
             <div class="ah"><span>{t('admin.about.previewCardHead')}</span></div>
-            <div class="about-body" id="mdPreview"></div>
+            <div class="about-body" id="mdPreview" data-empty={t('admin.about.previewEmpty')}></div>
           </aside>
         </div>
         <div class="md-panel-foot">
