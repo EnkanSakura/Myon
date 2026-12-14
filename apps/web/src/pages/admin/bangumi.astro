@@ -207,7 +207,7 @@ const syncApi = `${apiBasePath}/admin/bangumi/sync`;
       </div>
     </div>
 
-    <!-- ---------- 子页 3：作品排行（全站档位 + 按类别分榜） ---------- -->
+    <!-- ---------- 子页 3：作品排行（交互式横向表格 + 骑线跨档 + 底部固定作品池） ---------- -->
     <div class="bg-pane" id="paneRanking" role="tabpanel" aria-labelledby="subtabRanking" data-pane="ranking" hidden>
       <div class="bg-pane-bar">
         <div class="bg-pane-copy">
@@ -215,60 +215,88 @@ const syncApi = `${apiBasePath}/admin/bangumi/sync`;
           <p class="bg-pane-desc">{t('admin.bangumi.rankingDesc')}</p>
         </div>
         <div class="bg-pane-acts">
+          <button class="w-btn" type="button" id="rankPreviewBtn" aria-pressed="false">纯净预览</button>
           <span class="bg-state-pill" id="rankState" aria-live="polite">{t('admin.bangumi.stateClean')}</span>
           <button class="btn btn--pink" type="button" id="rankSaveBtn">{t('common.actions.save')}</button>
         </div>
       </div>
 
-      <section class="bg-panel bg-tier-panel" aria-labelledby="rankTiersHeading">
-        <div class="bg-panel-head">
-          <div class="bg-panel-head-l">
-            <h3 class="bg-panel-title" id="rankTiersHeading">{t('admin.bangumi.rankingTiersTitle')}</h3>
-            <span class="bg-panel-meta" id="rankTierCount">—</span>
-          </div>
-          <button class="w-btn" type="button" id="rankTierAddBtn">{t('admin.bangumi.rankingTierAdd')} ＋</button>
+      <div class="bg-rt-subbar">
+        <div class="bg-scope-bar" id="rankCatTabs" role="group" aria-label={t('admin.bangumi.rankingCatAria')}>
+          {bangumiSubjectTypes.map((type, index) => (
+            <button
+              class:list={['bg-scope-chip', { 'is-on': index === 0 }]}
+              type="button"
+              data-rank-cat={type}
+              aria-pressed={index === 0 ? 'true' : 'false'}
+            >
+              <span>{bangumiSubjectTypeLabels[type]}</span>
+              <b data-rank-cat-count={type}>0</b>
+            </button>
+          ))}
         </div>
-        <div class="bg-tier-list" id="rankTierList"></div>
-      </section>
-
-      <div class="bg-scope-bar" id="rankCatTabs" role="group" aria-label={t('admin.bangumi.rankingCatAria')}>
-        {bangumiSubjectTypes.map((type, index) => (
-          <button
-            class:list={['bg-scope-chip', { 'is-on': index === 0 }]}
-            type="button"
-            data-rank-cat={type}
-            aria-pressed={index === 0 ? 'true' : 'false'}
-          >
-            <span>{bangumiSubjectTypeLabels[type]}</span>
-            <b data-rank-cat-count={type}>0</b>
-          </button>
-        ))}
+        <span class="bg-rt-summary" id="rankBoardSummary">—</span>
       </div>
 
-      <section class="bg-panel" aria-labelledby="rankBoardHeading">
-        <div class="bg-panel-head">
-          <h3 class="bg-panel-title" id="rankBoardHeading">{t('admin.bangumi.rankingBoardTitle')}</h3>
+      <section class="bg-rt-board-wrap" aria-label={t('admin.bangumi.rankingBoardTitle')}>
+        <div class="bg-rt-board" id="rankBoard"></div>
+        <div class="bg-rt-add-row">
+          <button class="bg-rt-add-btn" type="button" id="rankTierAddBtn">＋ {t('admin.bangumi.rankingTierAdd')}等级</button>
         </div>
-        <div class="bg-rank-board" id="rankBoard"></div>
       </section>
 
-      <section class="bg-panel" aria-labelledby="rankPoolHeading">
-        <div class="bg-panel-head">
-          <h3 class="bg-panel-title" id="rankPoolHeading">{t('admin.bangumi.rankingPoolTitle', { count: 0 })}</h3>
-          <input
-            class="bg-search"
-            id="rankSearch"
-            type="search"
-            placeholder={t('admin.bangumi.rankingSearch')}
-            aria-label={t('admin.bangumi.rankingSearch')}
-          />
+      <section class="bg-rt-pool-dock" id="rankPoolDock" aria-labelledby="rankPoolHeading">
+        <div
+          class="bg-rt-pool-resizer"
+          id="rankPoolResizer"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="调整作品池高度"
+        ></div>
+        <div class="bg-rt-pool-head">
+          <div class="bg-rt-pool-head-l">
+            <h3 class="bg-panel-title" id="rankPoolHeading">{t('admin.bangumi.rankingPoolTitle', { count: 0 })}</h3>
+            <span class="bg-rt-pool-drop-msg" id="rankPoolDropMsg">松手退回作品池</span>
+          </div>
+          <div class="bg-rt-pool-filters">
+            <div class="bg-rt-status-group" id="rankStatusFilters" role="group" aria-label="按观看状态筛选">
+              <button class="bg-rt-chip is-on" type="button" data-rank-status="all" aria-pressed="true">{t('common.actions.all')}</button>
+              <button class="bg-rt-chip" type="button" data-rank-status="watched" aria-pressed="false">{t('common.bangumi.status.watched')}</button>
+              <button class="bg-rt-chip" type="button" data-rank-status="watching" aria-pressed="false">{t('common.bangumi.status.watching')}</button>
+              <button class="bg-rt-chip" type="button" data-rank-status="wish" aria-pressed="false">{t('common.bangumi.status.wish')}</button>
+            </div>
+            <select class="bg-rt-select" id="rankScoreFilter" aria-label="按评分筛选">
+              <option value="all">全部评分</option>
+              <option value="9">9 分及以上</option>
+              <option value="8">8 分及以上</option>
+              <option value="sort-desc">按评分从高到低</option>
+            </select>
+            <input
+              class="bg-search bg-rt-search"
+              id="rankSearch"
+              type="search"
+              placeholder={t('admin.bangumi.rankingSearch')}
+              aria-label={t('admin.bangumi.rankingSearch')}
+            />
+            <button class="bg-mini-btn" type="button" id="rankPoolCollapseBtn" aria-expanded="true">收起池</button>
+          </div>
         </div>
-        <div class="bg-pool-list" id="rankPool"></div>
+        <div class="bg-rt-pool-wrap" id="rankPoolWrap">
+          <div class="bg-rt-pool-grid" id="rankPool"></div>
+        </div>
       </section>
     </div>
 
   </div>
 
+<div class="bg-rt-popover" id="rankPickPopover" role="toolbar" aria-label="作品快捷操作" hidden>
+  <span class="bg-rt-popover-hint" id="rankPickHint" hidden>点击目标行或分界线放入</span>
+  <button class="bg-mini-btn" type="button" id="rankPickLeft" aria-label={t('admin.bangumi.rankingMoveLeft')}>←</button>
+  <button class="bg-mini-btn" type="button" id="rankPickRight" aria-label={t('admin.bangumi.rankingMoveRight')}>→</button>
+  <button class="bg-mini-btn bg-mini-btn--danger" type="button" id="rankPickRemove">退回池</button>
+  <button class="bg-mini-btn" type="button" id="rankPickCancel" aria-label={t('common.actions.close')}>×</button>
+</div>
+<div class="bg-rt-caret" id="rankDropCaret" aria-hidden="true"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script is:inline src={assetUrl('/js/pages/admin-bangumi.js')}></script>

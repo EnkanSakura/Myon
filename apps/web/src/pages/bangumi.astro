@@ -235,11 +235,31 @@ async function readRanking(): Promise<BangumiRankingResponse> {
   const empty: BangumiRankingResponse = {
     tiers: [...defaultBangumiRankTiers],
     byType: {
-      anime: defaultBangumiRankTiers.map((tier) => ({ tier, items: [] })),
-      book: defaultBangumiRankTiers.map((tier) => ({ tier, items: [] })),
-      music: defaultBangumiRankTiers.map((tier) => ({ tier, items: [] })),
-      game: defaultBangumiRankTiers.map((tier) => ({ tier, items: [] })),
-      real: defaultBangumiRankTiers.map((tier) => ({ tier, items: [] })),
+      anime: defaultBangumiRankTiers.map((tier) => ({
+        tier,
+        items: [],
+        boundaryItems: [],
+      })),
+      book: defaultBangumiRankTiers.map((tier) => ({
+        tier,
+        items: [],
+        boundaryItems: [],
+      })),
+      music: defaultBangumiRankTiers.map((tier) => ({
+        tier,
+        items: [],
+        boundaryItems: [],
+      })),
+      game: defaultBangumiRankTiers.map((tier) => ({
+        tier,
+        items: [],
+        boundaryItems: [],
+      })),
+      real: defaultBangumiRankTiers.map((tier) => ({
+        tier,
+        items: [],
+        boundaryItems: [],
+      })),
     },
   };
   try {

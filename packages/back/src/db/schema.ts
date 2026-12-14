@@ -114,7 +114,7 @@ export const bangumiRankTiers = sqliteTable('bangumi_rank_tiers', {
   updatedAt: text('updated_at').notNull(),
 });
 
-/** 作品排行各分类入榜作品：show_id 为主键保证同一作品仅归属一个档位。 */
+/** 作品排行各分类入榜作品：show_id 为主键保证同一作品仅归属一个槽位（正档或骑线）。 */
 export const bangumiRankEntries = sqliteTable(
   'bangumi_rank_entries',
   {
@@ -125,6 +125,10 @@ export const bangumiRankEntries = sqliteTable(
     tierId: text('tier_id')
       .notNull()
       .references(() => bangumiRankTiers.id, { onDelete: 'cascade' }),
+    /** 'tier' 表示正档内；'boundary' 表示骑在 tier_id 与下一档的分界线上。 */
+    placement: text('placement', { enum: ['tier', 'boundary'] })
+      .notNull()
+      .default('tier'),
     position: integer('position').notNull().default(0),
     updatedAt: text('updated_at').notNull(),
   },
@@ -132,6 +136,12 @@ export const bangumiRankEntries = sqliteTable(
     index('idx_bangumi_rank_entries_type_tier_pos').on(
       table.subjectType,
       table.tierId,
+      table.position,
+    ),
+    index('idx_bangumi_rank_entries_type_tier_place_pos').on(
+      table.subjectType,
+      table.tierId,
+      table.placement,
       table.position,
     ),
   ],

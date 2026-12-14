@@ -108,9 +108,43 @@ export const defaultBangumiRankTiers: readonly BangumiRankTier[] = [
   { id: 'tier_la', name: bangumiMessages.defaultTiers.tier_la, position: 4 },
 ];
 
+export type BangumiRankPlacement = 'tier' | 'boundary';
+
+export interface BangumiRankCardScatter {
+  /** 水平微偏移（px），正负 3px 内。 */
+  tx: number;
+  /** 垂直微偏移（px），正负 4px 内。 */
+  ty: number;
+  /** 旋转微倾角（deg），正负 3.2deg 内。 */
+  rot: number;
+}
+
+/**
+ * 由作品 ID 生成确定性的随机小幅度位置与角度偏移，模拟卡片随意摆放且刷新/SSR 不跳动。
+ */
+export function bangumiRankCardScatter(showId: string): BangumiRankCardScatter {
+  let hash = 2166136261;
+  for (let i = 0; i < showId.length; i += 1) {
+    hash ^= showId.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const u1 = ((hash >>> 0) % 1000) / 999;
+  const h2 = Math.imul(hash ^ 0x9e3779b9, 2246822519);
+  const u2 = ((h2 >>> 0) % 1000) / 999;
+  const h3 = Math.imul(h2 ^ 0x85ebca6b, 3266489917);
+  const u3 = ((h3 >>> 0) % 1000) / 999;
+  return {
+    tx: Math.round((u1 * 2 - 1) * 30) / 10,
+    ty: Math.round((u2 * 2 - 1) * 40) / 10,
+    rot: Math.round((u3 * 2 - 1) * 32) / 10,
+  };
+}
+
 export interface BangumiRankTierGroup {
   tier: BangumiRankTier;
   items: BangumiShow[];
+  /** 骑在当前档位与下一档分界线上的跨档作品（末档为空数组）。 */
+  boundaryItems: BangumiShow[];
 }
 
 export interface BangumiRankingResponse {
@@ -140,6 +174,11 @@ const rankCategoryEntriesSchema = z.array(
   z.object({
     tierId: z.string().trim().min(1).max(40),
     showIds: z.array(z.string().trim().min(1).max(64)).max(500),
+    /** 可选：骑在当前档位与下一档分界线上的作品 ID 列表（兼容旧客户端缺省）。 */
+    boundaryShowIds: z
+      .array(z.string().trim().min(1).max(64))
+      .max(500)
+      .optional(),
   }),
 );
 

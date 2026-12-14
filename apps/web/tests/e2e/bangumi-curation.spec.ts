@@ -32,7 +32,11 @@ interface RankingPayload {
   tiers: Array<{ id: string; name: string; position: number }>;
   byType: Record<
     ShowLite['subjectType'],
-    Array<{ tier: { id: string; name: string }; items: ShowLite[] }>
+    Array<{
+      tier: { id: string; name: string };
+      items: ShowLite[];
+      boundaryItems?: ShowLite[];
+    }>
   >;
 }
 
@@ -135,44 +139,119 @@ test.describe('追番推荐条目与作品排行', () => {
       ]);
       expect(featSaveRes.status()).toBe(200);
 
-      // 2. 切到「作品排行」子页，自定义档位并分别给动画与书籍排榜
+      // 2. 切到「作品排行」子页，原地改档位名、新增自定义档位、拖拽入正档与骑线跨档
       await page.locator('#subtabRanking').click();
       await expect(page).toHaveURL(/tab=ranking/);
       await expect(page.locator('#paneRanking')).toBeVisible();
 
-      // 修改第一档名称为「神中神」并新增一个自定义档位
-      const firstTierInput = page
-        .locator('#rankTierList .bg-tier-input')
-        .first();
+      // 单击第一档表头原地改名为「神中神」，并在表尾新增一个「待定区」档位
+      await page.locator('#rankBoard .bg-rt-name-btn').first().click();
+      const firstTierInput = page.locator('#rankBoard .bg-rt-name-input');
       await firstTierInput.fill('神中神');
-      await page.locator('#rankTierAddBtn').click();
-      const lastTierInput = page.locator('#rankTierList .bg-tier-input').last();
-      await lastTierInput.fill('待定区');
+      await firstTierInput.press('Enter');
+      await expect(
+        page.locator('#rankBoard .bg-rt-name-btn').first(),
+      ).toHaveText('神中神');
 
-      // 先确保动画池里有 pickAnime1，点击「神中神」一键入榜
-      const animeRankedCard = page.locator(
-        `#rankBoard .bg-rank-card[data-show-id="${pickAnime1.id}"]`,
+      await page.locator('#rankTierAddBtn').click();
+      const lastTierInput = page.locator('#rankBoard .bg-rt-name-input');
+      await lastTierInput.fill('待定区');
+      await lastTierInput.press('Enter');
+      await expect(
+        page.locator('#rankBoard .bg-rt-name-btn').last(),
+      ).toHaveText('待定区');
+
+      // 辅助：若作品已在榜上，通过点击封面弹出悬浮条退回作品池
+      const ensureInPool = async (showId: string) => {
+        const rankedCard = page.locator(
+          `#rankBoard .bg-rt-card[data-show-id="${showId}"]`,
+        );
+        if ((await rankedCard.count()) > 0) {
+          await rankedCard.first().click();
+          await expect(page.locator('#rankPickPopover')).toBeVisible();
+          await page.locator('#rankPickRemove').click();
+        }
+      };
+
+      // 动画榜：把 pickAnime1 拖入第一档「神中神」，把 pickAnime2 拖到第一档与第二档分界线上（骑线跨档）
+      await ensureInPool(pickAnime1.id);
+      await ensureInPool(pickAnime2.id);
+
+      const anime1PoolCard = page.locator(
+        `#rankPool .bg-rt-pool-card[data-show-id="${pickAnime1.id}"]`,
       );
-      if ((await animeRankedCard.count()) > 0) {
-        await animeRankedCard.locator('button[aria-label="移出"]').click();
-      }
+      await anime1PoolCard.scrollIntoViewIfNeeded();
+      await anime1PoolCard.click();
+      await expect(page.locator('#rankPickPopover')).toBeVisible();
       await page
-        .locator(`#rankPool .bg-pool-row[data-show-id="${pickAnime1.id}"]`)
-        .getByRole('button', { name: '神中神' })
-        .click();
+        .locator('#rankBoard .bg-rt-row')
+        .first()
+        .locator('.bg-rt-tray')
+        .click({
+          position: { x: 240, y: 70 },
+        });
+      const rankedAnime1 = page
+        .locator(`#rankBoard .bg-rt-row`)
+        .first()
+        .locator(`.bg-rt-tray .bg-rt-card[data-show-id="${pickAnime1.id}"]`);
+      await expect(rankedAnime1).toBeVisible();
+      // 验证表内卡片注入了随机小幅位置/角度 CSS 变量
+      await expect(rankedAnime1).toHaveAttribute('style', /--rot:/);
+
+      // 拖拽 pickAnime2 到第一行与第二行交界线（骑线跨档），并验证表格高度零跳动
+      const boardHeightBeforeBoundary =
+        (await page.locator('#rankBoard').boundingBox())?.height ?? 0;
+      const anime2Box = await page
+        .locator(`#rankPool .bg-rt-pool-card[data-show-id="${pickAnime2.id}"]`)
+        .boundingBox();
+      const firstRowBox = await page
+        .locator('#rankBoard .bg-rt-row')
+        .first()
+        .boundingBox();
+      expect(anime2Box && firstRowBox).toBeTruthy();
+      if (anime2Box && firstRowBox) {
+        await page.mouse.move(
+          anime2Box.x + anime2Box.width / 2,
+          anime2Box.y + anime2Box.height / 2,
+        );
+        await page.mouse.down();
+        await page.mouse.move(
+          firstRowBox.x + 220,
+          firstRowBox.y + firstRowBox.height,
+          { steps: 12 },
+        );
+        await page.mouse.up();
+      }
+      await expect(
+        page.locator(
+          `#rankBoard .bg-rt-boundary-items .bg-rt-card[data-show-id="${pickAnime2.id}"]`,
+        ),
+      ).toBeVisible();
+      const boardHeightAfterBoundary =
+        (await page.locator('#rankBoard').boundingBox())?.height ?? 0;
+      expect(boardHeightAfterBoundary).toBe(boardHeightBeforeBoundary);
 
       // 切到书籍排行榜并把 pickBook1 排入「待定区」
       await page.locator('#rankCatTabs [data-rank-cat="book"]').click();
-      const bookRankedCard = page.locator(
-        `#rankBoard .bg-rank-card[data-show-id="${pickBook1.id}"]`,
+      await ensureInPool(pickBook1.id);
+      const book1PoolCard = page.locator(
+        `#rankPool .bg-rt-pool-card[data-show-id="${pickBook1.id}"]`,
       );
-      if ((await bookRankedCard.count()) > 0) {
-        await bookRankedCard.locator('button[aria-label="移出"]').click();
-      }
+      await book1PoolCard.scrollIntoViewIfNeeded();
+      await book1PoolCard.click();
       await page
-        .locator(`#rankPool .bg-pool-row[data-show-id="${pickBook1.id}"]`)
-        .getByRole('button', { name: '待定区' })
-        .click();
+        .locator('#rankBoard .bg-rt-row')
+        .last()
+        .locator('.bg-rt-tray')
+        .click({
+          position: { x: 200, y: 70 },
+        });
+      await expect(
+        page
+          .locator('#rankBoard .bg-rt-row')
+          .last()
+          .locator(`.bg-rt-tray .bg-rt-card[data-show-id="${pickBook1.id}"]`),
+      ).toBeVisible();
 
       const [rankSaveRes] = await Promise.all([
         page.waitForResponse(
@@ -261,10 +340,18 @@ test.describe('追番推荐条目与作品排行', () => {
       await rankBoard.locator('[data-rank-tab="anime"]').click();
       const animePanel = rankBoard.locator('[data-rank-panel="anime"]');
       await expect(animePanel).toContainText('神中神');
-      await expect(
-        animePanel.locator(`.rank-item[data-show-id="${pickAnime1.id}"]`),
-      ).toBeVisible();
+      const frontAnime1 = animePanel.locator(
+        `.rank-item[data-show-id="${pickAnime1.id}"]`,
+      );
+      const frontAnime2 = animePanel.locator(
+        `.rank-boundary .rank-item[data-show-id="${pickAnime2.id}"]`,
+      );
+      await expect(frontAnime1).toBeVisible();
+      await expect(frontAnime2).toBeVisible();
+      await expect(frontAnime1).toHaveAttribute('style', /--rot:/);
       await expect(animePanel).not.toContainText(pickAnime1.title);
+      await frontAnime1.click();
+      await expect(frontAnime1).toHaveClass(/is-active/);
       await rankBoard.locator('[data-rank-tab="book"]').click();
       const bookPanel = rankBoard.locator('[data-rank-panel="book"]');
       await expect(bookPanel).toContainText('待定区');
@@ -326,22 +413,27 @@ test.describe('追番推荐条目与作品排行', () => {
             anime: origRanking.byType.anime.map((g) => ({
               tierId: g.tier.id,
               showIds: g.items.map((s) => s.id),
+              boundaryShowIds: (g.boundaryItems ?? []).map((s) => s.id),
             })),
             book: origRanking.byType.book.map((g) => ({
               tierId: g.tier.id,
               showIds: g.items.map((s) => s.id),
+              boundaryShowIds: (g.boundaryItems ?? []).map((s) => s.id),
             })),
             music: origRanking.byType.music.map((g) => ({
               tierId: g.tier.id,
               showIds: g.items.map((s) => s.id),
+              boundaryShowIds: (g.boundaryItems ?? []).map((s) => s.id),
             })),
             game: origRanking.byType.game.map((g) => ({
               tierId: g.tier.id,
               showIds: g.items.map((s) => s.id),
+              boundaryShowIds: (g.boundaryItems ?? []).map((s) => s.id),
             })),
             real: origRanking.byType.real.map((g) => ({
               tierId: g.tier.id,
               showIds: g.items.map((s) => s.id),
+              boundaryShowIds: (g.boundaryItems ?? []).map((s) => s.id),
             })),
           },
         },

@@ -4,6 +4,7 @@ import {
   type BangumiFeaturedScope,
   type BangumiRankingPutInput,
   type BangumiRankingResponse,
+  type BangumiRankPlacement,
   type BangumiRankTier,
   type BangumiShow,
   type BangumiStatus,
@@ -647,11 +648,11 @@ export async function readBangumiRanking(
   }
 
   const byType: BangumiRankingResponse['byType'] = {
-    anime: tiers.map((tier) => ({ tier, items: [] })),
-    book: tiers.map((tier) => ({ tier, items: [] })),
-    music: tiers.map((tier) => ({ tier, items: [] })),
-    game: tiers.map((tier) => ({ tier, items: [] })),
-    real: tiers.map((tier) => ({ tier, items: [] })),
+    anime: tiers.map((tier) => ({ tier, items: [], boundaryItems: [] })),
+    book: tiers.map((tier) => ({ tier, items: [], boundaryItems: [] })),
+    music: tiers.map((tier) => ({ tier, items: [], boundaryItems: [] })),
+    game: tiers.map((tier) => ({ tier, items: [], boundaryItems: [] })),
+    real: tiers.map((tier) => ({ tier, items: [], boundaryItems: [] })),
   };
   const tierIndex = new Map(tiers.map((tier, index) => [tier.id, index]));
 
@@ -659,6 +660,7 @@ export async function readBangumiRanking(
     const entryRows = await db
       .select({
         tierId: bangumiRankEntries.tierId,
+        placement: bangumiRankEntries.placement,
         show: bangumiShows,
       })
       .from(bangumiRankEntries)
@@ -672,7 +674,11 @@ export async function readBangumiRanking(
       const show = toBangumiShow(row.show);
       const index = tierIndex.get(row.tierId);
       if (index === undefined) continue;
-      byType[show.subjectType][index].items.push(show);
+      if (row.placement === 'boundary' && index < tiers.length - 1) {
+        byType[show.subjectType][index].boundaryItems.push(show);
+      } else {
+        byType[show.subjectType][index].items.push(show);
+      }
     }
   } catch (error) {
     console.error('[bangumi] 读取排行条目失败', error);
@@ -681,21 +687,21 @@ export async function readBangumiRanking(
   return { tiers, byType };
 }
 
-/** 整体保存作品排行全站档位与五类榜单条目。 */
+/** 整体保存作品排行全站档位与五类榜单条目（含相邻两档之间的骑线跨档）。 */
 export async function saveBangumiRanking(
   db: DbClient,
   input: BangumiRankingPutInput,
 ): Promise<BangumiRankingResponse> {
-  const tierIdSet = new Set<string>();
+  const tierPosById = new Map<string, number>();
   const normalizedTiers: BangumiRankTier[] = input.tiers.map((tier, index) => {
-    if (tierIdSet.has(tier.id)) {
+    if (tierPosById.has(tier.id)) {
       throw new BangumiCurationError(
         400,
         'duplicate_tier_id',
         `档位 ID 重复：${tier.id}`,
       );
     }
-    tierIdSet.add(tier.id);
+    tierPosById.set(tier.id, index);
     return { id: tier.id, name: tier.name, position: index };
   });
 
@@ -704,12 +710,14 @@ export async function saveBangumiRanking(
     showId: string;
     subjectType: BangumiSubjectType;
     tierId: string;
+    placement: BangumiRankPlacement;
     position: number;
   }> = [];
 
   for (const type of bangumiSubjectTypes) {
     for (const group of input.byType[type]) {
-      if (!tierIdSet.has(group.tierId)) {
+      const tierPosition = tierPosById.get(group.tierId);
+      if (tierPosition === undefined) {
         throw new BangumiCurationError(
           400,
           'unknown_tier_id',
@@ -729,6 +737,36 @@ export async function saveBangumiRanking(
           showId,
           subjectType: type,
           tierId: group.tierId,
+          placement: 'tier',
+          position,
+        });
+      });
+
+      const boundaryShowIds = group.boundaryShowIds ?? [];
+      if (
+        boundaryShowIds.length > 0 &&
+        tierPosition >= normalizedTiers.length - 1
+      ) {
+        throw new BangumiCurationError(
+          400,
+          'boundary_on_last_tier',
+          `最末档位 ${group.tierId} 下方没有相邻档位，不能放置骑线作品`,
+        );
+      }
+      boundaryShowIds.forEach((showId, position) => {
+        if (seenShows.has(showId)) {
+          throw new BangumiCurationError(
+            400,
+            'duplicate_ranked_show',
+            `作品 ${showId} 在排行榜中重复出现`,
+          );
+        }
+        seenShows.add(showId);
+        pendingEntries.push({
+          showId,
+          subjectType: type,
+          tierId: group.tierId,
+          placement: 'boundary',
           position,
         });
       });
@@ -777,6 +815,7 @@ export async function saveBangumiRanking(
         showId: entry.showId,
         subjectType: entry.subjectType,
         tierId: entry.tierId,
+        placement: entry.placement,
         position: entry.position,
         updatedAt: now,
       })),

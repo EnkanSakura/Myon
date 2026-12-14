@@ -343,4 +343,97 @@ describe('PUT /api/v1/admin/bangumi/ranking', () => {
       ),
     ).toBe(true);
   });
+
+  it('persists boundaryShowIds and rejects boundary entries on the last tier or duplicated across tier/boundary', async () => {
+    const env = createCurationEnv([
+      { id: 'bg_a1', subjectType: 'anime', title: '动画一' },
+      { id: 'bg_a2', subjectType: 'anime', title: '动画二' },
+    ]);
+
+    const okRes = await app.request(
+      '/api/v1/admin/bangumi/ranking',
+      {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+          tiers: [
+            { id: 'tier_s', name: '神中神' },
+            { id: 'tier_c', name: '纯拉' },
+          ],
+          byType: {
+            ...emptyByType,
+            anime: [
+              {
+                tierId: 'tier_s',
+                showIds: ['bg_a1'],
+                boundaryShowIds: ['bg_a2'],
+              },
+              { tierId: 'tier_c', showIds: [] },
+            ],
+          },
+        }),
+      },
+      env,
+    );
+    expect(okRes.status).toBe(200);
+
+    const lastTierErr = await app.request(
+      '/api/v1/admin/bangumi/ranking',
+      {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+          tiers: [
+            { id: 'tier_s', name: '神中神' },
+            { id: 'tier_c', name: '纯拉' },
+          ],
+          byType: {
+            ...emptyByType,
+            anime: [
+              { tierId: 'tier_s', showIds: ['bg_a1'] },
+              {
+                tierId: 'tier_c',
+                showIds: [],
+                boundaryShowIds: ['bg_a2'],
+              },
+            ],
+          },
+        }),
+      },
+      env,
+    );
+    expect(lastTierErr.status).toBe(400);
+    expect(((await lastTierErr.json()) as { error: string }).error).toBe(
+      'boundary_on_last_tier',
+    );
+
+    const dupAcrossErr = await app.request(
+      '/api/v1/admin/bangumi/ranking',
+      {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+          tiers: [
+            { id: 'tier_s', name: '神中神' },
+            { id: 'tier_c', name: '纯拉' },
+          ],
+          byType: {
+            ...emptyByType,
+            anime: [
+              {
+                tierId: 'tier_s',
+                showIds: ['bg_a1'],
+                boundaryShowIds: ['bg_a1'],
+              },
+            ],
+          },
+        }),
+      },
+      env,
+    );
+    expect(dupAcrossErr.status).toBe(400);
+    expect(((await dupAcrossErr.json()) as { error: string }).error).toBe(
+      'duplicate_ranked_show',
+    );
+  });
 });

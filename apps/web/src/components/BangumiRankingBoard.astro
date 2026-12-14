@@ -1,6 +1,7 @@
 ---
 /**
- * 作品排行共享组件：首页第 05 页（.p5）与前台 /bangumi 共用。
+ * 作品排行共享组件：首页第 05 页（.p5）与前台 /bangumi?view=ranking 共用。
+ * 支持相邻两档之间的骑线跨档、1.5× 封面行高叠压、随机小幅位置/角度偏移与悬停/点击顶部叠字。
  * 样式：public/css/bangumi-ranking.css；交互脚本：public/js/bangumi-ranking.js。
  */
 import {
@@ -9,6 +10,7 @@ import {
   type BangumiShow,
   type BangumiSubjectType,
   bangumiCoverWidth,
+  bangumiRankCardScatter,
   bangumiSubjectTypeLabels,
   bangumiSubjectTypes,
   t,
@@ -28,7 +30,8 @@ const countsByType = Object.fromEntries(
   bangumiSubjectTypes.map((type) => [
     type,
     (ranking.byType[type] ?? []).reduce(
-      (sum, group) => sum + group.items.length,
+      (sum, group) =>
+        sum + group.items.length + (group.boundaryItems?.length ?? 0),
       0,
     ),
   ]),
@@ -52,15 +55,6 @@ const totalRanked = bangumiSubjectTypes.reduce(
   0,
 );
 
-const scoreNote = (show: BangumiShow): string => {
-  const parts = [show.title];
-  if (typeof show.score === 'number') {
-    parts.push(t('common.bangumi.myScore', { score: show.score.toFixed(0) }));
-  }
-  if (show.comment?.trim()) parts.push(show.comment.trim());
-  return parts.join(' · ');
-};
-
 /** 档位色阶：映射到 0..4 五级纸墨粉对比梯度，兼容任意自定义档位数量。 */
 const tierTone = (index: number, total: number): string => {
   if (total <= 1 || index === 0) return '0';
@@ -69,6 +63,12 @@ const tierTone = (index: number, total: number): string => {
   if (ratio <= 0.34) return '1';
   if (ratio <= 0.67) return '2';
   return '3';
+};
+
+/** 生成单张卡片的数据驱动 CSS 变量（层叠 z-index + 随机小幅偏移与角度）。 */
+const cardVarsFor = (showId: string, zIndex: number): string => {
+  const s = bangumiRankCardScatter(showId);
+  return `--card-z:${zIndex};--tx:${s.tx}px;--ty:${s.ty}px;--rot:${s.rot}deg`;
 };
 ---
 
@@ -118,46 +118,97 @@ const tierTone = (index: number, total: number): string => {
       >
         {catCount > 0 ? (
           <div class="rank-board" aria-label={`${bangumiSubjectTypeLabels[type]} · ${t('common.bangumi.ranking')}`}>
-            {groups.map((group, index) => (
-              <div
-                class="rank-row"
-                data-rank-tone={tierTone(index, groups.length)}
-              >
-                <div class="rank-tier">
-                  <span class="rank-tier-no">{String(index + 1).padStart(2, '0')}</span>
-                  <b class="rank-tier-name">{group.tier.name}</b>
-                </div>
-                <div class="rank-items">
-                  {group.items.length > 0 ? (
-                    group.items.map((show) => {
-                      const cover = coverUrlFor(show);
-                      const tip = scoreNote(show);
-                      return (
-                        <figure class="rank-item" data-show-id={show.id} title={tip} aria-label={show.title}>
-                          <span class="rank-cover" data-missing-label={t('common.media.noCover')}>
-                            {cover ? (
-                              <img
-                                src={cover}
-                                alt={show.title}
-                                width={compact ? 56 : 64}
-                                height={compact ? 76 : 86}
-                                loading="lazy"
-                                decoding="async"
-                                data-rank-cover
-                              />
-                            ) : (
-                              <span class="rank-nofig">{t('common.media.noCover')}</span>
-                            )}
-                          </span>
-                        </figure>
-                      );
-                    })
-                  ) : (
-                    <span class="rank-empty-tier">{t('common.bangumi.none')}</span>
+            {groups.map((group, index) => {
+              const boundaryItems =
+                index < groups.length - 1 ? (group.boundaryItems ?? []) : [];
+              const tierZ = 10 + index * 4;
+              const boundaryZ = 12 + index * 4;
+              return (
+                <div
+                  class="rank-row"
+                  data-rank-tone={tierTone(index, groups.length)}
+                >
+                  <div class="rank-tier">
+                    <span class="rank-tier-no">{String(index + 1).padStart(2, '0')}</span>
+                    <b class="rank-tier-name">{group.tier.name}</b>
+                  </div>
+                  <div class="rank-items">
+                    {group.items.length > 0 ? (
+                      group.items.map((show) => {
+                        const cover = coverUrlFor(show);
+                        return (
+                          <figure
+                            class="rank-item"
+                            data-show-id={show.id}
+                            data-title={show.title}
+                            tabindex="0"
+                            aria-label={show.title}
+                            style={cardVarsFor(show.id, tierZ)}
+                          >
+                            <span
+                              class="rank-cover"
+                              data-title={show.title}
+                              data-missing-label={t('common.media.noCover')}
+                            >
+                              {cover ? (
+                                <img
+                                  src={cover}
+                                  alt={show.title}
+                                  width={compact ? 60 : 76}
+                                  height={compact ? 80 : 102}
+                                  loading="lazy"
+                                  decoding="async"
+                                  data-rank-cover
+                                />
+                              ) : (
+                                <span class="rank-nofig">{t('common.media.noCover')}</span>
+                              )}
+                            </span>
+                          </figure>
+                        );
+                      })
+                    ) : null}
+                  </div>
+                  {boundaryItems.length > 0 && (
+                    <div class="rank-boundary" data-rank-boundary={group.tier.id}>
+                      {boundaryItems.map((show) => {
+                        const cover = coverUrlFor(show);
+                        return (
+                          <figure
+                            class="rank-item rank-item--boundary"
+                            data-show-id={show.id}
+                            data-title={show.title}
+                            tabindex="0"
+                            aria-label={show.title}
+                            style={cardVarsFor(show.id, boundaryZ)}
+                          >
+                            <span
+                              class="rank-cover"
+                              data-title={show.title}
+                              data-missing-label={t('common.media.noCover')}
+                            >
+                              {cover ? (
+                                <img
+                                  src={cover}
+                                  alt={show.title}
+                                  width={compact ? 60 : 76}
+                                  height={compact ? 80 : 102}
+                                  loading="lazy"
+                                  decoding="async"
+                                  data-rank-cover
+                                />
+                              ) : (
+                                <span class="rank-nofig">{t('common.media.noCover')}</span>
+                              )}
+                            </span>
+                          </figure>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div class="rank-empty">

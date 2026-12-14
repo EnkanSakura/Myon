@@ -1,9 +1,23 @@
 /* ==========================================================================
-   作品排行共享样式（首页 .p5 与前台 /bangumi 共用）
+   作品排行共享样式（首页 .p5 与前台 /bangumi?view=ranking 共用）
    遵循 design-spec：无圆角、硬边框硬阴影、纸墨粉令牌、照片原色不叠滤镜。
+   核心几何：行高 = 封面高度 × 1.5；相邻两档间骑线层不占流高；下层封面自然压上层；
+   每张卡片按数据驱动变量 (--tx/--ty/--rot) 做小幅随机位置与角度偏移，悬停/点击扶正并顶部叠显片名。
    ========================================================================== */
 
-.rank-section{display:flex;flex-direction:column;gap:16px;min-width:0}
+.rank-section{
+  --rank-head-w:108px;
+  --rank-cover-w:76px;
+  --rank-cover-h:102px;
+  --rank-row-h:calc(var(--rank-cover-h) * 1.5);
+  display:flex;flex-direction:column;gap:16px;min-width:0;
+}
+.rank-section--compact{
+  --rank-head-w:92px;
+  --rank-cover-w:60px;
+  --rank-cover-h:80px;
+}
+
 .rank-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;
   border-bottom:var(--border) solid var(--ink);padding-bottom:12px}
 .rank-title-wrap{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -15,21 +29,25 @@
   border:2px solid var(--ink);background:var(--paper);color:var(--ink);
   font-family:var(--mono);font-size:var(--fs-2);letter-spacing:.08em;line-height:1.2;
   box-shadow:var(--hard-sm);cursor:pointer;
-  transition:background .14s var(--ease),color .14s var(--ease),transform .14s var(--ease)}
+  transition:background-color .14s var(--ease),color .14s var(--ease),transform .14s var(--ease)}
 .rank-tab:hover{background:var(--pink-wash);transform:translate(-1px,-1px)}
 .rank-tab.is-on{background:var(--pink);color:var(--on-pink)}
 .rank-tab b{font-weight:700;opacity:.82}
 
 .rank-panel[hidden]{display:none}
 
-.rank-board{display:flex;flex-direction:column;border:var(--border) solid var(--ink);
-  background:var(--paper);box-shadow:var(--hard-sm)}
-.rank-row{display:grid;grid-template-columns:104px minmax(0,1fr);border-bottom:2px solid var(--ink)}
+/* 表格本体：overflow:visible 保证骑线跨档与微倾角卡片不被裁切 */
+.rank-board{position:relative;display:flex;flex-direction:column;border:var(--border) solid var(--ink);
+  background:var(--paper);box-shadow:var(--hard-sm);overflow:visible}
+
+/* 每一行等级：z-index 保持 auto（不建层叠上下文），由每张卡片自身的 --card-z 控制叠压顺序 */
+.rank-row{position:relative;display:grid;grid-template-columns:var(--rank-head-w) minmax(0,1fr);
+  min-height:var(--rank-row-h);border-bottom:2px solid var(--ink);overflow:visible}
 .rank-row:last-child{border-bottom:0}
 
-.rank-tier{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
-  padding:12px 8px;border-right:var(--border) solid var(--ink);text-align:center;min-height:92px}
-.rank-tier-no{font-family:var(--mono);font-size:var(--fs-1);letter-spacing:.12em;opacity:.75}
+.rank-tier{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  padding:12px 8px;border-right:var(--border) solid var(--ink);text-align:center;min-height:var(--rank-row-h);z-index:2}
+.rank-tier-no{font-family:var(--mono);font-size:var(--fs-1);letter-spacing:.12em;opacity:.78}
 .rank-tier-name{font-family:var(--sans);font-size:16px;font-weight:900;line-height:1.25;overflow-wrap:anywhere}
 
 /* 五档纸墨粉对比色阶：所有档位在浅色与深色模式下均保持高对比度 */
@@ -39,24 +57,63 @@
 .rank-row[data-rank-tone="3"] .rank-tier{background:var(--paper-2);color:var(--ink)}
 .rank-row[data-rank-tone="4"] .rank-tier{background:var(--paper-3);color:var(--ink-62)}
 
-.rank-items{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px;padding:12px;min-width:0}
-.rank-section--compact .rank-tier{min-height:80px;padding:8px 6px}
-.rank-section--compact .rank-items{gap:8px;padding:8px 12px}
+.rank-items{display:flex;flex-wrap:wrap;align-items:center;align-content:center;gap:12px;
+  min-height:var(--rank-row-h);padding:10px 14px;min-width:0}
+.rank-section--compact .rank-tier{padding:8px 6px}
+.rank-section--compact .rank-items{gap:10px;padding:8px 12px}
 
-.rank-item{margin:0;width:68px;flex:none}
-.rank-section--compact .rank-item{width:60px}
-.rank-cover{display:block;width:68px;height:92px;border:2px solid var(--ink);
-  background:var(--paper-2);overflow:hidden;position:relative;box-shadow:2px 2px 0 var(--shade)}
-.rank-section--compact .rank-cover{width:60px;height:80px}
-.rank-cover img{display:block;width:100%;height:100%;object-fit:cover}
+/* 相邻两档之间的骑线跨档层：height:0 锚定在行底，不改变整体行高 */
+.rank-boundary{position:absolute;left:var(--rank-head-w);right:0;bottom:0;height:0;
+  display:flex;flex-wrap:nowrap;align-items:center;gap:12px;padding:0 14px;
+  pointer-events:none;overflow:visible}
+.rank-section--compact .rank-boundary{gap:10px;padding:0 12px}
+.rank-boundary > .rank-item{pointer-events:auto}
+
+/* 单张作品卡：随机小幅位移 + 倾角模拟随意摆放，悬停/点击时扶正并抬升至顶层 */
+.rank-item{position:relative;margin:0;width:var(--rank-cover-w);flex:none;cursor:pointer;
+  z-index:var(--card-z,10);
+  transform:translate(var(--tx,0px),var(--ty,0px)) rotate(var(--rot,0deg));
+  transition:transform .16s var(--ease),box-shadow .16s var(--ease)}
+.rank-item:hover,
+.rank-item:focus-visible,
+.rank-item.is-active{
+  z-index:500;
+  transform:translate(0,-4px) rotate(0deg);
+}
+.rank-item:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+
+.rank-cover{display:block;width:var(--rank-cover-w);height:var(--rank-cover-h);border:2px solid var(--ink);
+  background:var(--paper-2);overflow:hidden;position:relative;box-shadow:3px 3px 0 var(--shade);
+  transition:border-color .14s var(--ease),box-shadow .14s var(--ease)}
+.rank-item--boundary .rank-cover{border-color:var(--pink);box-shadow:3px 3px 0 var(--shade),0 -2px 0 var(--pink)}
+.rank-item:hover .rank-cover,
+.rank-item:focus-visible .rank-cover,
+.rank-item.is-active .rank-cover{border-color:var(--pink);box-shadow:4px 5px 0 var(--shade)}
+
+/* 作品名称常态隐藏，悬停封面或点击封面时叠加在封面图顶部 */
+.rank-cover::before{
+  content:attr(data-title);
+  position:absolute;top:0;left:0;right:0;z-index:3;
+  padding:3px 5px;
+  background:color-mix(in srgb, var(--ink) 90%, transparent);
+  color:var(--paper);
+  border-bottom:2px solid var(--pink);
+  font-family:var(--sans);font-size:var(--fs-2);font-weight:500;line-height:1.3;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;
+  opacity:0;pointer-events:none;
+  transition:opacity .12s var(--ease);
+}
+.rank-item:hover .rank-cover::before,
+.rank-item:focus-visible .rank-cover::before,
+.rank-item.is-active .rank-cover::before{opacity:1}
+
+.rank-cover img{display:block;width:100%;height:100%;object-fit:cover;object-position:center top}
 .rank-nofig{display:flex;align-items:center;justify-content:center;width:100%;height:100%;
   font-family:var(--mono);font-size:var(--fs-1);letter-spacing:.06em;color:var(--ink-62);text-align:center;padding:4px}
 .rank-cover.is-missing::after{content:attr(data-missing-label);position:absolute;inset:0;
   display:flex;align-items:center;justify-content:center;padding:4px;text-align:center;
   font-family:var(--mono);font-size:var(--fs-1);letter-spacing:.06em;color:var(--ink-62)}
 
-.rank-empty-tier{align-self:center;font-family:var(--mono);font-size:var(--fs-1);
-  letter-spacing:.12em;color:var(--ink-62);padding:4px 0}
 .rank-empty{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
   padding:20px 16px;border:2px dashed var(--line-2);background:var(--paper);
   font-size:var(--fs-5);line-height:1.7;color:var(--ink-62)}
@@ -64,11 +121,23 @@
 
 /* 响应式 */
 @media (max-width:760px){
+  .rank-section{
+    --rank-head-w:72px;
+    --rank-cover-w:60px;
+    --rank-cover-h:80px;
+  }
+  .rank-section--compact{
+    --rank-head-w:64px;
+    --rank-cover-w:54px;
+    --rank-cover-h:72px;
+  }
   .rank-head{align-items:flex-start;flex-direction:column;gap:12px}
-  .rank-row{grid-template-columns:68px minmax(0,1fr)}
-  .rank-tier{min-height:76px;padding:8px 4px}
+  .rank-tier{padding:8px 4px}
   .rank-tier-name{font-size:13px}
   .rank-items{gap:8px;padding:8px}
-  .rank-item,.rank-section--compact .rank-item{width:56px}
-  .rank-cover,.rank-section--compact .rank-cover{width:56px;height:76px}
+  .rank-boundary{gap:8px;padding:0 8px}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .rank-item,.rank-cover,.rank-cover::before,.rank-tab{transition-duration:.01ms}
 }
