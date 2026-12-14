@@ -38,4 +38,28 @@ test.describe('API 版本化', () => {
     expect(res.status()).toBe(404);
     expect(await res.json()).toEqual({ error: 'not_found' });
   });
+
+  test('本地 dev 跳过远端封面回源，避免阻塞页面加载', async ({ request }) => {
+    const src = 'https://lain.bgm.tv/pic/cover/l/aa/bb/local-dev-skip.jpg';
+    const res = await request.get(
+      `/api/v1/bangumi/cover?src=${encodeURIComponent(src)}&w=240`,
+    );
+    expect(res.status()).toBe(204);
+    expect(res.headers()['x-cover-cache']).toBe('dev-skip');
+    expect(res.headers()['cache-control']).toBe('no-store');
+  });
+
+  test('本地 dev 跳过公开页面边缘缓存，避免持续命中旧 HTML', async ({
+    request,
+  }) => {
+    const first = await request.get('/bangumi');
+    expect(first.status()).toBe(200);
+    expect(first.headers()['cache-control']).toBe('no-store');
+    expect(first.headers()['x-myon-cache']).toBeUndefined();
+
+    const second = await request.get('/bangumi');
+    expect(second.status()).toBe(200);
+    expect(second.headers()['cache-control']).toBe('no-store');
+    expect(second.headers()['x-myon-cache']).toBeUndefined();
+  });
 });

@@ -335,6 +335,12 @@ type CoverUpstreamResult =
   | { ok: true; body: ArrayBuffer; contentType: string }
   | { ok: false; status: 413 | 502; error: string };
 
+/** 本地开发态判定：用于在 dev 模式下跳过远端图片回源，避免阻塞页面加载。 */
+function isLocalDevEnvironment(value: string | undefined): boolean {
+  const normalized = value?.trim().toLowerCase();
+  return normalized === 'development' || normalized === 'dev';
+}
+
 /** 回源单次超时：缩略图正常 <1.5s，超时即快速失败避免拖死页面 load。 */
 const COVER_UPSTREAM_TIMEOUT_MS = 6000;
 
@@ -534,6 +540,19 @@ v1.get('/bangumi/cover', async (c) => {
         }
       }
     }
+  }
+
+  // 本地开发态跳过远端图片回源（如 lain.bgm.tv），防止网络不可达时阻塞页面加载；
+  // 若本地 R2 / Cache 已有缓存，上方已直接命中返回。
+  if (isLocalDevEnvironment(c.env.ENVIRONMENT)) {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'cache-control': 'no-store',
+        'access-control-allow-origin': '*',
+        'x-cover-cache': 'dev-skip',
+      },
+    });
   }
 
   const upstream = await fetchBangumiUpstream(

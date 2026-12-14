@@ -98,7 +98,9 @@ function withHtmlCacheHeader(
   if (isHtml) {
     headers.set(
       'cache-control',
-      'public, max-age=0, s-maxage=300, stale-while-revalidate=3600',
+      import.meta.env.DEV
+        ? 'no-store'
+        : 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600',
     );
   }
   if (cacheStatus) {
@@ -143,7 +145,10 @@ export default {
     const maintenanceCandidate =
       request.method === 'GET' &&
       shouldServeMaintenance(url.pathname, accept, true);
-    const edgeCache = getDefaultEdgeCache();
+    // 本地 `astro dev` 运行在 Miniflare 中，caches.default 会落盘到 .wrangler/state/v3/cache/
+    // 且重启不会清空；跳过本地开发态的公开页面边缘缓存，避免改文案或模板后持续命中旧 HTML。
+    // 生产构建期 import.meta.env.DEV 会被静态消除，不影响线上边缘缓存。
+    const edgeCache = import.meta.env.DEV ? null : getDefaultEdgeCache();
     const edgeCacheCandidate =
       edgeCache !== null && isEdgeCacheablePageRequest(request, pathname);
 

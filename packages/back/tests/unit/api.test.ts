@@ -1437,6 +1437,27 @@ describe('bangumi cover proxy', () => {
     }
   });
 
+  it('skips upstream bgm.tv fetch in local development environment when uncached', async () => {
+    const fetchMock = vi.fn(async () => {
+      throw new Error('local dev should not fetch remote cover');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const src = 'https://lain.bgm.tv/pic/cover/l/aa/bb/dev-skip-test.jpg';
+      const res = await app.request(
+        `/api/v1/bangumi/cover?src=${encodeURIComponent(src)}&w=240`,
+        {},
+        createEnv('development', undefined, { bangumiCoverKnown: true }),
+      );
+      expect(res.status).toBe(204);
+      expect(res.headers.get('x-cover-cache')).toBe('dev-skip');
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('rejects upstream responses that are not images', async () => {
     vi.stubGlobal(
       'fetch',
