@@ -1,5 +1,6 @@
 import {
   aboutKey,
+  type BangumiFeaturedScope,
   type BangumiStatus,
   type BangumiSubjectType,
   bangumiSubjectTypes,
@@ -7,10 +8,15 @@ import {
   paginationSchema,
   toPublicSiteSettings,
 } from '@myon/shared';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, notInArray, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { requireAdmin } from '../auth';
-import { isBangumiSubjectType } from '../bangumi';
+import {
+  isBangumiSubjectType,
+  readBangumiFeatured,
+  readBangumiFeaturedIds,
+  readBangumiRanking,
+} from '../bangumi';
 import { getDb } from '../db/client';
 import {
   bangumiShows,
@@ -593,6 +599,18 @@ v1.get('/bangumi/cover', async (c) => {
   return response;
 });
 
+/** 推荐条目（总览 + 五类，各最多 6 条自定义顺序）。 */
+v1.get('/bangumi/featured', async (c) => {
+  const featured = await readBangumiFeatured(getDb(c.env.DB));
+  return c.json(featured);
+});
+
+/** 作品排行（全站共用档位 + 五类榜单）。 */
+v1.get('/bangumi/ranking', async (c) => {
+  const ranking = await readBangumiRanking(getDb(c.env.DB));
+  return c.json(ranking);
+});
+
 v1.get('/bangumi', async (c) => {
   const db = getDb(c.env.DB);
   const parsed = paginationSchema.safeParse(c.req.query());
@@ -604,7 +622,24 @@ v1.get('/bangumi', async (c) => {
   if (type && !isBangumiSubjectType(type)) {
     return c.json({ error: 'invalid_subject_type' }, 400);
   }
-  const where = type ? eq(bangumiShows.subjectType, type) : undefined;
+  const excludeFeatured = c.req.query('excludeFeatured') === '1';
+  const featuredScope: BangumiFeaturedScope =
+    type && isBangumiSubjectType(type) ? type : 'overview';
+  const excludedIds = excludeFeatured
+    ? await readBangumiFeaturedIds(db, featuredScope)
+    : [];
+
+  const conditions = [];
+  if (type) conditions.push(eq(bangumiShows.subjectType, type));
+  if (excludedIds.length > 0) {
+    conditions.push(notInArray(bangumiShows.id, excludedIds));
+  }
+  const where =
+    conditions.length === 0
+      ? undefined
+      : conditions.length === 1
+        ? conditions[0]
+        : and(...conditions);
 
   // 默认仍按「在追优先 + 下次放送」排序；?sort=recent 改成最近更新优先。
   const orderBy =

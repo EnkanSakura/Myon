@@ -64,6 +64,48 @@
     "loadMore": "加载更多"
   },
   "weekdays": ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
+  "bangumi": {
+    "records": "作品记录",
+    "overview": "总览",
+    "featured": "作品严选",
+    "ranking": "个人野榜",
+    "none": "暂无",
+    "unrated": "未评分",
+    "myScore": "评分 {score}",
+    "types": {
+      "anime": "动画",
+      "book": "书籍",
+      "music": "音乐",
+      "game": "游戏",
+      "real": "三次元"
+    },
+    "status": {
+      "watching": "进行中",
+      "watched": "已完成",
+      "wish": "想看",
+      "paused": "暂缓"
+    },
+    "progress": {
+      "bookWithTotal": "第 {watched} 卷 / 共 {total} 卷",
+      "bookOnly": "已读 {watched} 卷",
+      "musicWithTotal": "第 {watched} 曲 / 共 {total} 曲",
+      "musicOnly": "已听 {watched} 曲",
+      "gamePending": "进度待定",
+      "gamePercent": "进度 {percent}%",
+      "epOnly": "已看 {watched} 集"
+    },
+    "defaultTiers": {
+      "tier_hang": "夯",
+      "tier_top": "顶级",
+      "tier_upper": "人上人",
+      "tier_npc": "NPC",
+      "tier_la": "拉完了"
+    }
+  },
+  "media": {
+    "noCover": "NO COVER",
+    "noImage": "NO IMAGE"
+  },
   "time": {
     "justNow": "刚刚",
     "minutesAgo": "{count} 分钟前",

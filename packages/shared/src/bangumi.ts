@@ -1,3 +1,6 @@
+import { z } from 'zod';
+import { getMessages } from './i18n';
+
 export const bangumiSubjectTypes = [
   'anime',
   'book',
@@ -7,12 +10,14 @@ export const bangumiSubjectTypes = [
 ] as const;
 export type BangumiSubjectType = (typeof bangumiSubjectTypes)[number];
 
+const bangumiMessages = getMessages().common.bangumi;
+
 export const bangumiSubjectTypeLabels: Record<BangumiSubjectType, string> = {
-  anime: '动画',
-  book: '书籍',
-  music: '音乐',
-  game: '游戏',
-  real: '三次元',
+  anime: bangumiMessages.types.anime,
+  book: bangumiMessages.types.book,
+  music: bangumiMessages.types.music,
+  game: bangumiMessages.types.game,
+  real: bangumiMessages.types.real,
 };
 
 export type BangumiStatus = 'watching' | 'watched' | 'wish' | 'paused';
@@ -35,3 +40,124 @@ export interface BangumiShow {
   coverKey: string | null;
   updatedAt: string;
 }
+
+// ---------------------------------------------------------------------------
+// 推荐条目
+// ---------------------------------------------------------------------------
+
+/** 每个类别与总览各自最多可设置的推荐条目数。 */
+export const bangumiFeaturedMaxCount = 6;
+
+export const bangumiFeaturedScopes = [
+  'overview',
+  ...bangumiSubjectTypes,
+] as const;
+export type BangumiFeaturedScope = (typeof bangumiFeaturedScopes)[number];
+
+export interface BangumiFeaturedResponse {
+  overview: BangumiShow[];
+  byType: Record<BangumiSubjectType, BangumiShow[]>;
+}
+
+const featuredIdListSchema = z
+  .array(z.string().trim().min(1).max(64))
+  .max(bangumiFeaturedMaxCount, {
+    message: `每栏最多设置 ${bangumiFeaturedMaxCount} 个推荐条目`,
+  });
+
+export const bangumiFeaturedPutSchema = z.object({
+  overview: featuredIdListSchema,
+  byType: z.object({
+    anime: featuredIdListSchema,
+    book: featuredIdListSchema,
+    music: featuredIdListSchema,
+    game: featuredIdListSchema,
+    real: featuredIdListSchema,
+  }),
+});
+export type BangumiFeaturedPutInput = z.infer<typeof bangumiFeaturedPutSchema>;
+
+// ---------------------------------------------------------------------------
+// 作品排行（全站共用档位，按类别独立排榜）
+// ---------------------------------------------------------------------------
+
+export const bangumiRankTierMinCount = 1;
+export const bangumiRankTierMaxCount = 10;
+export const bangumiRankTierNameMaxLength = 16;
+
+export interface BangumiRankTier {
+  id: string;
+  name: string;
+  position: number;
+}
+
+/** 首次迁移与空表兜底用的默认五档（由高到低）。 */
+export const defaultBangumiRankTiers: readonly BangumiRankTier[] = [
+  {
+    id: 'tier_hang',
+    name: bangumiMessages.defaultTiers.tier_hang,
+    position: 0,
+  },
+  { id: 'tier_top', name: bangumiMessages.defaultTiers.tier_top, position: 1 },
+  {
+    id: 'tier_upper',
+    name: bangumiMessages.defaultTiers.tier_upper,
+    position: 2,
+  },
+  { id: 'tier_npc', name: bangumiMessages.defaultTiers.tier_npc, position: 3 },
+  { id: 'tier_la', name: bangumiMessages.defaultTiers.tier_la, position: 4 },
+];
+
+export interface BangumiRankTierGroup {
+  tier: BangumiRankTier;
+  items: BangumiShow[];
+}
+
+export interface BangumiRankingResponse {
+  tiers: BangumiRankTier[];
+  byType: Record<BangumiSubjectType, BangumiRankTierGroup[]>;
+}
+
+const rankTierInputSchema = z.object({
+  id: z
+    .string()
+    .trim()
+    .min(1)
+    .max(40)
+    .regex(/^[a-z0-9_-]+$/i, {
+      message: '档位 ID 仅支持字母、数字、下划线和连字符',
+    }),
+  name: z
+    .string()
+    .trim()
+    .min(1, { message: '档位名称不能为空' })
+    .max(bangumiRankTierNameMaxLength, {
+      message: `档位名称最多 ${bangumiRankTierNameMaxLength} 字`,
+    }),
+});
+
+const rankCategoryEntriesSchema = z.array(
+  z.object({
+    tierId: z.string().trim().min(1).max(40),
+    showIds: z.array(z.string().trim().min(1).max(64)).max(500),
+  }),
+);
+
+export const bangumiRankingPutSchema = z.object({
+  tiers: z
+    .array(rankTierInputSchema)
+    .min(bangumiRankTierMinCount, {
+      message: `至少保留 ${bangumiRankTierMinCount} 个档位`,
+    })
+    .max(bangumiRankTierMaxCount, {
+      message: `最多设置 ${bangumiRankTierMaxCount} 个档位`,
+    }),
+  byType: z.object({
+    anime: rankCategoryEntriesSchema,
+    book: rankCategoryEntriesSchema,
+    music: rankCategoryEntriesSchema,
+    game: rankCategoryEntriesSchema,
+    real: rankCategoryEntriesSchema,
+  }),
+});
+export type BangumiRankingPutInput = z.infer<typeof bangumiRankingPutSchema>;

@@ -1,6 +1,8 @@
 import {
   aboutKey,
   aboutPatchSchema,
+  bangumiFeaturedPutSchema,
+  bangumiRankingPutSchema,
   galleryInputSchema,
   galleryPatchSchema,
   mediaCategoryInputSchema,
@@ -21,7 +23,12 @@ import { asc, desc, eq, sql } from 'drizzle-orm';
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { requireAdmin } from '../../auth';
-import { syncBangumi } from '../../bangumi';
+import {
+  BangumiCurationError,
+  saveBangumiFeatured,
+  saveBangumiRanking,
+  syncBangumi,
+} from '../../bangumi';
 import { getDb } from '../../db/client';
 import {
   galleryItems,
@@ -504,13 +511,56 @@ admin.delete('/gallery/:id', async (c) => {
 // 追番
 // ---------------------------------------------------------------------------
 
-// 后台追番只读；条目由 Bangumi 同步维护，不再提供编辑/删除 API。
+// 后台追番条目本体由 Bangumi 同步维护（只读）；站内可配置推荐条目与作品排行。
 
-/** 手动触发一次 Bangumi 同步；未配置令牌时返回 skipped。 */
 /** 手动触发一次 Bangumi 同步；未配置令牌时返回 skipped。 */
 admin.post('/bangumi/sync', async (c) => {
   const result = await syncBangumi(c.env);
   return c.json(result, result.ok ? 200 : 502);
+});
+
+/** 保存推荐条目（五类各最多 6 条 + 总览从各类已推荐中选 6 条）。 */
+admin.put('/bangumi/featured', async (c) => {
+  const payload = await readJson(c);
+  if (payload === undefined) return c.json({ error: 'invalid_json' }, 400);
+
+  const parsed = bangumiFeaturedPutSchema.safeParse(payload);
+  if (!parsed.success) return validationError(c, parsed.error);
+
+  try {
+    const featured = await saveBangumiFeatured(getDb(c.env.DB), parsed.data);
+    return c.json(featured);
+  } catch (error) {
+    if (error instanceof BangumiCurationError) {
+      return c.json(
+        { error: error.code, message: error.message },
+        error.status,
+      );
+    }
+    throw error;
+  }
+});
+
+/** 保存作品排行全站档位与五类榜单条目。 */
+admin.put('/bangumi/ranking', async (c) => {
+  const payload = await readJson(c);
+  if (payload === undefined) return c.json({ error: 'invalid_json' }, 400);
+
+  const parsed = bangumiRankingPutSchema.safeParse(payload);
+  if (!parsed.success) return validationError(c, parsed.error);
+
+  try {
+    const ranking = await saveBangumiRanking(getDb(c.env.DB), parsed.data);
+    return c.json(ranking);
+  } catch (error) {
+    if (error instanceof BangumiCurationError) {
+      return c.json(
+        { error: error.code, message: error.message },
+        error.status,
+      );
+    }
+    throw error;
+  }
 });
 
 // ---------------------------------------------------------------------------

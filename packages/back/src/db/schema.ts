@@ -1,4 +1,10 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+} from 'drizzle-orm/sqlite-core';
 
 export const posts = sqliteTable('posts', {
   id: text('id').primaryKey(),
@@ -81,6 +87,55 @@ export const bangumiShows = sqliteTable('bangumi_shows', {
   coverKey: text('cover_key'),
   updatedAt: text('updated_at').notNull(),
 });
+
+/** 推荐条目：总览与五个分类各自最多 6 条自定义顺序的推荐作品。 */
+export const bangumiFeatured = sqliteTable(
+  'bangumi_featured',
+  {
+    /** 'overview' | 'anime' | 'book' | 'music' | 'game' | 'real' */
+    scope: text('scope').notNull(),
+    showId: text('show_id')
+      .notNull()
+      .references(() => bangumiShows.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull().default(0),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.scope, table.showId] }),
+    index('idx_bangumi_featured_scope_pos').on(table.scope, table.position),
+  ],
+);
+
+/** 作品排行全站共用档位：可自定义数量、名称与从高到低顺序。 */
+export const bangumiRankTiers = sqliteTable('bangumi_rank_tiers', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  position: integer('position').notNull().default(0),
+  updatedAt: text('updated_at').notNull(),
+});
+
+/** 作品排行各分类入榜作品：show_id 为主键保证同一作品仅归属一个档位。 */
+export const bangumiRankEntries = sqliteTable(
+  'bangumi_rank_entries',
+  {
+    showId: text('show_id')
+      .primaryKey()
+      .references(() => bangumiShows.id, { onDelete: 'cascade' }),
+    subjectType: text('subject_type').notNull(),
+    tierId: text('tier_id')
+      .notNull()
+      .references(() => bangumiRankTiers.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull().default(0),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    index('idx_bangumi_rank_entries_type_tier_pos').on(
+      table.subjectType,
+      table.tierId,
+      table.position,
+    ),
+  ],
+);
 
 /** 站内工具：前台 /tools 与后台 /admin/tools 共用。 */
 export const tools = sqliteTable('tools', {

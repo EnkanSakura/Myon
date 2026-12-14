@@ -1,11 +1,25 @@
 import {
+  type BangumiFeaturedPutInput,
+  type BangumiFeaturedResponse,
+  type BangumiFeaturedScope,
+  type BangumiRankingPutInput,
+  type BangumiRankingResponse,
+  type BangumiRankTier,
+  type BangumiShow,
   type BangumiStatus,
   type BangumiSubjectType,
+  bangumiFeaturedMaxCount,
   bangumiSubjectTypes,
+  defaultBangumiRankTiers,
 } from '@myon/shared';
-import { sql } from 'drizzle-orm';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { getDb } from './db/client';
-import { bangumiShows } from './db/schema';
+import {
+  bangumiFeatured,
+  bangumiRankEntries,
+  bangumiRankTiers,
+  bangumiShows,
+} from './db/schema';
 import type { AppBindings } from './types';
 
 /** Bangumi v0 API 的收藏条目（只取本站需要的字段）。 */
@@ -414,4 +428,360 @@ export async function syncBangumi(env: AppBindings): Promise<SyncResult> {
   };
   for (const row of rows) byType[row.subjectType] += 1;
   return { ok: true, synced: rows.length, byType };
+}
+
+// ---------------------------------------------------------------------------
+// 推荐条目与作品排行
+// ---------------------------------------------------------------------------
+
+/** 推荐或排行写入时的业务校验错误。 */
+export class BangumiCurationError extends Error {
+  readonly status: 400 | 404;
+  readonly code: string;
+
+  constructor(status: 400 | 404, code: string, message?: string) {
+    super(message ?? code);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+type DbClient = ReturnType<typeof getDb>;
+
+function emptyFeaturedByType(): Record<BangumiSubjectType, BangumiShow[]> {
+  return { anime: [], book: [], music: [], game: [], real: [] };
+}
+
+function toBangumiShow(row: typeof bangumiShows.$inferSelect): BangumiShow {
+  const subjectType: BangumiSubjectType = isBangumiSubjectType(row.subjectType)
+    ? row.subjectType
+    : 'anime';
+  return {
+    id: row.id,
+    subjectType,
+    bangumiId: row.bangumiId,
+    title: row.title,
+    status: row.status,
+    totalEps: row.totalEps,
+    watchedEps: row.watchedEps,
+    score: row.score,
+    comment: row.comment,
+    coverSource: row.coverSource,
+    nextAirAt: row.nextAirAt,
+    coverKey: row.coverKey,
+    updatedAt: row.updatedAt,
+  };
+}
+
+/** 按 50 条分片查询已存在的追番条目，避免超过 D1 100 绑定参数上限。 */
+async function loadShowsMap(
+  db: DbClient,
+  ids: string[],
+): Promise<Map<string, typeof bangumiShows.$inferSelect>> {
+  const unique = [...new Set(ids)];
+  const map = new Map<string, typeof bangumiShows.$inferSelect>();
+  const CHUNK = 50;
+  for (let index = 0; index < unique.length; index += CHUNK) {
+    const slice = unique.slice(index, index + CHUNK);
+    const rows = await db
+      .select()
+      .from(bangumiShows)
+      .where(inArray(bangumiShows.id, slice));
+    for (const row of rows) map.set(row.id, row);
+  }
+  return map;
+}
+
+/** 读取某一栏目（总览或具体分类）已入选推荐条目的作品 ID，供列表去重。 */
+export async function readBangumiFeaturedIds(
+  db: DbClient,
+  scope: BangumiFeaturedScope,
+): Promise<string[]> {
+  try {
+    const rows = await db
+      .select({ showId: bangumiFeatured.showId })
+      .from(bangumiFeatured)
+      .where(eq(bangumiFeatured.scope, scope))
+      .orderBy(asc(bangumiFeatured.position), asc(bangumiFeatured.showId));
+    return rows.slice(0, bangumiFeaturedMaxCount).map((row) => row.showId);
+  } catch (error) {
+    console.error('[bangumi] 读取推荐条目 ID 失败', scope, error);
+    return [];
+  }
+}
+
+/** 读取全部推荐条目：总览 + 五个分类，严格按自定义 position 升序。 */
+export async function readBangumiFeatured(
+  db: DbClient,
+): Promise<BangumiFeaturedResponse> {
+  const overview: BangumiShow[] = [];
+  const byType = emptyFeaturedByType();
+  try {
+    const rows = await db
+      .select({
+        scope: bangumiFeatured.scope,
+        show: bangumiShows,
+      })
+      .from(bangumiFeatured)
+      .innerJoin(bangumiShows, eq(bangumiFeatured.showId, bangumiShows.id))
+      .orderBy(asc(bangumiFeatured.position), asc(bangumiFeatured.showId));
+
+    for (const row of rows) {
+      const show = toBangumiShow(row.show);
+      if (row.scope === 'overview') {
+        if (overview.length < bangumiFeaturedMaxCount) overview.push(show);
+      } else if (
+        isBangumiSubjectType(row.scope) &&
+        row.scope === show.subjectType &&
+        byType[row.scope].length < bangumiFeaturedMaxCount
+      ) {
+        byType[row.scope].push(show);
+      }
+    }
+  } catch (error) {
+    console.error('[bangumi] 读取推荐条目失败', error);
+  }
+  return { overview, byType };
+}
+
+/**
+ * 整体保存推荐条目：
+ * - 每类最多 6 条且必须属于该类；
+ * - 总览最多 6 条且只能从各类别已推荐条目中选取。
+ */
+export async function saveBangumiFeatured(
+  db: DbClient,
+  input: BangumiFeaturedPutInput,
+): Promise<BangumiFeaturedResponse> {
+  const dedupe = (ids: string[]) => [...new Set(ids)];
+  const cleanedByType: Record<BangumiSubjectType, string[]> = {
+    anime: dedupe(input.byType.anime),
+    book: dedupe(input.byType.book),
+    music: dedupe(input.byType.music),
+    game: dedupe(input.byType.game),
+    real: dedupe(input.byType.real),
+  };
+  const cleanedOverview = dedupe(input.overview);
+
+  const categoryPool = new Set<string>();
+  const allIds: string[] = [...cleanedOverview];
+  for (const type of bangumiSubjectTypes) {
+    for (const id of cleanedByType[type]) {
+      categoryPool.add(id);
+      allIds.push(id);
+    }
+  }
+
+  for (const id of cleanedOverview) {
+    if (!categoryPool.has(id)) {
+      throw new BangumiCurationError(
+        400,
+        'overview_must_be_in_category_featured',
+        `总览推荐条目 ${id} 必须先出现在对应类别的推荐条目中`,
+      );
+    }
+  }
+
+  const showsMap = await loadShowsMap(db, allIds);
+  for (const type of bangumiSubjectTypes) {
+    for (const id of cleanedByType[type]) {
+      const show = showsMap.get(id);
+      if (!show) {
+        throw new BangumiCurationError(
+          400,
+          'show_not_found',
+          `作品 ${id} 不存在`,
+        );
+      }
+      if (show.subjectType !== type) {
+        throw new BangumiCurationError(
+          400,
+          'show_type_mismatch',
+          `作品 ${id} 不属于 ${type} 类别`,
+        );
+      }
+    }
+  }
+
+  const now = new Date().toISOString();
+  const rowsToInsert: Array<typeof bangumiFeatured.$inferInsert> = [];
+  cleanedOverview.forEach((showId, position) => {
+    rowsToInsert.push({ scope: 'overview', showId, position, updatedAt: now });
+  });
+  for (const type of bangumiSubjectTypes) {
+    cleanedByType[type].forEach((showId, position) => {
+      rowsToInsert.push({ scope: type, showId, position, updatedAt: now });
+    });
+  }
+
+  await db.delete(bangumiFeatured);
+  const CHUNK = 20;
+  for (let index = 0; index < rowsToInsert.length; index += CHUNK) {
+    await db
+      .insert(bangumiFeatured)
+      .values(rowsToInsert.slice(index, index + CHUNK));
+  }
+
+  return readBangumiFeatured(db);
+}
+
+/** 读取全站共用档位与五个分类的作品排行。 */
+export async function readBangumiRanking(
+  db: DbClient,
+): Promise<BangumiRankingResponse> {
+  let tiers: BangumiRankTier[] = [...defaultBangumiRankTiers];
+  try {
+    const tierRows = await db
+      .select()
+      .from(bangumiRankTiers)
+      .orderBy(asc(bangumiRankTiers.position), asc(bangumiRankTiers.id));
+    if (tierRows.length > 0) {
+      tiers = tierRows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        position: row.position,
+      }));
+    }
+  } catch (error) {
+    console.error('[bangumi] 读取排行档位失败', error);
+  }
+
+  const byType: BangumiRankingResponse['byType'] = {
+    anime: tiers.map((tier) => ({ tier, items: [] })),
+    book: tiers.map((tier) => ({ tier, items: [] })),
+    music: tiers.map((tier) => ({ tier, items: [] })),
+    game: tiers.map((tier) => ({ tier, items: [] })),
+    real: tiers.map((tier) => ({ tier, items: [] })),
+  };
+  const tierIndex = new Map(tiers.map((tier, index) => [tier.id, index]));
+
+  try {
+    const entryRows = await db
+      .select({
+        tierId: bangumiRankEntries.tierId,
+        show: bangumiShows,
+      })
+      .from(bangumiRankEntries)
+      .innerJoin(bangumiShows, eq(bangumiRankEntries.showId, bangumiShows.id))
+      .orderBy(
+        asc(bangumiRankEntries.position),
+        asc(bangumiRankEntries.showId),
+      );
+
+    for (const row of entryRows) {
+      const show = toBangumiShow(row.show);
+      const index = tierIndex.get(row.tierId);
+      if (index === undefined) continue;
+      byType[show.subjectType][index].items.push(show);
+    }
+  } catch (error) {
+    console.error('[bangumi] 读取排行条目失败', error);
+  }
+
+  return { tiers, byType };
+}
+
+/** 整体保存作品排行全站档位与五类榜单条目。 */
+export async function saveBangumiRanking(
+  db: DbClient,
+  input: BangumiRankingPutInput,
+): Promise<BangumiRankingResponse> {
+  const tierIdSet = new Set<string>();
+  const normalizedTiers: BangumiRankTier[] = input.tiers.map((tier, index) => {
+    if (tierIdSet.has(tier.id)) {
+      throw new BangumiCurationError(
+        400,
+        'duplicate_tier_id',
+        `档位 ID 重复：${tier.id}`,
+      );
+    }
+    tierIdSet.add(tier.id);
+    return { id: tier.id, name: tier.name, position: index };
+  });
+
+  const seenShows = new Set<string>();
+  const pendingEntries: Array<{
+    showId: string;
+    subjectType: BangumiSubjectType;
+    tierId: string;
+    position: number;
+  }> = [];
+
+  for (const type of bangumiSubjectTypes) {
+    for (const group of input.byType[type]) {
+      if (!tierIdSet.has(group.tierId)) {
+        throw new BangumiCurationError(
+          400,
+          'unknown_tier_id',
+          `未知档位：${group.tierId}`,
+        );
+      }
+      group.showIds.forEach((showId, position) => {
+        if (seenShows.has(showId)) {
+          throw new BangumiCurationError(
+            400,
+            'duplicate_ranked_show',
+            `作品 ${showId} 在排行榜中重复出现`,
+          );
+        }
+        seenShows.add(showId);
+        pendingEntries.push({
+          showId,
+          subjectType: type,
+          tierId: group.tierId,
+          position,
+        });
+      });
+    }
+  }
+
+  const showsMap = await loadShowsMap(
+    db,
+    pendingEntries.map((entry) => entry.showId),
+  );
+  for (const entry of pendingEntries) {
+    const show = showsMap.get(entry.showId);
+    if (!show) {
+      throw new BangumiCurationError(
+        400,
+        'show_not_found',
+        `作品 ${entry.showId} 不存在`,
+      );
+    }
+    if (show.subjectType !== entry.subjectType) {
+      throw new BangumiCurationError(
+        400,
+        'show_type_mismatch',
+        `作品 ${entry.showId} 不属于 ${entry.subjectType} 类别`,
+      );
+    }
+  }
+
+  const now = new Date().toISOString();
+  await db.delete(bangumiRankEntries);
+  await db.delete(bangumiRankTiers);
+
+  await db.insert(bangumiRankTiers).values(
+    normalizedTiers.map((tier) => ({
+      id: tier.id,
+      name: tier.name,
+      position: tier.position,
+      updatedAt: now,
+    })),
+  );
+
+  const ENTRY_CHUNK = 16;
+  for (let index = 0; index < pendingEntries.length; index += ENTRY_CHUNK) {
+    await db.insert(bangumiRankEntries).values(
+      pendingEntries.slice(index, index + ENTRY_CHUNK).map((entry) => ({
+        showId: entry.showId,
+        subjectType: entry.subjectType,
+        tierId: entry.tierId,
+        position: entry.position,
+        updatedAt: now,
+      })),
+    );
+  }
+
+  return readBangumiRanking(db);
 }
