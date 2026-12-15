@@ -52,6 +52,7 @@ interface RankingPayload {
 }
 
 test.describe('追番推荐条目与作品排行', () => {
+  test.describe.configure({ mode: 'serial' });
   test.skip(!ADMIN_TOKEN, '未在 .dev.vars 配置 ADMIN_TOKEN');
 
   test('后台设置推荐条目与作品排行后，前台首页第 05 页与 /bangumi 实时生效且自动去重', async ({
@@ -659,5 +660,62 @@ test.describe('追番推荐条目与作品排行', () => {
       'metadata:bg_015',
       'metadata:bg_030',
     ]);
+  });
+
+  test('调整作品类别顺序后，/admin/bangumi?tab=ranking 默认选中顺序第一项', async ({
+    page,
+    request,
+  }) => {
+    const auth = { 'x-admin-token': ADMIN_TOKEN };
+    const origCategories = (
+      (await (await request.get('/api/v1/bangumi/categories')).json()) as {
+        categories: Array<{ type: string; visible: boolean }>;
+      }
+    ).categories;
+
+    try {
+      const reordered = [
+        { type: 'book', visible: true },
+        { type: 'anime', visible: true },
+        { type: 'music', visible: true },
+        { type: 'game', visible: true },
+        { type: 'real', visible: true },
+      ];
+      const saveRes = await request.put('/api/v1/admin/bangumi/categories', {
+        headers: auth,
+        data: { categories: reordered },
+      });
+      expect(saveRes.status()).toBe(200);
+
+      await page.addInitScript((token) => {
+        localStorage.setItem('myon-admin-token', token);
+      }, ADMIN_TOKEN);
+      await page.route('**/api/v1/bangumi/cover*', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'image/png',
+          body: PIXEL_PNG,
+        });
+      });
+
+      await page.goto('/admin/bangumi?tab=ranking');
+      await expect(page.locator('#paneRanking')).toBeVisible();
+
+      const firstChip = page.locator('#rankCatTabs .bg-scope-chip').first();
+      await expect(firstChip).toHaveAttribute('data-rank-cat', 'book');
+      await expect(firstChip).toHaveClass(/is-on/);
+      await expect(firstChip).toHaveAttribute('aria-pressed', 'true');
+
+      const animeChip = page.locator(
+        '#rankCatTabs .bg-scope-chip[data-rank-cat="anime"]',
+      );
+      await expect(animeChip).not.toHaveClass(/is-on/);
+      await expect(animeChip).toHaveAttribute('aria-pressed', 'false');
+    } finally {
+      await request.put('/api/v1/admin/bangumi/categories', {
+        headers: auth,
+        data: { categories: origCategories },
+      });
+    }
   });
 });

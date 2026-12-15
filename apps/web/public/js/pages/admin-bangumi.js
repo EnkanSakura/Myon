@@ -166,6 +166,14 @@
     return out;
   }
 
+  function readInitialRankCat() {
+    var firstChip = rankCatTabsEl
+      ? rankCatTabsEl.querySelector(".bg-scope-chip[data-rank-cat]")
+      : null;
+    var cat = firstChip ? firstChip.getAttribute("data-rank-cat") : "";
+    return SUBJECT_TYPES.indexOf(cat) !== -1 ? cat : "anime";
+  }
+
   var state = {
     tab: "records",
     items: [],
@@ -187,8 +195,9 @@
       overview: [],
       byType: emptyByTypeArrays()
     },
-    // 作品排行草稿态
-    rankCat: "anime",
+    // 作品排行草稿态（未手动切换前始终跟随当前可见类别的第一项）
+    rankCat: readInitialRankCat(),
+    rankCatUserPicked: false,
     rankQuery: "",
     rankStatusFilter: "all",
     rankScoreFilter: "all",
@@ -442,7 +451,7 @@
     if (state.featuredScope !== "overview" && visibleTypes.indexOf(state.featuredScope) === -1) {
       state.featuredScope = "overview";
     }
-    if (visibleTypes.indexOf(state.rankCat) === -1) {
+    if (!state.rankCatUserPicked || visibleTypes.indexOf(state.rankCat) === -1) {
       state.rankCat = visibleTypes[0] || "anime";
       state.rankSelectedShowId = null;
     }
@@ -2534,7 +2543,8 @@
     rankCatTabsEl.addEventListener("click", function (event) {
       var chip = event.target && event.target.closest ? event.target.closest(".bg-scope-chip[data-rank-cat]") : null;
       if (!chip || !rankCatTabsEl.contains(chip)) return;
-      state.rankCat = chip.getAttribute("data-rank-cat") || "anime";
+      state.rankCat = chip.getAttribute("data-rank-cat") || getVisibleTypes()[0] || "anime";
+      state.rankCatUserPicked = true;
       state.rankQuery = "";
       state.rankSelectedShowId = null;
       if (rankSearch) rankSearch.value = "";
