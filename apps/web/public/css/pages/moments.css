@@ -157,14 +157,12 @@
 .foot .colophon{color:color-mix(in srgb, var(--paper) 60%, transparent)}
 .foot .col h4{color:var(--pink)}
 
-/* ---------- 动态详情 ---------- */
+/* ---------- 动态详情（遮罩与滚动隔离由 v2.css 统一维护） ---------- */
 .mv{
   width:min(860px,calc(100vw - 32px));max-height:92vh;max-height:92dvh;margin:auto;padding:0;
   border:3px solid var(--ink);background:var(--paper);color:var(--ink);
   box-shadow:10px 10px 0 var(--pink);
 }
-.mv:modal{overscroll-behavior:contain}
-.mv::backdrop{background:rgba(0,0,0,.68);overflow:hidden;overscroll-behavior:contain}
 .mv[open]{animation:mvIn .24s var(--ease) both}
 @keyframes mvIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 .mv-box{max-height:calc(92vh - 6px);max-height:calc(92dvh - 6px);overflow:auto;padding:22px 24px 18px;overscroll-behavior:contain}

@@ -190,6 +190,7 @@
 - **页面自己的组件，暗色规则写在页面 CSS**；共享组件的暗色规则写在 `v2.css`。
   原因：`v2.css` 先加载，遇到同等特异性时会被页面 CSS 覆盖 —— v2 里现存 74 条暗色规则和 7 处 `!important`
   就是「暗色规则全塞共享层」的代价。新增页面组件时不要往 v2 里加。
+- **全站模态 `<dialog>` 遮罩与滚动隔离只在 `v2.css` 维护一处**：`dialog:modal` 与 `dialog::backdrop` 固定为黑色半透明 `rgba(0,0,0,.72)` + `overflow:hidden; overscroll-behavior:contain`，不跟随 `--ink`（避免暗色模式下遮罩发白），前后台与各页面 CSS 不得再各自覆写 `::backdrop`。
 
 ---
 

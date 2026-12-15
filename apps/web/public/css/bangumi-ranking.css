@@ -119,18 +119,11 @@
   font-size:var(--fs-5);line-height:1.7;color:var(--ink-62)}
 .rank-empty-sub{font-family:var(--mono);font-size:var(--fs-1);letter-spacing:.1em;color:var(--ink-62)}
 
-/* ---------- 点击卡片弹出的作品详情居中对话框 ---------- */
+/* ---------- 点击卡片弹出的作品详情居中对话框（遮罩与滚动隔离由 v2.css 统一维护） ---------- */
 .rank-dlg{
   margin:auto;padding:0;border:0;background:transparent;color:var(--ink);
   width:min(560px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);
   overflow:visible;
-}
-.rank-dlg:modal{overscroll-behavior:contain}
-.rank-dlg::backdrop{
-  background:color-mix(in srgb, var(--ink) 74%, transparent);
-  backdrop-filter:blur(3px);
-  overflow:hidden;
-  overscroll-behavior:contain;
 }
 .rank-dlg-box{
   position:relative;display:flex;flex-direction:column;gap:14px;

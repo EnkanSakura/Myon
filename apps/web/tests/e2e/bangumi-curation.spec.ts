@@ -453,6 +453,10 @@ test.describe('追番推荐条目与作品排行', () => {
         pickAnime1.originalTitle?.trim() || pickAnime1.title,
       );
       await expect(animePanel).not.toContainText(pickAnime1.title);
+      // 深色模式下遮罩与展柜灯箱一致，固定黑色半透明、不模糊，避免随 --ink 变亮
+      await page.evaluate(() =>
+        document.documentElement.setAttribute('data-theme', 'dark'),
+      );
       await frontAnime1.click();
       await expect(frontAnime1).toHaveClass(/is-active/);
       const detailDialog = page.locator('#rankDetailDialog');
@@ -460,8 +464,17 @@ test.describe('追番推荐条目与作品排行', () => {
       await expect(detailDialog).toContainText(
         pickAnime1.originalTitle?.trim() || pickAnime1.title,
       );
+      const rankBackdrop = await detailDialog.evaluate((element) => {
+        const style = getComputedStyle(element, '::backdrop');
+        return { color: style.backgroundColor, filter: style.backdropFilter };
+      });
+      expect(rankBackdrop.color).toBe('rgba(0, 0, 0, 0.72)');
+      expect(rankBackdrop.filter).toBe('none');
       await page.keyboard.press('Escape');
       await expect(detailDialog).toBeHidden();
+      await page.evaluate(() =>
+        document.documentElement.removeAttribute('data-theme'),
+      );
       await expect(rankBoard.locator('[data-rank-tab="real"]')).toHaveCount(0);
       await rankBoard.locator('[data-rank-tab="book"]').click();
       const bookPanel = rankBoard.locator('[data-rank-panel="book"]');

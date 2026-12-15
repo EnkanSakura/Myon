@@ -51,12 +51,22 @@ test.describe('动态流', () => {
     const bodyText = await body.evaluate((node) => node.textContent);
     const category = (await card.getAttribute('data-tag')) ?? '';
 
+    // 深色模式下遮罩由 v2.css 统一维护，固定黑色半透明、不模糊
+    await page.evaluate(() =>
+      document.documentElement.setAttribute('data-theme', 'dark'),
+    );
     await card.locator('.moment-hit').click();
     await expect(page.locator('#momentView')).toHaveAttribute('open', '');
     expect(
       await page.locator('#mvBody').evaluate((node) => node.textContent),
     ).toBe(bodyText);
     await expect(page.locator('#mvCat')).toHaveText(category);
+    const mvBackdrop = await page.locator('#momentView').evaluate((element) => {
+      const style = getComputedStyle(element, '::backdrop');
+      return { color: style.backgroundColor, filter: style.backdropFilter };
+    });
+    expect(mvBackdrop.color).toBe('rgba(0, 0, 0, 0.72)');
+    expect(mvBackdrop.filter).toBe('none');
 
     await page.locator('#mvClose').click();
     await expect(page.locator('#momentView')).not.toHaveAttribute('open', '');

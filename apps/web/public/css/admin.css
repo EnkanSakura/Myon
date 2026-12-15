@@ -321,9 +321,8 @@ body.admin .arrow-link:hover{color:var(--ppk);border-color:var(--ppk)}
 .p-seal{position:absolute;right:0;bottom:-4px;width:34px;height:34px;background:var(--pink);color:var(--ink);border:3px solid var(--ink);display:grid;place-items:center;font-family:var(--kai);font-size:18px;transform:rotate(4deg)}
 .desk-mark{display:flex;justify-content:space-between;gap:16px;margin-top:14px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;color:var(--pp-55);position:relative;z-index:1}
 
-/* ---------- 发动态弹层 / 浮层提示（.toast 是浮层，不属于 .notice） ---------- */
+/* ---------- 发动态弹层 / 浮层提示（.toast 是浮层，不属于 .notice；遮罩由 v2.css 统一维护） ---------- */
 .dlg{width:520px;max-width:calc(100vw - 40px);border:0;padding:0;background:transparent;color:var(--ink)}
-.dlg::backdrop{background:color-mix(in srgb, var(--ink) 84%, transparent);backdrop-filter:blur(3px)}
 .dlg-box{position:relative;background:var(--pp);border:3px solid var(--ink);box-shadow:10px 10px 0 var(--ppk);padding:20px 22px 18px;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain}
 .dlg-tab{position:absolute;left:-3px;top:-3px;background:var(--ppk);border:3px solid var(--ink);border-right:0;border-bottom:0;padding:2px 9px 3px;font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:.12em;color:var(--ink);line-height:1.5}
 .dlg-h{display:flex;justify-content:space-between;gap:16px;font-family:var(--mono);font-size:12px;letter-spacing:.13em;color:var(--ink-62);padding:0 0 10px 108px;border-bottom:2px solid var(--ink);margin-bottom:12px}

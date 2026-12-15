@@ -80,6 +80,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 h1,h2,h3,h4,p,figure,blockquote,ul,ol{margin:0}
 ul,ol{padding:0;list-style:none}
 :focus-visible{outline:3px solid var(--pink-deep);outline-offset:3px}
+/* 全站模态对话框遮罩与滚动隔离（唯一口径）：固定黑色半透明，不随深色模式 --ink 翻转；
+   各页面与后台不再重复定义 ::backdrop；overscroll-behavior 在 Safari 未实现，按渐进增强处理。 */
+dialog:modal{overscroll-behavior:contain}
+dialog::backdrop{background:rgba(0,0,0,.72);overflow:hidden;overscroll-behavior:contain}
 
 /* ---------- 基础排版 ---------- */
 .wrap{width:min(var(--w), calc(100% - var(--pad)*2));margin-inline:auto}

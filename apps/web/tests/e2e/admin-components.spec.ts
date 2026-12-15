@@ -345,6 +345,14 @@ test.describe('后台共享组件', () => {
 
     await open.click();
     await expect(page.locator('#adminTokenDlg')).toBeVisible();
+    const dlgBackdrop = await page
+      .locator('#adminTokenDlg')
+      .evaluate((element) => {
+        const style = getComputedStyle(element, '::backdrop');
+        return { color: style.backgroundColor, filter: style.backdropFilter };
+      });
+    expect(dlgBackdrop.color).toBe('rgba(0, 0, 0, 0.72)');
+    expect(dlgBackdrop.filter).toBe('none');
     await page.locator('#adminTokenInput').fill(ADMIN_TOKEN);
     await Promise.all([
       page.waitForEvent('load'),
