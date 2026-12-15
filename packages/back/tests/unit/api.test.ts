@@ -391,9 +391,18 @@ describe('content categories', () => {
           'book',
           1,
           '某本书',
+          'Original Book',
+          '某本书',
+          '["别名一","Book Alias"]',
+          '某作者',
+          '某出版社',
+          null,
+          '2026-10-01T00:00:00.000Z',
           'watching',
           10,
           2,
+          null,
+          null,
           null,
           null,
           null,
@@ -404,10 +413,21 @@ describe('content categories', () => {
     const res = await app.request('/api/v1/bangumi', {}, listEnv);
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      items: Array<{ id: string; subjectType: string }>;
+      items: Array<{
+        id: string;
+        subjectType: string;
+        originalTitle: string | null;
+        aliases: string[];
+        author: string | null;
+        publisher: string | null;
+      }>;
     };
     expect(body.items[0]?.id).toBe('bg_1');
     expect(body.items[0]?.subjectType).toBe('book');
+    expect(body.items[0]?.originalTitle).toBe('Original Book');
+    expect(body.items[0]?.aliases).toEqual(['别名一', 'Book Alias']);
+    expect(body.items[0]?.author).toBe('某作者');
+    expect(body.items[0]?.publisher).toBe('某出版社');
   });
 
   it('reports zeroed site stats without data', async () => {

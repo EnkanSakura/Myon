@@ -26,7 +26,22 @@ export interface BangumiShow {
   id: string;
   subjectType: BangumiSubjectType;
   bangumiId: number | null;
+  /** 站内主展示标题（中文优先，兼容既有 /api/v1 契约）。 */
   title: string;
+  /** Bangumi 作品名原文（subject.name）。 */
+  originalTitle: string | null;
+  /** Bangumi 中文名（subject.name_cn）。 */
+  nameCn: string | null;
+  /** 从 Bangumi 条目详情 infobox 解析出的别名列表。 */
+  aliases: string[];
+  /** 作者 / 原作 / 艺术家 / 开发 / 导演（按类型从 infobox 提取）。 */
+  author: string | null;
+  /** 出版社（书籍条目从 infobox 提取）。 */
+  publisher: string | null;
+  /** 动画制作公司（动画条目从 infobox 提取）。 */
+  studio: string | null;
+  /** 条目详情（infobox）上次同步时间（ISO），未同步过为 null。 */
+  metaSyncedAt: string | null;
   status: BangumiStatus;
   totalEps: number;
   watchedEps: number;
@@ -39,6 +54,135 @@ export interface BangumiShow {
   nextAirAt: string | null;
   coverKey: string | null;
   updatedAt: string;
+}
+
+/** 作品名原文兜底：有 originalTitle 用原文，否则回退主标题。 */
+export function bangumiOriginalTitle(
+  show: Pick<BangumiShow, 'title' | 'originalTitle'>,
+): string {
+  const raw = show.originalTitle?.trim();
+  return raw ? raw : show.title;
+}
+
+/** 追番搜索统一匹配：作品原名、中文名、主标题、别名、作者（不区分大小写）。 */
+export function matchesBangumiSearch(
+  show: Pick<
+    BangumiShow,
+    'title' | 'originalTitle' | 'nameCn' | 'aliases' | 'author'
+  >,
+  rawQuery: string,
+): boolean {
+  const query = rawQuery.trim().toLowerCase();
+  if (!query) return true;
+  if (show.title.toLowerCase().includes(query)) return true;
+  if (show.originalTitle?.toLowerCase().includes(query)) return true;
+  if (show.nameCn?.toLowerCase().includes(query)) return true;
+  if (show.author?.toLowerCase().includes(query)) return true;
+  if (
+    Array.isArray(show.aliases) &&
+    show.aliases.some((alias) => alias.toLowerCase().includes(query))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// 作品类别排序与可见性（存在站点设置 KV，前后台共用）
+// ---------------------------------------------------------------------------
+
+export interface BangumiCategoryConfigItem {
+  type: BangumiSubjectType;
+  visible: boolean;
+}
+
+export const defaultBangumiCategories: readonly BangumiCategoryConfigItem[] =
+  bangumiSubjectTypes.map((type) => ({ type, visible: true }));
+
+export const bangumiCategoryConfigItemSchema = z.object({
+  type: z.enum(bangumiSubjectTypes),
+  visible: z.boolean(),
+});
+
+export const bangumiCategoriesSchema = z
+  .array(bangumiCategoryConfigItemSchema)
+  .length(bangumiSubjectTypes.length, {
+    message: `作品类别配置需包含全部 ${bangumiSubjectTypes.length} 个类别`,
+  })
+  .refine(
+    (items) => new Set(items.map((item) => item.type)).size === items.length,
+    { message: '作品类别不能重复' },
+  )
+  .refine((items) => items.some((item) => item.visible), {
+    message: '至少保留一个可见类别',
+  });
+
+export const bangumiCategoriesPutSchema = z.object({
+  categories: bangumiCategoriesSchema,
+});
+export type BangumiCategoriesPutInput = z.infer<
+  typeof bangumiCategoriesPutSchema
+>;
+
+/**
+ * 解析并规范化类别排序与可见性配置：
+ * 自动去重、过滤未知类别、补齐缺失类别，且保证至少有一个可见类别。
+ */
+export function parseBangumiCategories(
+  raw: unknown,
+): BangumiCategoryConfigItem[] {
+  let list: unknown = raw;
+  if (typeof raw === 'string') {
+    if (!raw.trim())
+      return defaultBangumiCategories.map((item) => ({ ...item }));
+    try {
+      list = JSON.parse(raw);
+    } catch {
+      return defaultBangumiCategories.map((item) => ({ ...item }));
+    }
+  }
+  if (!Array.isArray(list)) {
+    return defaultBangumiCategories.map((item) => ({ ...item }));
+  }
+
+  const seen = new Set<BangumiSubjectType>();
+  const normalized: BangumiCategoryConfigItem[] = [];
+  for (const entry of list) {
+    if (!entry || typeof entry !== 'object') continue;
+    const type = (entry as { type?: unknown }).type;
+    const visible = (entry as { visible?: unknown }).visible;
+    if (
+      typeof type !== 'string' ||
+      !(bangumiSubjectTypes as readonly string[]).includes(type)
+    ) {
+      continue;
+    }
+    const typed = type as BangumiSubjectType;
+    if (seen.has(typed)) continue;
+    seen.add(typed);
+    normalized.push({ type: typed, visible: visible !== false });
+  }
+
+  for (const type of bangumiSubjectTypes) {
+    if (!seen.has(type)) {
+      normalized.push({ type, visible: true });
+    }
+  }
+
+  if (!normalized.some((item) => item.visible) && normalized.length > 0) {
+    normalized[0].visible = true;
+  }
+  return normalized;
+}
+
+/** 返回按配置顺序排好的可见作品类别列表。 */
+export function visibleBangumiSubjectTypes(
+  categories: readonly BangumiCategoryConfigItem[],
+): BangumiSubjectType[] {
+  const visible = categories
+    .filter((item) => item.visible)
+    .map((item) => item.type);
+  return visible.length > 0 ? visible : [...bangumiSubjectTypes];
 }
 
 // ---------------------------------------------------------------------------

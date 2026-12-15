@@ -1,6 +1,7 @@
 import {
   bangumiFeaturedPutSchema,
   bangumiRankingPutSchema,
+  defaultBangumiCategories,
   defaultBangumiRankTiers,
 } from '@myon/shared';
 import { describe, expect, it } from 'vitest';
@@ -20,6 +21,13 @@ function createCurationEnv(shows: ShowStub[], adminToken = 'secret-token') {
     s.subjectType,
     1001,
     s.title,
+    s.title,
+    s.title,
+    null,
+    null,
+    null,
+    null,
+    null,
     'watched',
     12,
     12,
@@ -31,6 +39,7 @@ function createCurationEnv(shows: ShowStub[], adminToken = 'secret-token') {
     '2026-12-13T00:00:00.000Z',
   ]);
   const statements: string[] = [];
+  const kvStore = new Map<string, string>();
 
   const statement = (sql: string) => {
     const normalized = sql.toLowerCase();
@@ -65,9 +74,17 @@ function createCurationEnv(shows: ShowStub[], adminToken = 'secret-token') {
       },
     },
     SETTINGS: {
-      get: async () => null,
-      put: async () => undefined,
-      delete: async () => undefined,
+      get: async (key: string, type?: string) => {
+        const value = kvStore.get(key);
+        if (value === undefined) return null;
+        return type === 'json' ? JSON.parse(value) : value;
+      },
+      put: async (key: string, value: string) => {
+        kvStore.set(key, value);
+      },
+      delete: async (key: string) => {
+        kvStore.delete(key);
+      },
     },
     ENVIRONMENT: 'test',
     ADMIN_TOKEN: adminToken,
@@ -435,5 +452,67 @@ describe('PUT /api/v1/admin/bangumi/ranking', () => {
     expect(((await dupAcrossErr.json()) as { error: string }).error).toBe(
       'duplicate_ranked_show',
     );
+  });
+});
+
+describe('GET /api/v1/bangumi/categories & PUT /api/v1/admin/bangumi/categories', () => {
+  it('returns default categories and persists custom order & visibility', async () => {
+    const env = createCurationEnv([]);
+
+    const initialRes = await app.request('/api/v1/bangumi/categories', {}, env);
+    expect(initialRes.status).toBe(200);
+    expect(await initialRes.json()).toEqual({
+      categories: [...defaultBangumiCategories],
+    });
+
+    const unauth = await app.request(
+      '/api/v1/admin/bangumi/categories',
+      {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ categories: defaultBangumiCategories }),
+      },
+      env,
+    );
+    expect(unauth.status).toBe(401);
+
+    const allHidden = await app.request(
+      '/api/v1/admin/bangumi/categories',
+      {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+          categories: defaultBangumiCategories.map((c) => ({
+            ...c,
+            visible: false,
+          })),
+        }),
+      },
+      env,
+    );
+    expect(allHidden.status).toBe(400);
+
+    const custom = [
+      { type: 'book', visible: true },
+      { type: 'anime', visible: true },
+      { type: 'game', visible: false },
+      { type: 'music', visible: true },
+      { type: 'real', visible: false },
+    ];
+    const saveRes = await app.request(
+      '/api/v1/admin/bangumi/categories',
+      {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({ categories: custom }),
+      },
+      env,
+    );
+    expect(saveRes.status).toBe(200);
+    expect(await saveRes.json()).toEqual({ categories: custom });
+
+    const reloaded = await app.request('/api/v1/bangumi/categories', {}, env);
+    expect(reloaded.status).toBe(200);
+    expect(await reloaded.json()).toEqual({ categories: custom });
   });
 });

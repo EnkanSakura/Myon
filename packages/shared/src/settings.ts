@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  type BangumiCategoryConfigItem,
+  bangumiCategoriesSchema,
+  defaultBangumiCategories,
+  parseBangumiCategories,
+} from './bangumi';
 import { defaultLocale, getMessages, type Locale } from './i18n';
 import { iconifyNamePattern, isIconifyIconName } from './icons';
 import {
@@ -33,6 +39,7 @@ export const siteSettingKeys = [
   'home_afterword_sign',
   'home_afterword_next',
   'maintenance_enabled',
+  'bangumi_categories',
 ] as const;
 
 export type SiteSettingKey = (typeof siteSettingKeys)[number];
@@ -74,6 +81,7 @@ export const defaultSiteSettings: SiteSettings = {
   home_afterword_sign: homeDefaults.afterwordSign,
   home_afterword_next: homeDefaults.afterwordNext,
   maintenance_enabled: 'false',
+  bangumi_categories: JSON.stringify(defaultBangumiCategories),
 };
 
 const text = (max: number) => z.string().max(max);
@@ -154,6 +162,16 @@ export const siteSettingsPatchSchema = z
     home_afterword_sign: text(120),
     home_afterword_next: text(80),
     maintenance_enabled: z.enum(['true', 'false']),
+    bangumi_categories: z
+      .string()
+      .max(1000)
+      .refine((raw) => {
+        try {
+          return bangumiCategoriesSchema.safeParse(JSON.parse(raw)).success;
+        } catch {
+          return false;
+        }
+      }, '作品类别配置格式无效'),
   })
   .partial();
 
@@ -207,6 +225,8 @@ export interface PublicSiteSettings {
   home: HomeCoverSettings;
   /** 尾页 / 后记文案。 */
   end: HomeEndSettings;
+  /** 追番作品类别的自定义排序与可见性。 */
+  bangumiCategories: BangumiCategoryConfigItem[];
 }
 
 /** 尾页：左侧感谢语（静态）+ 后记正文（后台可改）。 */
@@ -313,6 +333,7 @@ export function toPublicSiteSettings(
         next: settings.home_afterword_next,
       },
     },
+    bangumiCategories: parseBangumiCategories(settings.bangumi_categories),
   };
 }
 

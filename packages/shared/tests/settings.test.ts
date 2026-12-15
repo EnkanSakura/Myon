@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bangumiOriginalTitle,
+  defaultBangumiCategories,
   defaultHomeLinks,
   defaultSiteSettings,
   defaultThemeColor,
   galleryInputSchema,
   galleryPatchSchema,
   getMessages,
+  matchesBangumiSearch,
   momentInputSchema,
   momentPatchSchema,
+  parseBangumiCategories,
   postInputSchema,
   postPatchSchema,
   siteSettingsPatchSchema,
@@ -15,6 +19,7 @@ import {
   t,
   themePalette,
   toPublicSiteSettings,
+  visibleBangumiSubjectTypes,
 } from '../src/index';
 
 describe('themePalette', () => {
@@ -244,5 +249,87 @@ describe('admin patch schemas', () => {
       displayed: true,
       position: 0,
     });
+  });
+});
+
+describe('bangumi metadata & categories helpers', () => {
+  it('falls back to title when originalTitle is missing', () => {
+    expect(
+      bangumiOriginalTitle({
+        title: '葬送的芙莉莲',
+        originalTitle: '葬送のフリーレン',
+      }),
+    ).toBe('葬送のフリーレン');
+    expect(
+      bangumiOriginalTitle({ title: '葬送的芙莉莲', originalTitle: null }),
+    ).toBe('葬送的芙莉莲');
+  });
+
+  it('matches originalTitle, nameCn, aliases and author in search', () => {
+    const show = {
+      title: '葬送的芙莉莲',
+      originalTitle: '葬送のフリーレン',
+      nameCn: '葬送的芙莉莲',
+      aliases: ['Frieren: Beyond Journey’s End', '芙莉莲'],
+      author: '山田钟人 / 阿部司',
+    };
+    expect(matchesBangumiSearch(show, 'フリーレン')).toBe(true);
+    expect(matchesBangumiSearch(show, 'frieren')).toBe(true);
+    expect(matchesBangumiSearch(show, '山田钟人')).toBe(true);
+    expect(matchesBangumiSearch(show, '葬送的')).toBe(true);
+    expect(matchesBangumiSearch(show, '不存在的关键词')).toBe(false);
+  });
+
+  it('normalizes categories order and guarantees at least one visible category', () => {
+    expect(parseBangumiCategories(null)).toEqual([...defaultBangumiCategories]);
+
+    const parsed = parseBangumiCategories(
+      JSON.stringify([
+        { type: 'book', visible: true },
+        { type: 'anime', visible: false },
+        { type: 'book', visible: false },
+        { type: 'unknown', visible: true },
+      ]),
+    );
+    expect(parsed.map((item) => item.type)).toEqual([
+      'book',
+      'anime',
+      'music',
+      'game',
+      'real',
+    ]);
+    expect(visibleBangumiSubjectTypes(parsed)).toEqual([
+      'book',
+      'music',
+      'game',
+      'real',
+    ]);
+
+    const allHidden = parseBangumiCategories(
+      defaultBangumiCategories.map((item) => ({ ...item, visible: false })),
+    );
+    expect(allHidden[0]?.visible).toBe(true);
+  });
+
+  it('validates bangumi_categories in siteSettingsPatchSchema', () => {
+    expect(
+      siteSettingsPatchSchema.safeParse({
+        bangumi_categories: JSON.stringify([
+          { type: 'book', visible: true },
+          { type: 'anime', visible: false },
+          { type: 'music', visible: true },
+          { type: 'game', visible: true },
+          { type: 'real', visible: false },
+        ]),
+      }).success,
+    ).toBe(true);
+
+    expect(
+      siteSettingsPatchSchema.safeParse({
+        bangumi_categories: JSON.stringify(
+          defaultBangumiCategories.map((item) => ({ ...item, visible: false })),
+        ),
+      }).success,
+    ).toBe(false);
   });
 });

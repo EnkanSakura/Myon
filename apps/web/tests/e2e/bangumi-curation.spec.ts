@@ -21,6 +21,17 @@ interface ShowLite {
   id: string;
   subjectType: 'anime' | 'book' | 'music' | 'game' | 'real';
   title: string;
+  originalTitle?: string | null;
+  nameCn?: string | null;
+  aliases?: string[];
+  author?: string | null;
+  publisher?: string | null;
+  studio?: string | null;
+}
+
+interface CategoryItem {
+  type: ShowLite['subjectType'];
+  visible: boolean;
 }
 
 interface FeaturedPayload {
@@ -61,13 +72,18 @@ test.describe('追番推荐条目与作品排行', () => {
       });
     });
 
-    // 备份当前推荐条目与作品排行状态，测试结束后完整还原
+    // 备份当前推荐条目、作品排行与类别配置状态，测试结束后完整还原
     const origFeatured = (await (
       await request.get('/api/v1/bangumi/featured')
     ).json()) as FeaturedPayload;
     const origRanking = (await (
       await request.get('/api/v1/bangumi/ranking')
     ).json()) as RankingPayload;
+    const origCategories = (
+      (await (await request.get('/api/v1/bangumi/categories')).json()) as {
+        categories: CategoryItem[];
+      }
+    ).categories;
 
     const allShowsRes = await request.get('/api/v1/bangumi?limit=100');
     expect(allShowsRes.status()).toBe(200);
@@ -87,12 +103,56 @@ test.describe('追番推荐条目与作品排行', () => {
         localStorage.setItem('myon-admin-token', token);
       }, ADMIN_TOKEN);
 
-      // 1. 打开后台追番页，等待异步数据加载就绪，验证三子页导航切换并配置「推荐条目」
+      // 1. 打开后台追番页，等待异步数据加载就绪，验证原名展示、作品记录搜索与无清除按钮
       await page.goto('/admin/bangumi');
       await expect(page.locator('#paneRecords')).toBeVisible();
       await expect(page.locator('#watchList .wrow').first()).toBeVisible();
       await expect(page.locator('#paneFeatured')).toBeHidden();
       await expect(page.locator('#paneRanking')).toBeHidden();
+      await expect(page.locator('#clearFilters')).toHaveCount(0);
+      await expect(page.locator('#recordSearch')).toBeVisible();
+
+      // 作品记录卡片在 .w-meta 前显示作品名原文（使用相同 .w-meta 样式）
+      const firstRecordRow = page.locator(
+        `#watchList .wrow[data-id="${pickAnime1.id}"]`,
+      );
+      const origLine = firstRecordRow.locator('.w-meta.w-orig');
+      await expect(origLine).toBeVisible();
+      await expect(origLine).toHaveText(
+        pickAnime1.originalTitle?.trim() || pickAnime1.title,
+      );
+
+      // 作品记录支持搜索过滤
+      await page.locator('#recordSearch').fill(pickAnime1.title);
+      await expect(firstRecordRow).toBeVisible();
+      await page.locator('#recordSearch').fill('__不存在的作品关键词__');
+      await expect(firstRecordRow).toBeHidden();
+      await page.locator('#recordSearch').fill('');
+      await expect(firstRecordRow).toBeVisible();
+
+      // 验证内联类别排序与显隐编辑：隐藏 real 并前移 book，保存后前后台同步生效
+      await page.locator('#catEditToggle').click();
+      await expect(page.locator('#catEditor')).toBeVisible();
+      const realSwitch = page.locator(
+        '#catEditorList .bg-cat-item[data-cat-type="real"] .switch',
+      );
+      if ((await realSwitch.getAttribute('data-on')) === 'true') {
+        await realSwitch.click();
+      }
+      await expect(realSwitch).toHaveAttribute('data-on', 'false');
+      const [catSaveRes] = await Promise.all([
+        page.waitForResponse(
+          (res) =>
+            res.url().includes('/api/v1/admin/bangumi/categories') &&
+            res.request().method() === 'PUT',
+        ),
+        page.locator('#catEditSave').click(),
+      ]);
+      expect(catSaveRes.status()).toBe(200);
+      await expect(page.locator('#catEditor')).toBeHidden();
+      await expect(
+        page.locator('#recordTypeChips .chip[data-type="real"]'),
+      ).toHaveCount(0);
 
       await page.locator('#subtabFeatured').click();
       await expect(page).toHaveURL(/tab=featured/);
@@ -282,7 +342,20 @@ test.describe('追番推荐条目与作品排行', () => {
       ).toHaveCount(0);
       await expect(
         page.locator('#bangumiPaneRecords .filterbar-tab'),
-      ).toHaveCount(6);
+      ).toHaveCount(5);
+      await expect(
+        page.locator('#bangumiPaneRecords .filterbar-tab[href*="type=real"]'),
+      ).toHaveCount(0);
+
+      // 前台作品卡片在 .record-meta 前显示作品名原文
+      const firstFrontOrig = page
+        .locator('.sec--featured .record')
+        .first()
+        .locator('.record-meta.record-orig');
+      await expect(firstFrontOrig).toBeVisible();
+      await expect(firstFrontOrig).toHaveText(
+        pickBook1.originalTitle?.trim() || pickBook1.title,
+      );
 
       const featuredSection = page.locator('.sec--featured');
       await expect(featuredSection).toBeVisible();
@@ -349,9 +422,21 @@ test.describe('追番推荐条目与作品排行', () => {
       await expect(frontAnime1).toBeVisible();
       await expect(frontAnime2).toBeVisible();
       await expect(frontAnime1).toHaveAttribute('style', /--rot:/);
+      await expect(frontAnime1.locator('.rank-cover')).toHaveAttribute(
+        'data-title',
+        pickAnime1.originalTitle?.trim() || pickAnime1.title,
+      );
       await expect(animePanel).not.toContainText(pickAnime1.title);
       await frontAnime1.click();
       await expect(frontAnime1).toHaveClass(/is-active/);
+      const detailDialog = page.locator('#rankDetailDialog');
+      await expect(detailDialog).toBeVisible();
+      await expect(detailDialog).toContainText(
+        pickAnime1.originalTitle?.trim() || pickAnime1.title,
+      );
+      await page.keyboard.press('Escape');
+      await expect(detailDialog).toBeHidden();
+      await expect(rankBoard.locator('[data-rank-tab="real"]')).toHaveCount(0);
       await rankBoard.locator('[data-rank-tab="book"]').click();
       const bookPanel = rankBoard.locator('[data-rank-panel="book"]');
       await expect(bookPanel).toContainText('待定区');
@@ -388,7 +473,11 @@ test.describe('追番推荐条目与作品排行', () => {
         ),
       ).toBeVisible();
     } finally {
-      // 还原测试前的推荐条目与作品排行数据
+      // 还原测试前的推荐条目、作品排行与类别配置数据
+      await request.put('/api/v1/admin/bangumi/categories', {
+        headers: auth,
+        data: { categories: origCategories },
+      });
       await request.put('/api/v1/admin/bangumi/featured', {
         headers: auth,
         data: {

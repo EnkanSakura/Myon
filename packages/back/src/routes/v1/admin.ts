@@ -1,6 +1,7 @@
 import {
   aboutKey,
   aboutPatchSchema,
+  bangumiCategoriesPutSchema,
   bangumiFeaturedPutSchema,
   bangumiRankingPutSchema,
   galleryInputSchema,
@@ -13,6 +14,7 @@ import {
   momentInputSchema,
   momentPatchSchema,
   paginationSchema,
+  parseBangumiCategories,
   postInputSchema,
   postPatchSchema,
   siteSettingsPatchSchema,
@@ -561,6 +563,22 @@ admin.put('/bangumi/ranking', async (c) => {
     }
     throw error;
   }
+});
+
+/** 保存追番作品类别的排序与可见性配置（写入站点设置 KV）。 */
+admin.put('/bangumi/categories', async (c) => {
+  const payload = await readJson(c);
+  if (payload === undefined) return c.json({ error: 'invalid_json' }, 400);
+
+  const parsed = bangumiCategoriesPutSchema.safeParse(payload);
+  if (!parsed.success) return validationError(c, parsed.error);
+
+  const updated = await writeSiteSettings(c.env.SETTINGS, {
+    bangumi_categories: JSON.stringify(parsed.data.categories),
+  });
+  return c.json({
+    categories: parseBangumiCategories(updated.bangumi_categories),
+  });
 });
 
 // ---------------------------------------------------------------------------

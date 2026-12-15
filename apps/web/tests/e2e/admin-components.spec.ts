@@ -135,7 +135,21 @@ async function assertFilterbarContract(page: Page, route: string) {
     await expect(chips, `${route} 缺 chips`).toBeVisible();
   }
   await expect(filterbar.locator('.fb-count'), `${route} 缺计数`).toBeVisible();
-  await expect(filterbar.locator('.fb-clear'), `${route} 缺清除`).toBeVisible();
+  if (route === '/admin/bangumi') {
+    await expect(
+      filterbar.locator('.fb-clear'),
+      `${route} 不应再保留清除按钮`,
+    ).toHaveCount(0);
+    await expect(
+      filterbar.locator('.fb-search'),
+      `${route} 缺搜索框`,
+    ).toBeVisible();
+  } else {
+    await expect(
+      filterbar.locator('.fb-clear'),
+      `${route} 缺清除`,
+    ).toBeVisible();
+  }
 
   const order = await filterbar.evaluate((node) =>
     Array.from(node.children).map((child) => {
@@ -156,9 +170,11 @@ async function assertFilterbarContract(page: Page, route: string) {
       index('count'),
     );
   }
-  expect(index('count'), `${route} 计数不在清除前`).toBeLessThan(
-    index('clear'),
-  );
+  if (route !== '/admin/bangumi') {
+    expect(index('count'), `${route} 计数不在清除前`).toBeLessThan(
+      index('clear'),
+    );
+  }
   for (const name of ['search', 'sort']) {
     if (index(name) >= 0) {
       if (hasChips) {

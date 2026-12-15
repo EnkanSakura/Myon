@@ -13,7 +13,16 @@ import {
   bangumiSubjectTypes,
   defaultBangumiRankTiers,
 } from '@myon/shared';
-import { asc, eq, inArray, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+} from 'drizzle-orm';
 import { getDb } from './db/client';
 import {
   bangumiFeatured,
@@ -90,6 +99,8 @@ export interface BangumiUpsertRow {
   subjectType: BangumiSubjectType;
   bangumiId: number;
   title: string;
+  originalTitle: string | null;
+  nameCn: string | null;
   status: BangumiStatus;
   totalEps: number;
   watchedEps: number;
@@ -104,6 +115,28 @@ export interface BangumiUpsertRow {
    */
   nextAirAt?: string | null;
   updatedAt: string;
+}
+
+/** Bangumi v0 单条目详情（GET /v0/subjects/{id}）里本站关心的字段。 */
+export interface BangumiSubjectInfoboxItem {
+  key?: string;
+  value?: string | Array<{ k?: string; v?: string }>;
+}
+
+export interface BangumiSubjectDetail {
+  id?: number;
+  name?: string;
+  name_cn?: string;
+  infobox?: BangumiSubjectInfoboxItem[];
+}
+
+export interface ParsedBangumiMetadata {
+  originalTitle: string | null;
+  nameCn: string | null;
+  aliases: string[];
+  author: string | null;
+  publisher: string | null;
+  studio: string | null;
 }
 
 export interface BangumiMapOptions {
@@ -191,11 +224,21 @@ export function mapBangumiCollections(
           ? nextAirAtForWeekday(weekday, now)
           : null;
     }
+    const originalTitle =
+      typeof subject.name === 'string' && subject.name.trim() !== ''
+        ? subject.name.trim().slice(0, 200)
+        : null;
+    const nameCn =
+      typeof subject.name_cn === 'string' && subject.name_cn.trim() !== ''
+        ? subject.name_cn.trim().slice(0, 200)
+        : null;
     rows.push({
       id: `bg_${entry.subject_id}`,
       subjectType,
       bangumiId: entry.subject_id,
-      title: (subject.name_cn || subject.name || '未命名').slice(0, 200),
+      title: nameCn || originalTitle || '未命名',
+      originalTitle,
+      nameCn,
       status,
       totalEps,
       watchedEps: totalEps > 0 ? Math.min(watched, totalEps) : watched,
@@ -219,12 +262,132 @@ export function mapBangumiCollections(
   return rows;
 }
 
+/** 提取单个 infobox 项的所有非空字符串值。 */
+function extractInfoboxValues(item: BangumiSubjectInfoboxItem): string[] {
+  if (typeof item.value === 'string') {
+    const trimmed = item.value.trim();
+    return trimmed ? [trimmed] : [];
+  }
+  if (!Array.isArray(item.value)) return [];
+  const out: string[] = [];
+  for (const entry of item.value) {
+    if (entry && typeof entry.v === 'string') {
+      const trimmed = entry.v.trim();
+      if (trimmed) out.push(trimmed);
+    }
+  }
+  return out;
+}
+
+/** 按候选 key 优先级从 infobox 中提取字段并拼接为紧凑文本。 */
+function pickInfoboxField(
+  byKey: Map<string, string[]>,
+  keys: readonly string[],
+  maxLength = 240,
+): string | null {
+  for (const key of keys) {
+    const values = byKey.get(key);
+    if (!values || values.length === 0) continue;
+    const unique = [...new Set(values)];
+    if (unique.length > 0) return unique.join(' / ').slice(0, maxLength);
+  }
+  return null;
+}
+
+const AUTHOR_KEYS_BY_TYPE: Record<BangumiSubjectType, readonly string[]> = {
+  book: ['作者', '原作', '作画', '脚本', '插图'],
+  anime: ['原作', '作者', '导演', '监督'],
+  music: ['艺术家', '作曲', '编曲', '作词', '演唱', '演奏'],
+  game: ['开发', '发行', '剧本', '原画', '作者'],
+  real: ['导演', '编剧', '原作', '主演', '作者'],
+};
+
+/**
+ * 从 Bangumi `/v0/subjects/{id}` 响应中解析别名、作者、出版社与动画制作公司；
+ * 纯函数，便于单测。
+ */
+export function parseBangumiSubjectMetadata(
+  detail: BangumiSubjectDetail,
+  subjectType: BangumiSubjectType,
+): ParsedBangumiMetadata {
+  const originalTitle =
+    typeof detail.name === 'string' && detail.name.trim() !== ''
+      ? detail.name.trim().slice(0, 200)
+      : null;
+  const nameCn =
+    typeof detail.name_cn === 'string' && detail.name_cn.trim() !== ''
+      ? detail.name_cn.trim().slice(0, 200)
+      : null;
+
+  const byKey = new Map<string, string[]>();
+  for (const item of detail.infobox ?? []) {
+    const key = typeof item?.key === 'string' ? item.key.trim() : '';
+    if (!key) continue;
+    const values = extractInfoboxValues(item);
+    if (values.length === 0) continue;
+    const existing = byKey.get(key);
+    if (existing) existing.push(...values);
+    else byKey.set(key, [...values]);
+  }
+
+  const excludedTitles = new Set(
+    [originalTitle, nameCn]
+      .filter((v): v is string => Boolean(v))
+      .map((v) => v.toLowerCase()),
+  );
+  const aliasSet = new Set<string>();
+  const aliases: string[] = [];
+  for (const raw of byKey.get('别名') ?? []) {
+    const cleaned = raw.trim().slice(0, 120);
+    if (!cleaned) continue;
+    const lower = cleaned.toLowerCase();
+    if (excludedTitles.has(lower) || aliasSet.has(lower)) continue;
+    aliasSet.add(lower);
+    aliases.push(cleaned);
+    if (aliases.length >= 20) break;
+  }
+
+  let author = pickInfoboxField(byKey, AUTHOR_KEYS_BY_TYPE[subjectType]);
+  // 书籍无独立「作者」键但同时存在「原作」与「作画」时合并展示
+  if (subjectType === 'book' && !byKey.has('作者')) {
+    const combined = [
+      ...(byKey.get('原作') ?? []),
+      ...(byKey.get('作画') ?? []),
+    ];
+    if (combined.length > 0) {
+      author = [...new Set(combined)].join(' / ').slice(0, 240);
+    }
+  }
+
+  const publisher =
+    subjectType === 'book'
+      ? pickInfoboxField(byKey, ['出版社', '连载杂志'])
+      : null;
+  const studio =
+    subjectType === 'anime'
+      ? pickInfoboxField(byKey, ['动画制作', '制作'])
+      : null;
+
+  return {
+    originalTitle,
+    nameCn,
+    aliases,
+    author,
+    publisher,
+    studio,
+  };
+}
+
 export interface SyncResult {
   ok: boolean;
   synced: number;
   reason?: string;
   /** 本次每类同步到的条数（配置缺失时没有这一项）。 */
   byType?: Record<BangumiSubjectType, number>;
+  /** 本次增量补全条目详情（infobox）的数量。 */
+  metadataEnriched?: number;
+  /** 仍待补全详情的条目数（供下次同步或定时任务继续补齐）。 */
+  metadataRemaining?: number;
 }
 
 /** Bangumi 单页上限 100；多数账号一次请求就能拿到全部收藏。 */
@@ -301,8 +464,8 @@ async function fetchCollections(
   return { ok: true, entries };
 }
 
-/** 一行 11 列，按 8 行一批写入，确保不超过 D1 的 100 个绑定参数。 */
-const INSERT_CHUNK = 8;
+/** 一行 13 列，按 6 行一批写入（78 < D1 的 100 绑定参数上限）。 */
+const INSERT_CHUNK = 6;
 
 async function writeBangumiRows(
   env: AppBindings,
@@ -327,6 +490,8 @@ async function writeBangumiRows(
         set: {
           subjectType: sql`excluded.subject_type`,
           title: sql`excluded.title`,
+          originalTitle: sql`excluded.original_title`,
+          nameCn: sql`excluded.name_cn`,
           status: sql`excluded.status`,
           totalEps: sql`excluded.total_eps`,
           watchedEps: sql`excluded.watched_eps`,
@@ -397,8 +562,145 @@ async function fetchAiringWeekdays(): Promise<Map<number, number> | null> {
   }
 }
 
+/** 每次同步最多增量补全的条目详情数量，避免触发 Workers 子请求上限与超时。 */
+const META_ENRICH_BATCH_SIZE = 30;
+const META_ENRICH_CONCURRENCY = 5;
+
+type FetchSubjectDetailResult =
+  | { kind: 'ok'; detail: BangumiSubjectDetail }
+  | { kind: 'not_found' }
+  | { kind: 'rate_limited' }
+  | { kind: 'failed' };
+
+async function fetchSubjectDetail(
+  bangumiId: number,
+  token: string,
+): Promise<FetchSubjectDetailResult> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(`https://api.bgm.tv/v0/subjects/${bangumiId}`, {
+      headers: {
+        accept: 'application/json',
+        authorization: `Bearer ${token}`,
+        'user-agent': 'myon-blog/1.0 (https://myon.top)',
+      },
+      signal: controller.signal,
+    });
+    if (res.status === 404) return { kind: 'not_found' };
+    if (res.status === 429) return { kind: 'rate_limited' };
+    if (!res.ok) return { kind: 'failed' };
+    const detail = (await res.json()) as BangumiSubjectDetail;
+    return { kind: 'ok', detail };
+  } catch {
+    return { kind: 'failed' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
- * 一次请求拉取全部收藏（超过 100 条才分页），按响应里的 subject_type 分类后写入 D1。
+ * 增量补全尚未拉取过 infobox 的追番条目详情（别名、作者、出版社、动画制作公司）。
+ * 每次最多处理 META_ENRICH_BATCH_SIZE 条，按最近更新优先；遇 429 立即中止。
+ */
+export async function enrichBangumiMetadata(
+  env: AppBindings,
+  token: string,
+  batchSize = META_ENRICH_BATCH_SIZE,
+): Promise<{ enriched: number; remaining: number }> {
+  const db = getDb(env.DB);
+  const missingCond = and(
+    isNotNull(bangumiShows.bangumiId),
+    isNull(bangumiShows.metaSyncedAt),
+  );
+  const pendingRows = await db
+    .select({
+      id: bangumiShows.id,
+      bangumiId: bangumiShows.bangumiId,
+      subjectType: bangumiShows.subjectType,
+      originalTitle: bangumiShows.originalTitle,
+      nameCn: bangumiShows.nameCn,
+    })
+    .from(bangumiShows)
+    .where(missingCond)
+    .orderBy(desc(bangumiShows.updatedAt), asc(bangumiShows.id))
+    .limit(batchSize + 1);
+
+  if (pendingRows.length === 0) {
+    return { enriched: 0, remaining: 0 };
+  }
+
+  const hasMore = pendingRows.length > batchSize;
+  const batch = pendingRows.slice(0, batchSize);
+  let enriched = 0;
+  let rateLimited = false;
+
+  for (let i = 0; i < batch.length; i += META_ENRICH_CONCURRENCY) {
+    if (rateLimited) break;
+    const slice = batch.slice(i, i + META_ENRICH_CONCURRENCY);
+    const results = await Promise.all(
+      slice.map(async (row) => {
+        if (typeof row.bangumiId !== 'number') return { row, res: null };
+        const res = await fetchSubjectDetail(row.bangumiId, token);
+        return { row, res };
+      }),
+    );
+
+    const now = new Date().toISOString();
+    for (const { row, res } of results) {
+      if (!res) continue;
+      if (res.kind === 'rate_limited') {
+        rateLimited = true;
+        continue;
+      }
+      if (res.kind === 'not_found') {
+        await db
+          .update(bangumiShows)
+          .set({ metaSyncedAt: now })
+          .where(eq(bangumiShows.id, row.id));
+        enriched += 1;
+        continue;
+      }
+      if (res.kind !== 'ok') continue;
+
+      const subjectType: BangumiSubjectType = isBangumiSubjectType(
+        row.subjectType,
+      )
+        ? row.subjectType
+        : 'anime';
+      const meta = parseBangumiSubjectMetadata(res.detail, subjectType);
+      await db
+        .update(bangumiShows)
+        .set({
+          ...(row.originalTitle ? {} : { originalTitle: meta.originalTitle }),
+          ...(row.nameCn ? {} : { nameCn: meta.nameCn }),
+          aliases:
+            meta.aliases.length > 0 ? JSON.stringify(meta.aliases) : null,
+          author: meta.author,
+          publisher: meta.publisher,
+          studio: meta.studio,
+          metaSyncedAt: now,
+        })
+        .where(eq(bangumiShows.id, row.id));
+      enriched += 1;
+    }
+  }
+
+  let remaining = Math.max(0, batch.length - enriched);
+  if (hasMore) {
+    const countRows = await db
+      .select({ total: sql<number>`count(*)` })
+      .from(bangumiShows)
+      .where(missingCond);
+    remaining = Number(countRows[0]?.total) || remaining;
+  }
+
+  return { enriched, remaining };
+}
+
+/**
+ * 一次请求拉取全部收藏（超过 100 条才分页），按响应里的 subject_type 分类后写入 D1，
+ * 并增量补全一批尚未拉取过 infobox 的条目详情（别名、作者、出版社、动画制作公司）。
  * 只保存元数据与封面源 URL；封面本身由站内 `/api/v1/bangumi/cover` 代理 + 边缘缓存提供。
  */
 export async function syncBangumi(env: AppBindings): Promise<SyncResult> {
@@ -420,6 +722,17 @@ export async function syncBangumi(env: AppBindings): Promise<SyncResult> {
     airWeekdays: airWeekdays ?? undefined,
   });
   await upsertBangumiRows(env, rows);
+
+  let metadataEnriched = 0;
+  let metadataRemaining = 0;
+  try {
+    const metaResult = await enrichBangumiMetadata(env, token);
+    metadataEnriched = metaResult.enriched;
+    metadataRemaining = metaResult.remaining;
+  } catch (error) {
+    console.error('[bangumi] 增量补全条目详情失败', error);
+  }
+
   const byType: Record<BangumiSubjectType, number> = {
     anime: 0,
     book: 0,
@@ -428,7 +741,14 @@ export async function syncBangumi(env: AppBindings): Promise<SyncResult> {
     real: 0,
   };
   for (const row of rows) byType[row.subjectType] += 1;
-  return { ok: true, synced: rows.length, byType };
+  return {
+    ok: true,
+    synced: rows.length,
+    byType,
+    ...(metadataEnriched > 0 || metadataRemaining > 0
+      ? { metadataEnriched, metadataRemaining }
+      : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -453,7 +773,24 @@ function emptyFeaturedByType(): Record<BangumiSubjectType, BangumiShow[]> {
   return { anime: [], book: [], music: [], game: [], real: [] };
 }
 
-function toBangumiShow(row: typeof bangumiShows.$inferSelect): BangumiShow {
+/** 解析 D1 存储的别名 JSON 数组字符串；非法或空值返回空数组。 */
+export function parseStoredAliases(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is string => typeof item === 'string')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+export function toBangumiShow(
+  row: typeof bangumiShows.$inferSelect,
+): BangumiShow {
   const subjectType: BangumiSubjectType = isBangumiSubjectType(row.subjectType)
     ? row.subjectType
     : 'anime';
@@ -462,6 +799,13 @@ function toBangumiShow(row: typeof bangumiShows.$inferSelect): BangumiShow {
     subjectType,
     bangumiId: row.bangumiId,
     title: row.title,
+    originalTitle: row.originalTitle ?? null,
+    nameCn: row.nameCn ?? null,
+    aliases: parseStoredAliases(row.aliases),
+    author: row.author ?? null,
+    publisher: row.publisher ?? null,
+    studio: row.studio ?? null,
+    metaSyncedAt: row.metaSyncedAt ?? null,
     status: row.status,
     totalEps: row.totalEps,
     watchedEps: row.watchedEps,

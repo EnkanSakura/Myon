@@ -73,6 +73,20 @@ export const bangumiShows = sqliteTable('bangumi_shows', {
   subjectType: text('subject_type').notNull().default('anime'),
   bangumiId: integer('bangumi_id'),
   title: text('title').notNull(),
+  /** Bangumi 作品名原文（subject.name）。 */
+  originalTitle: text('original_title'),
+  /** Bangumi 中文名（subject.name_cn）。 */
+  nameCn: text('name_cn'),
+  /** 别名列表（JSON 字符串数组，来自条目详情 infobox）。 */
+  aliases: text('aliases'),
+  /** 作者 / 原作等（来自条目详情 infobox）。 */
+  author: text('author'),
+  /** 出版社（书籍条目来自 infobox）。 */
+  publisher: text('publisher'),
+  /** 动画制作公司（动画条目来自 infobox）。 */
+  studio: text('studio'),
+  /** 条目详情（infobox）上次同步时间（ISO）。 */
+  metaSyncedAt: text('meta_synced_at'),
   status: text('status', { enum: ['watching', 'watched', 'wish', 'paused'] })
     .notNull()
     .default('wish'),

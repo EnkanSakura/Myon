@@ -22,6 +22,7 @@ import {
   type ToolListResponse,
   t,
   toPublicSiteSettings,
+  visibleBangumiSubjectTypes,
 } from '@myon/shared';
 import katexCssUrl from 'katex/dist/katex.min.css?url';
 import BangumiRankingBoard from '../components/BangumiRankingBoard.astro';
@@ -724,7 +725,11 @@ try {
       </div>
 
       <div class="p5-ranking reveal" style="--i:1">
-        <BangumiRankingBoard ranking={bangumiRanking} compact />
+        <BangumiRankingBoard
+          ranking={bangumiRanking}
+          categories={visibleBangumiSubjectTypes(site.bangumiCategories)}
+          compact
+        />
       </div>
 
       {airingShows.length > 0 && (

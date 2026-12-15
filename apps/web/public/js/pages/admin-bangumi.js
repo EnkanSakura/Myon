@@ -42,6 +42,8 @@
   var featuredSaveApi = page.getAttribute("data-featured-save-api") || "";
   var rankingApi = page.getAttribute("data-ranking-api") || "";
   var rankingSaveApi = page.getAttribute("data-ranking-save-api") || "";
+  var categoriesApi = page.getAttribute("data-categories-api") || "";
+  var categoriesSaveApi = page.getAttribute("data-categories-save-api") || "";
   var coverBase = apiBase.replace(/\/bangumi$/, "/bangumi/cover");
   var coverWidth = (page.getAttribute("data-cover-width") || "240").trim();
   var featuredMax = Number(page.getAttribute("data-featured-max")) || 6;
@@ -53,14 +55,19 @@
   var syncBtn = document.getElementById("syncMain");
   var syncLabel = document.getElementById("syncMainLabel");
   var exportBtn = document.getElementById("exportBtn");
-  var typeChips = document.querySelectorAll("#paneRecords .filterbar .chip[data-type]");
-  var clearBtn = document.getElementById("clearFilters");
+  var recordTypeChipsEl = document.getElementById("recordTypeChips");
+  var recordSearch = document.getElementById("recordSearch");
+  var catEditToggle = document.getElementById("catEditToggle");
+  var catEditorEl = document.getElementById("catEditor");
+  var catEditorListEl = document.getElementById("catEditorList");
+  var catEditCancel = document.getElementById("catEditCancel");
+  var catEditSave = document.getElementById("catEditSave");
 
   var subtabs = document.querySelectorAll(".bg-subtab[data-tab]");
   var panes = document.querySelectorAll(".bg-pane[data-pane]");
 
   // 推荐条目控件
-  var featScopes = document.querySelectorAll("#featScopes .bg-scope-chip[data-scope]");
+  var featScopesEl = document.getElementById("featScopes");
   var featOverviewHint = document.getElementById("featOverviewHint");
   var featSelectedHeading = document.getElementById("featSelectedHeading");
   var featSelectedList = document.getElementById("featSelectedList");
@@ -74,7 +81,7 @@
   var paneRankingEl = document.getElementById("paneRanking");
   var rankPreviewBtn = document.getElementById("rankPreviewBtn");
   var rankTierAddBtn = document.getElementById("rankTierAddBtn");
-  var rankCatTabs = document.querySelectorAll("#rankCatTabs .bg-scope-chip[data-rank-cat]");
+  var rankCatTabsEl = document.getElementById("rankCatTabs");
   var rankBoardSummary = document.getElementById("rankBoardSummary");
   var rankBoard = document.getElementById("rankBoard");
   var rankPoolDock = document.getElementById("rankPoolDock");
@@ -132,11 +139,42 @@
     };
   }
 
+  function defaultCategories() {
+    return SUBJECT_TYPES.map(function (type) {
+      return { type: type, visible: true };
+    });
+  }
+
+  function normalizeCategories(raw) {
+    if (!Array.isArray(raw)) return defaultCategories();
+    var seen = {};
+    var out = [];
+    raw.forEach(function (entry) {
+      if (!entry || typeof entry !== "object") return;
+      var type = entry.type;
+      if (SUBJECT_TYPES.indexOf(type) === -1 || seen[type]) return;
+      seen[type] = true;
+      out.push({ type: type, visible: entry.visible !== false });
+    });
+    SUBJECT_TYPES.forEach(function (type) {
+      if (!seen[type]) out.push({ type: type, visible: true });
+    });
+    if (!out.some(function (entry) { return entry.visible; }) && out.length > 0) {
+      out[0].visible = true;
+    }
+    return out;
+  }
+
   var state = {
     tab: "records",
     items: [],
     itemById: {},
     typeFilter: "all",
+    recordQuery: "",
+    categories: defaultCategories(),
+    catEditing: false,
+    catDraft: [],
+    catSaving: false,
     loading: false,
     syncing: false,
     // 推荐条目草稿态
@@ -179,6 +217,37 @@
   function pad2(n) { return String(n).padStart(2, "0"); }
   function typeLabel(type) { return SUBJECT_TYPE[type] || type; }
   function statusLabel(status) { return STATUS[status] || status; }
+
+  function originalTitleOf(item) {
+    var orig = item && typeof item.originalTitle === "string" ? item.originalTitle.trim() : "";
+    return orig || (item && item.title) || "";
+  }
+
+  function matchesSearch(item, rawQuery) {
+    var query = String(rawQuery || "").trim().toLowerCase();
+    if (!query) return true;
+    if (String(item.title || "").toLowerCase().indexOf(query) !== -1) return true;
+    if (String(item.originalTitle || "").toLowerCase().indexOf(query) !== -1) return true;
+    if (String(item.nameCn || "").toLowerCase().indexOf(query) !== -1) return true;
+    if (String(item.author || "").toLowerCase().indexOf(query) !== -1) return true;
+    if (Array.isArray(item.aliases)) {
+      for (var i = 0; i < item.aliases.length; i += 1) {
+        if (String(item.aliases[i] || "").toLowerCase().indexOf(query) !== -1) return true;
+      }
+    }
+    return false;
+  }
+
+  function getVisibleTypes() {
+    var list = state.categories
+      .filter(function (entry) { return entry.visible; })
+      .map(function (entry) { return entry.type; });
+    return list.length > 0 ? list : SUBJECT_TYPES.slice();
+  }
+
+  function isTypeVisible(type) {
+    return getVisibleTypes().indexOf(type) !== -1;
+  }
 
   function formatDate(value) {
     if (!value) return "—";
@@ -338,19 +407,261 @@
   }
 
   function updateTabCounts() {
-    setText("tabCountRecords", String(state.items.length));
-    var featTotal = state.featured.overview.length;
+    var visibleTypes = getVisibleTypes();
+    var visibleCount = state.items.filter(function (item) {
+      return isTypeVisible(item.subjectType || "anime");
+    }).length;
+    setText("tabCountRecords", String(visibleCount));
+    var featTotal = state.featured.overview.filter(function (id) {
+      var item = state.itemById[id];
+      return item && isTypeVisible(item.subjectType || "anime");
+    }).length;
     if (featTotal === 0) {
-      SUBJECT_TYPES.forEach(function (type) {
+      visibleTypes.forEach(function (type) {
         featTotal += (state.featured.byType[type] || []).length;
       });
     }
     setText("tabCountFeatured", String(featTotal));
     var rankTotal = 0;
-    SUBJECT_TYPES.forEach(function (type) {
+    visibleTypes.forEach(function (type) {
       rankTotal += rankCategoryCount(type);
     });
     setText("tabCountRanking", String(rankTotal));
+  }
+
+  /* ==========================================================================
+     作品类别排序与可见性（前后台同步，编辑态可查看全部类别并保存）
+     ========================================================================== */
+
+  function renderCategoryNavs() {
+    var visibleTypes = getVisibleTypes();
+    if (state.typeFilter !== "all" && visibleTypes.indexOf(state.typeFilter) === -1) {
+      state.typeFilter = "all";
+    }
+    if (state.featuredScope !== "overview" && visibleTypes.indexOf(state.featuredScope) === -1) {
+      state.featuredScope = "overview";
+    }
+    if (visibleTypes.indexOf(state.rankCat) === -1) {
+      state.rankCat = visibleTypes[0] || "anime";
+      state.rankSelectedShowId = null;
+    }
+
+    if (recordTypeChipsEl) {
+      recordTypeChipsEl.replaceChildren();
+      var allChip = el("button", "chip" + (state.typeFilter === "all" ? " is-on" : ""), T("common.actions.all"));
+      allChip.type = "button";
+      allChip.setAttribute("data-type", "all");
+      allChip.setAttribute("aria-pressed", state.typeFilter === "all" ? "true" : "false");
+      recordTypeChipsEl.appendChild(allChip);
+
+      visibleTypes.forEach(function (type) {
+        var on = state.typeFilter === type;
+        var chip = el("button", "chip" + (on ? " is-on" : ""), typeLabel(type));
+        chip.type = "button";
+        chip.setAttribute("data-type", type);
+        chip.setAttribute("aria-pressed", on ? "true" : "false");
+        recordTypeChipsEl.appendChild(chip);
+      });
+    }
+
+    if (featScopesEl) {
+      featScopesEl.replaceChildren();
+      var ovOn = state.featuredScope === "overview";
+      var ovChip = el("button", "bg-scope-chip" + (ovOn ? " is-on" : ""));
+      ovChip.type = "button";
+      ovChip.setAttribute("data-scope", "overview");
+      ovChip.setAttribute("aria-pressed", ovOn ? "true" : "false");
+      ovChip.appendChild(el("span", "", T("common.bangumi.overview")));
+      var ovBadge = el("b", "", "0/" + featuredMax);
+      ovBadge.setAttribute("data-scope-count", "overview");
+      ovChip.appendChild(ovBadge);
+      featScopesEl.appendChild(ovChip);
+
+      visibleTypes.forEach(function (type) {
+        var on = state.featuredScope === type;
+        var chip = el("button", "bg-scope-chip" + (on ? " is-on" : ""));
+        chip.type = "button";
+        chip.setAttribute("data-scope", type);
+        chip.setAttribute("aria-pressed", on ? "true" : "false");
+        chip.appendChild(el("span", "", typeLabel(type)));
+        var badge = el("b", "", "0/" + featuredMax);
+        badge.setAttribute("data-scope-count", type);
+        chip.appendChild(badge);
+        featScopesEl.appendChild(chip);
+      });
+    }
+
+    if (rankCatTabsEl) {
+      rankCatTabsEl.replaceChildren();
+      visibleTypes.forEach(function (type) {
+        var on = state.rankCat === type;
+        var chip = el("button", "bg-scope-chip" + (on ? " is-on" : ""));
+        chip.type = "button";
+        chip.setAttribute("data-rank-cat", type);
+        chip.setAttribute("aria-pressed", on ? "true" : "false");
+        chip.appendChild(el("span", "", typeLabel(type)));
+        var badge = el("b", "", "0");
+        badge.setAttribute("data-rank-cat-count", type);
+        chip.appendChild(badge);
+        rankCatTabsEl.appendChild(chip);
+      });
+    }
+  }
+
+  function renderCatEditor() {
+    if (!catEditorEl || !catEditorListEl) return;
+    catEditorEl.hidden = !state.catEditing;
+    if (catEditToggle) {
+      catEditToggle.setAttribute("aria-expanded", state.catEditing ? "true" : "false");
+    }
+    if (!state.catEditing) return;
+
+    var visibleCount = state.catDraft.filter(function (entry) { return entry.visible; }).length;
+    catEditorListEl.replaceChildren();
+
+    state.catDraft.forEach(function (entry, index) {
+      var item = el("div", "bg-cat-item" + (entry.visible ? "" : " is-hidden"));
+      item.setAttribute("data-cat-type", entry.type);
+      item.appendChild(el("span", "bg-cat-no", pad2(index + 1)));
+      item.appendChild(el("span", "bg-cat-name", typeLabel(entry.type)));
+      item.appendChild(
+        el(
+          "span",
+          "bg-cat-tag" + (entry.visible ? " is-on" : ""),
+          entry.visible ? T("admin.bangumi.catVisible") : T("admin.bangumi.catHidden")
+        )
+      );
+
+      var ops = el("div", "bg-cat-item-ops");
+      var leftBtn = el("button", "bg-cat-move", "←");
+      leftBtn.type = "button";
+      leftBtn.disabled = index === 0 || state.catSaving;
+      leftBtn.setAttribute("aria-label", typeLabel(entry.type) + " " + T("admin.bangumi.catMoveLeft"));
+      leftBtn.addEventListener("click", function () {
+        if (index <= 0) return;
+        var tmp = state.catDraft[index - 1];
+        state.catDraft[index - 1] = state.catDraft[index];
+        state.catDraft[index] = tmp;
+        renderCatEditor();
+      });
+      ops.appendChild(leftBtn);
+
+      var rightBtn = el("button", "bg-cat-move", "→");
+      rightBtn.type = "button";
+      rightBtn.disabled = index === state.catDraft.length - 1 || state.catSaving;
+      rightBtn.setAttribute("aria-label", typeLabel(entry.type) + " " + T("admin.bangumi.catMoveRight"));
+      rightBtn.addEventListener("click", function () {
+        if (index >= state.catDraft.length - 1) return;
+        var tmp = state.catDraft[index + 1];
+        state.catDraft[index + 1] = state.catDraft[index];
+        state.catDraft[index] = tmp;
+        renderCatEditor();
+      });
+      ops.appendChild(rightBtn);
+
+      var sw = el("button", "switch");
+      sw.type = "button";
+      sw.setAttribute("role", "switch");
+      sw.setAttribute("aria-checked", entry.visible ? "true" : "false");
+      sw.setAttribute("data-on", entry.visible ? "true" : "false");
+      sw.setAttribute("aria-label", typeLabel(entry.type) + " " + (entry.visible ? T("admin.bangumi.catVisible") : T("admin.bangumi.catHidden")));
+      sw.disabled = state.catSaving;
+      var track = el("span", "track");
+      track.appendChild(el("span", "knob"));
+      sw.appendChild(track);
+      sw.addEventListener("click", function () {
+        if (entry.visible && visibleCount <= 1) {
+          toast(T("admin.bangumi.catMinVisible"));
+          return;
+        }
+        entry.visible = !entry.visible;
+        renderCatEditor();
+      });
+      ops.appendChild(sw);
+
+      item.appendChild(ops);
+      catEditorListEl.appendChild(item);
+    });
+
+    if (catEditSave) {
+      catEditSave.disabled = state.catSaving;
+      catEditSave.textContent = state.catSaving ? T("common.actions.saving") : T("common.actions.save");
+    }
+    if (catEditCancel) catEditCancel.disabled = state.catSaving;
+  }
+
+  function openCatEditor() {
+    state.catDraft = state.categories.map(function (entry) {
+      return { type: entry.type, visible: entry.visible };
+    });
+    state.catEditing = true;
+    renderCatEditor();
+  }
+
+  function closeCatEditor() {
+    state.catEditing = false;
+    renderCatEditor();
+  }
+
+  function saveCategories() {
+    if (state.catSaving || !categoriesSaveApi) return;
+    var auth = window.MyonAdminToken;
+    var token = auth ? auth.read() : "";
+    if (!token && !(auth && auth.isAccessMode())) {
+      toast(T("admin.bangumi.saveNeedToken"));
+      return;
+    }
+    if (!state.catDraft.some(function (entry) { return entry.visible; })) {
+      toast(T("admin.bangumi.catMinVisible"));
+      return;
+    }
+    state.catSaving = true;
+    renderCatEditor();
+
+    var headers = { accept: "application/json", "content-type": "application/json" };
+    if (token) headers["x-admin-token"] = token;
+
+    fetch(categoriesSaveApi, {
+      method: "PUT",
+      headers: headers,
+      credentials: "same-origin",
+      body: JSON.stringify({ categories: state.catDraft })
+    })
+      .then(function (response) {
+        return readJson(response).then(function (body) { return { response: response, body: body }; });
+      })
+      .then(function (result) {
+        if (result.response.status === 401) {
+          toast(T("admin.bangumi.syncAuthFail"));
+          return;
+        }
+        if (result.response.status === 503) {
+          toast(T("admin.bangumi.syncReadOnly"));
+          return;
+        }
+        if (!result.response.ok) {
+          toast(result.body.message || T("admin.bangumi.saveFailed"));
+          return;
+        }
+        state.categories = normalizeCategories(result.body && result.body.categories);
+        state.catEditing = false;
+        renderCategoryNavs();
+        renderMetrics();
+        renderList();
+        updateTabCounts();
+        if (state.tab === "featured") renderFeaturedPane();
+        else if (state.tab === "ranking") renderRankingPane();
+        renderCatEditor();
+        toast(T("admin.bangumi.catSaved"));
+      })
+      .catch(function (error) {
+        console.error("[admin-bangumi] 保存类别配置失败", error);
+        toast(T("admin.bangumi.saveFailed"));
+      })
+      .finally(function () {
+        state.catSaving = false;
+        renderCatEditor();
+      });
   }
 
   /* ==========================================================================
@@ -448,7 +759,8 @@
     return Promise.all([
       loadAllShows(),
       fetchOptionalJson(featuredApi),
-      fetchOptionalJson(rankingApi)
+      fetchOptionalJson(rankingApi),
+      fetchOptionalJson(categoriesApi)
     ])
       .then(function (results) {
         var items = results[0];
@@ -459,6 +771,10 @@
         state.items.forEach(function (item) { state.itemById[item.id] = item; });
         if (results[1]) applyFeaturedPayload(results[1]);
         if (results[2]) applyRankingPayload(results[2]);
+        if (results[3] && Array.isArray(results[3].categories)) {
+          state.categories = normalizeCategories(results[3].categories);
+        }
+        renderCategoryNavs();
         renderAll();
       })
       .catch(function (error) {
@@ -591,6 +907,8 @@
     if (item.bangumiId) top.appendChild(el("span", "w-bgm", "BGM #" + item.bangumiId));
     main.appendChild(top);
 
+    main.appendChild(el("div", "w-meta w-orig", originalTitleOf(item)));
+
     var meta = el("div", "w-meta");
     meta.appendChild(el("span", "w-meta-k", T("admin.bangumi.metaType")));
     meta.appendChild(el("span", "w-meta-v", typeLabel(item.subjectType)));
@@ -622,6 +940,7 @@
     return {
       id: item.id,
       type: item.subjectType || "anime",
+      item: item,
       node: row,
       img: img,
       badgeWrap: badgeWrap
@@ -659,7 +978,10 @@
     if (!listEl) return;
     var visibleCount = 0;
     rowEntries.forEach(function (entry) {
-      var visible = state.typeFilter === "all" || entry.type === state.typeFilter;
+      var visible =
+        isTypeVisible(entry.type) &&
+        (state.typeFilter === "all" || entry.type === state.typeFilter) &&
+        matchesSearch(entry.item, state.recordQuery);
       entry.node.hidden = !visible;
       if (visible) {
         if (visibleCount < 8 && entry.img && entry.img.loading === "lazy") {
@@ -673,8 +995,11 @@
   }
 
   function renderMetrics() {
+    var visibleItems = state.items.filter(function (item) {
+      return isTypeVisible(item.subjectType || "anime");
+    });
     var counts = { watched: 0, watching: 0, wish: 0, paused: 0 };
-    state.items.forEach(function (item) {
+    visibleItems.forEach(function (item) {
       if (counts[item.status] === undefined) counts[item.status] = 0;
       counts[item.status] += 1;
     });
@@ -684,9 +1009,9 @@
     setText("mWatchedNote", counts.watched > 0 ? T("admin.bangumi.noteWatched") : T("common.bangumi.none"));
     setText("mWatchingNote", counts.watching > 0 ? T("admin.bangumi.noteWatching") : T("common.bangumi.none"));
     setText("mWishNote", counts.wish > 0 ? T("admin.bangumi.noteWish") : T("common.bangumi.none"));
-    setText("pTotal", String(state.items.length));
-    setText("fbCount", T("admin.bangumi.shownCount", { count: state.items.length }));
-    var latest = state.items.reduce(function (result, item) {
+    setText("pTotal", String(visibleItems.length));
+    setText("fbCount", T("admin.bangumi.shownCount", { count: visibleItems.length }));
+    var latest = visibleItems.reduce(function (result, item) {
       if (!item.updatedAt) return result;
       if (!result || item.updatedAt > result) return item.updatedAt;
       return result;
@@ -748,7 +1073,10 @@
     var scope = state.featuredScope;
     var selectedIds = featuredListFor(scope).filter(function (id) { return !!state.itemById[id]; });
 
-    Array.prototype.forEach.call(featScopes, function (chip) {
+    var featScopeChips = featScopesEl
+      ? featScopesEl.querySelectorAll(".bg-scope-chip[data-scope]")
+      : [];
+    Array.prototype.forEach.call(featScopeChips, function (chip) {
       var chipScope = chip.getAttribute("data-scope") || "overview";
       var on = chipScope === scope;
       chip.classList.toggle("is-on", on);
@@ -826,18 +1154,18 @@
       });
     }
 
-    // 候选池：分类栏显示本类全部未选；总览栏只显示五类已选中的作品
+    // 候选池：分类栏显示本类全部未选；总览栏只显示可见分类已选中的作品
     var selectedSet = {};
     selectedIds.forEach(function (id) { selectedSet[id] = true; });
-    var query = state.featuredQuery.trim().toLowerCase();
+    var visibleTypes = getVisibleTypes();
     var candidates = [];
 
     if (scope === "overview") {
-      SUBJECT_TYPES.forEach(function (type) {
+      visibleTypes.forEach(function (type) {
         (state.featured.byType[type] || []).forEach(function (id) {
           var item = state.itemById[id];
           if (!item || selectedSet[id]) return;
-          if (query && item.title.toLowerCase().indexOf(query) === -1) return;
+          if (!matchesSearch(item, state.featuredQuery)) return;
           candidates.push(item);
         });
       });
@@ -845,7 +1173,7 @@
       state.items.forEach(function (item) {
         if ((item.subjectType || "anime") !== scope) return;
         if (selectedSet[item.id]) return;
-        if (query && item.title.toLowerCase().indexOf(query) === -1) return;
+        if (!matchesSearch(item, state.featuredQuery)) return;
         candidates.push(item);
       });
     }
@@ -1166,9 +1494,10 @@
         (isPool ? " bg-rt-pool-card" : "") +
         (state.rankSelectedShowId === item.id ? " is-selected" : "")
     );
+    var origTitle = originalTitleOf(item);
     card.setAttribute("data-show-id", item.id);
     card.setAttribute("tabindex", state.rankPreview ? "-1" : "0");
-    card.setAttribute("aria-label", item.title);
+    card.setAttribute("aria-label", isPool ? item.title : origTitle);
 
     if (opts && typeof opts.zIndex === "number") {
       card.style.setProperty("--card-z", String(opts.zIndex));
@@ -1195,7 +1524,7 @@
       );
       card.appendChild(meta);
     } else {
-      cover.appendChild(el("div", "bg-rt-title-overlay", item.title));
+      cover.appendChild(el("div", "bg-rt-title-overlay", origTitle));
       card.appendChild(cover);
     }
 
@@ -1275,7 +1604,10 @@
     var tiers = state.ranking.tiers;
     var catData = getRankCatData(cat);
 
-    Array.prototype.forEach.call(rankCatTabs, function (chip) {
+    var rankCatChips = rankCatTabsEl
+      ? rankCatTabsEl.querySelectorAll(".bg-scope-chip[data-rank-cat]")
+      : [];
+    Array.prototype.forEach.call(rankCatChips, function (chip) {
       var chipCat = chip.getAttribute("data-rank-cat") || "anime";
       var on = chipCat === cat;
       chip.classList.toggle("is-on", on);
@@ -1454,12 +1786,11 @@
     var poolAll = state.items.filter(function (item) {
       return (item.subjectType || "anime") === cat && !rankedSet[item.id];
     });
-    var query = state.rankQuery.trim().toLowerCase();
     var filtered = poolAll.filter(function (item) {
       if (state.rankStatusFilter !== "all" && item.status !== state.rankStatusFilter) return false;
       if (state.rankScoreFilter === "9" && !(typeof item.score === "number" && item.score >= 9)) return false;
       if (state.rankScoreFilter === "8" && !(typeof item.score === "number" && item.score >= 8)) return false;
-      if (query && item.title.toLowerCase().indexOf(query) === -1) return false;
+      if (!matchesSearch(item, state.rankQuery)) return false;
       return true;
     });
     if (state.rankScoreFilter === "sort-desc") {
@@ -1921,7 +2252,10 @@
   }
 
   function paintTypeChips() {
-    Array.prototype.forEach.call(typeChips, function (chip) {
+    var chips = recordTypeChipsEl
+      ? recordTypeChipsEl.querySelectorAll(".chip[data-type]")
+      : [];
+    Array.prototype.forEach.call(chips, function (chip) {
       var on = (chip.getAttribute("data-type") || "all") === state.typeFilter;
       chip.classList.toggle("is-on", on);
       chip.setAttribute("aria-pressed", on ? "true" : "false");
@@ -1967,7 +2301,27 @@
           );
           return;
         }
-        toast(T("admin.bangumi.syncDone", { count: result.body.synced || 0 }));
+        var syncedCount = result.body.synced || 0;
+        var enrichedCount = result.body.metadataEnriched || 0;
+        var remainingCount = result.body.metadataRemaining || 0;
+        if (enrichedCount > 0 && remainingCount > 0) {
+          toast(
+            T("admin.bangumi.syncDoneWithMetaMore", {
+              count: syncedCount,
+              enriched: enrichedCount,
+              remaining: remainingCount
+            })
+          );
+        } else if (enrichedCount > 0) {
+          toast(
+            T("admin.bangumi.syncDoneWithMeta", {
+              count: syncedCount,
+              enriched: enrichedCount
+            })
+          );
+        } else {
+          toast(T("admin.bangumi.syncDone", { count: syncedCount }));
+        }
         return loadItems();
       })
       .catch(function (error) {
@@ -2002,32 +2356,43 @@
     });
   });
 
-  Array.prototype.forEach.call(typeChips, function (chip) {
-    chip.addEventListener("click", function () {
+  if (recordTypeChipsEl) {
+    recordTypeChipsEl.addEventListener("click", function (event) {
+      var chip = event.target && event.target.closest ? event.target.closest(".chip[data-type]") : null;
+      if (!chip || !recordTypeChipsEl.contains(chip)) return;
       state.typeFilter = chip.getAttribute("data-type") || "all";
       paintTypeChips();
       renderList();
     });
-  });
-  if (clearBtn) {
-    clearBtn.addEventListener("click", function () {
-      state.typeFilter = "all";
-      paintTypeChips();
+  }
+  if (recordSearch) {
+    recordSearch.addEventListener("input", function () {
+      state.recordQuery = recordSearch.value;
       renderList();
     });
   }
+  if (catEditToggle) {
+    catEditToggle.addEventListener("click", function () {
+      if (state.catEditing) closeCatEditor();
+      else openCatEditor();
+    });
+  }
+  if (catEditCancel) catEditCancel.addEventListener("click", closeCatEditor);
+  if (catEditSave) catEditSave.addEventListener("click", saveCategories);
   if (syncBtn) syncBtn.addEventListener("click", syncBangumi);
   if (exportBtn) exportBtn.addEventListener("click", exportRecords);
 
   // 推荐条目事件
-  Array.prototype.forEach.call(featScopes, function (chip) {
-    chip.addEventListener("click", function () {
+  if (featScopesEl) {
+    featScopesEl.addEventListener("click", function (event) {
+      var chip = event.target && event.target.closest ? event.target.closest(".bg-scope-chip[data-scope]") : null;
+      if (!chip || !featScopesEl.contains(chip)) return;
       state.featuredScope = chip.getAttribute("data-scope") || "overview";
       state.featuredQuery = "";
       if (featSearch) featSearch.value = "";
       renderFeaturedPane();
     });
-  });
+  }
   if (featSearch) {
     featSearch.addEventListener("input", function () {
       state.featuredQuery = featSearch.value;
@@ -2060,15 +2425,17 @@
       renderRankingPane();
     });
   }
-  Array.prototype.forEach.call(rankCatTabs, function (chip) {
-    chip.addEventListener("click", function () {
+  if (rankCatTabsEl) {
+    rankCatTabsEl.addEventListener("click", function (event) {
+      var chip = event.target && event.target.closest ? event.target.closest(".bg-scope-chip[data-rank-cat]") : null;
+      if (!chip || !rankCatTabsEl.contains(chip)) return;
       state.rankCat = chip.getAttribute("data-rank-cat") || "anime";
       state.rankQuery = "";
       state.rankSelectedShowId = null;
       if (rankSearch) rankSearch.value = "";
       renderRankingPane();
     });
-  });
+  }
   if (rankStatusFilters) {
     rankStatusFilters.addEventListener("click", function (event) {
       var chip = event.target.closest(".bg-rt-chip");
@@ -2098,7 +2465,7 @@
     rankPoolCollapseBtn.addEventListener("click", function () {
       state.rankPoolCollapsed = !state.rankPoolCollapsed;
       rankPoolDock.classList.toggle("is-collapsed", state.rankPoolCollapsed);
-      rankPoolCollapseBtn.textContent = state.rankPoolCollapsed ? "展开池" : "收起池";
+      rankPoolCollapseBtn.textContent = state.rankPoolCollapsed ? "展开" : "收起";
       rankPoolCollapseBtn.setAttribute("aria-expanded", state.rankPoolCollapsed ? "false" : "true");
     });
   }

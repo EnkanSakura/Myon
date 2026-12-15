@@ -6,6 +6,7 @@ import {
   bangumiSubjectTypes,
   isIconifyIconName,
   paginationSchema,
+  parseBangumiCategories,
   toPublicSiteSettings,
 } from '@myon/shared';
 import { and, asc, desc, eq, notInArray, sql } from 'drizzle-orm';
@@ -16,6 +17,7 @@ import {
   readBangumiFeatured,
   readBangumiFeaturedIds,
   readBangumiRanking,
+  toBangumiShow,
 } from '../bangumi';
 import { getDb } from '../db/client';
 import {
@@ -630,6 +632,14 @@ v1.get('/bangumi/ranking', async (c) => {
   return c.json(ranking);
 });
 
+/** 追番作品类别的自定义排序与可见性（存在站点设置 KV，前后台共用）。 */
+v1.get('/bangumi/categories', async (c) => {
+  const settings = await readSiteSettings(c.env.SETTINGS);
+  return c.json({
+    categories: parseBangumiCategories(settings.bangumi_categories),
+  });
+});
+
 v1.get('/bangumi', async (c) => {
   const db = getDb(c.env.DB);
   const parsed = paginationSchema.safeParse(c.req.query());
@@ -682,7 +692,7 @@ v1.get('/bangumi', async (c) => {
     .where(where);
 
   return c.json({
-    items: rows,
+    items: rows.map(toBangumiShow),
     total: totalRows[0]?.total ?? 0,
     limit,
     offset,

@@ -391,7 +391,7 @@ body.admin .arrow-link:hover{color:var(--ppk);border-color:var(--ppk)}
   background:var(--desk);border:2px solid var(--pline);border-radius:0;color:var(--pp);
   font-family:var(--mono);font-size:13px;letter-spacing:.02em;
 }
-.fb-search input::placeholder{color:var(--pp-55)}
+.fb-search input::placeholder{color:var(--pp-55);opacity:1}
 .fb-search input:focus{outline:none;border-color:var(--ppk);box-shadow:3px 3px 0 var(--ppk-deep)}
 .fb-sort{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;letter-spacing:.12em;color:var(--pp-55);white-space:nowrap}
 .fb-sort select,

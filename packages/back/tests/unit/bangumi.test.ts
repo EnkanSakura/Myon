@@ -1,8 +1,10 @@
 import { bangumiSubjectTypes } from '@myon/shared';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  enrichBangumiMetadata,
   mapBangumiCollections,
   nextAirAtForWeekday,
+  parseBangumiSubjectMetadata,
   syncBangumi,
 } from '../../src/bangumi';
 import type { AppBindings } from '../../src/types';
@@ -49,6 +51,8 @@ describe('mapBangumiCollections', () => {
       subjectType: 'anime',
       bangumiId: 400602,
       title: '葬送的芙莉莲 第二季',
+      originalTitle: 'Sousou no Frieren 2nd Season',
+      nameCn: '葬送的芙莉莲 第二季',
       status: 'watching',
       totalEps: 12,
       watchedEps: 7,
@@ -373,6 +377,133 @@ describe('syncBangumi', () => {
       const result = await syncBangumi(createEnv());
       expect(result).toEqual({ ok: false, synced: 0, reason: 'bgm_500' });
       expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('parseBangumiSubjectMetadata & enrichBangumiMetadata', () => {
+  it('extracts aliases, author, studio for anime and publisher for book', () => {
+    const animeMeta = parseBangumiSubjectMetadata(
+      {
+        id: 400602,
+        name: '葬送のフリーレン',
+        name_cn: '葬送的芙莉莲',
+        infobox: [
+          {
+            key: '别名',
+            value: [
+              { k: '英文名', v: 'Frieren: Beyond Journey’s End' },
+              { k: '简称', v: '芙莉莲' },
+              { k: '重复', v: '葬送的芙莉莲' },
+            ],
+          },
+          { key: '原作', value: '山田钟人 / 阿部司' },
+          { key: '动画制作', value: 'MADHOUSE' },
+        ],
+      },
+      'anime',
+    );
+    expect(animeMeta).toEqual({
+      originalTitle: '葬送のフリーレン',
+      nameCn: '葬送的芙莉莲',
+      aliases: ['Frieren: Beyond Journey’s End', '芙莉莲'],
+      author: '山田钟人 / 阿部司',
+      publisher: null,
+      studio: 'MADHOUSE',
+    });
+
+    const bookMeta = parseBangumiSubjectMetadata(
+      {
+        id: 1001,
+        name: 'よつばと!',
+        name_cn: '四叶妹妹！',
+        infobox: [
+          { key: '别名', value: 'Yotsuba&!' },
+          { key: '作者', value: 'あずまきよひこ' },
+          { key: '出版社', value: 'KADOKAWA' },
+        ],
+      },
+      'book',
+    );
+    expect(bookMeta).toEqual({
+      originalTitle: 'よつばと!',
+      nameCn: '四叶妹妹！',
+      aliases: ['Yotsuba&!'],
+      author: 'あずまきよひこ',
+      publisher: 'KADOKAWA',
+      studio: null,
+    });
+  });
+
+  it('incrementally enriches missing metadata rows and stops on 429', async () => {
+    const updates: Array<{ sql: string; params: unknown[] }> = [];
+    const pendingRows = [
+      ['bg_1', 101, 'anime', null, null],
+      ['bg_2', 102, 'book', 'Orig Book', '中文书名'],
+      ['bg_3', 103, 'anime', 'Rate Limited', null],
+    ];
+
+    const env = {
+      DB: {
+        prepare: (sql: string) => {
+          let params: unknown[] = [];
+          const normalized = sql.toLowerCase();
+          const stmt = {
+            bind: (...args: unknown[]) => {
+              params = args;
+              return stmt;
+            },
+            raw: async () => {
+              if (
+                normalized.includes('from "bangumi_shows"') &&
+                normalized.includes('is null')
+              ) {
+                return pendingRows;
+              }
+              return [];
+            },
+            run: async () => {
+              if (normalized.startsWith('update "bangumi_shows"')) {
+                updates.push({ sql: normalized, params });
+              }
+              return { success: true, meta: {} };
+            },
+          };
+          return stmt;
+        },
+      },
+    } as unknown as AppBindings;
+
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/101')) {
+        return new Response(
+          JSON.stringify({
+            id: 101,
+            name: 'Orig Anime',
+            name_cn: '中文动画',
+            infobox: [
+              { key: '别名', value: [{ v: 'Alias A' }] },
+              { key: '原作', value: '某原作' },
+              { key: '动画制作', value: '京都动画' },
+            ],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/102')) {
+        return new Response('', { status: 404 });
+      }
+      return new Response('', { status: 429 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      const res = await enrichBangumiMetadata(env, 'token', 10);
+      expect(res).toEqual({ enriched: 2, remaining: 1 });
+      expect(updates).toHaveLength(2);
     } finally {
       vi.unstubAllGlobals();
     }

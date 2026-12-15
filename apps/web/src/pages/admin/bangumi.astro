@@ -13,8 +13,9 @@ import {
   bangumiRankTierMaxCount,
   bangumiRankTierMinCount,
   bangumiSubjectTypeLabels,
-  bangumiSubjectTypes,
+  defaultBangumiCategories,
   t,
+  visibleBangumiSubjectTypes,
 } from '@myon/shared';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { assetUrl } from '../../lib/assets';
@@ -24,7 +25,13 @@ const featuredApi = `${apiBasePath}/bangumi/featured`;
 const featuredSaveApi = `${apiBasePath}/admin/bangumi/featured`;
 const rankingApi = `${apiBasePath}/bangumi/ranking`;
 const rankingSaveApi = `${apiBasePath}/admin/bangumi/ranking`;
+const categoriesApi = `${apiBasePath}/bangumi/categories`;
+const categoriesSaveApi = `${apiBasePath}/admin/bangumi/categories`;
 const syncApi = `${apiBasePath}/admin/bangumi/sync`;
+
+const initialCategories =
+  Astro.locals.site?.bangumiCategories ?? defaultBangumiCategories;
+const initialVisibleTypes = visibleBangumiSubjectTypes(initialCategories);
 ---
 
 <AdminLayout
@@ -43,6 +50,8 @@ const syncApi = `${apiBasePath}/admin/bangumi/sync`;
   data-featured-save-api={featuredSaveApi}
   data-ranking-api={rankingApi}
   data-ranking-save-api={rankingSaveApi}
+  data-categories-api={categoriesApi}
+  data-categories-save-api={categoriesSaveApi}
   data-sync-api={syncApi}
   data-cover-width={String(bangumiCoverWidth)}
   data-featured-max={String(bangumiFeaturedMaxCount)}
@@ -134,18 +143,60 @@ const syncApi = `${apiBasePath}/admin/bangumi/sync`;
       </section>
 
       <div class="filterbar" aria-label={t('admin.bangumi.filterAria')}>
-        <div class="fb-chips" role="group" aria-label={t('admin.bangumi.filterTypeAria')}>
+        <div class="fb-chips" id="recordTypeChips" role="group" aria-label={t('admin.bangumi.filterTypeAria')}>
           <button class="chip is-on" type="button" data-type="all" aria-pressed="true">{t('common.actions.all')}</button>
-          <button class="chip" type="button" data-type="anime" aria-pressed="false">{t('common.bangumi.types.anime')}</button>
-          <button class="chip" type="button" data-type="book" aria-pressed="false">{t('common.bangumi.types.book')}</button>
-          <button class="chip" type="button" data-type="music" aria-pressed="false">{t('common.bangumi.types.music')}</button>
-          <button class="chip" type="button" data-type="game" aria-pressed="false">{t('common.bangumi.types.game')}</button>
-          <button class="chip" type="button" data-type="real" aria-pressed="false">{t('common.bangumi.types.real')}</button>
+          {initialVisibleTypes.map((type) => (
+            <button class="chip" type="button" data-type={type} aria-pressed="false">
+              {bangumiSubjectTypeLabels[type]}
+            </button>
+          ))}
         </div>
 
+        <button
+          class="bg-cat-edit-btn"
+          id="catEditToggle"
+          type="button"
+          aria-expanded="false"
+          aria-controls="catEditor"
+        >
+          {t('admin.bangumi.catEditToggle')}
+        </button>
+
+        <label class="fb-search">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2" />
+            <path d="M15.6 15.6 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+          <span class="sr-only">{t('admin.bangumi.searchAria')}</span>
+          <input
+            id="recordSearch"
+            type="search"
+            autocomplete="off"
+            placeholder={t('admin.bangumi.searchPlaceholder')}
+          />
+        </label>
+
         <span class="fb-count" id="fbCount" aria-live="polite">{t('admin.bangumi.shownDefault')}</span>
-        <button class="fb-clear" id="clearFilters" type="button">{t('common.actions.clear')}</button>
       </div>
+
+      <section
+        class="bg-cat-editor"
+        id="catEditor"
+        aria-label={t('admin.bangumi.catEditTitle')}
+        hidden
+      >
+        <div class="bg-cat-editor-head">
+          <div class="bg-cat-editor-copy">
+            <h3 class="bg-cat-editor-title">{t('admin.bangumi.catEditTitle')}</h3>
+            <p class="bg-cat-editor-hint">{t('admin.bangumi.catEditHint')}</p>
+          </div>
+          <div class="bg-cat-editor-acts">
+            <button class="bg-mini-btn" type="button" id="catEditCancel">{t('common.actions.cancel')}</button>
+            <button class="bg-mini-btn bg-mini-btn--pink" type="button" id="catEditSave">{t('common.actions.save')}</button>
+          </div>
+        </div>
+        <div class="bg-cat-list" id="catEditorList"></div>
+      </section>
 
       <div class="watch-list" id="watchList" aria-live="polite" aria-busy="true">
         <div class="empty">
@@ -172,7 +223,7 @@ const syncApi = `${apiBasePath}/admin/bangumi/sync`;
           <span>{t('common.bangumi.overview')}</span>
           <b data-scope-count="overview">0/6</b>
         </button>
-        {bangumiSubjectTypes.map((type) => (
+        {initialVisibleTypes.map((type) => (
           <button class="bg-scope-chip" type="button" data-scope={type} aria-pressed="false">
             <span>{bangumiSubjectTypeLabels[type]}</span>
             <b data-scope-count={type}>0/6</b>
@@ -223,7 +274,7 @@ const syncApi = `${apiBasePath}/admin/bangumi/sync`;
 
       <div class="bg-rt-subbar">
         <div class="bg-scope-bar" id="rankCatTabs" role="group" aria-label={t('admin.bangumi.rankingCatAria')}>
-          {bangumiSubjectTypes.map((type, index) => (
+          {initialVisibleTypes.map((type, index) => (
             <button
               class:list={['bg-scope-chip', { 'is-on': index === 0 }]}
               type="button"
@@ -293,7 +344,7 @@ const syncApi = `${apiBasePath}/admin/bangumi/sync`;
   <span class="bg-rt-popover-hint" id="rankPickHint" hidden>点击目标行或分界线放入</span>
   <button class="bg-mini-btn" type="button" id="rankPickLeft" aria-label={t('admin.bangumi.rankingMoveLeft')}>←</button>
   <button class="bg-mini-btn" type="button" id="rankPickRight" aria-label={t('admin.bangumi.rankingMoveRight')}>→</button>
-  <button class="bg-mini-btn bg-mini-btn--danger" type="button" id="rankPickRemove">退回池</button>
+  <button class="bg-mini-btn" type="button" id="rankPickRemove" aria-label={t('admin.bangumi.rankingRemove')}>↓</button>
   <button class="bg-mini-btn" type="button" id="rankPickCancel" aria-label={t('common.actions.close')}>×</button>
 </div>
 <div class="bg-rt-caret" id="rankDropCaret" aria-hidden="true"></div>

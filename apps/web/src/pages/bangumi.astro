@@ -15,13 +15,16 @@ import {
   type BangumiStatus,
   type BangumiSubjectType,
   bangumiCoverWidth,
+  bangumiOriginalTitle,
   bangumiSubjectTypeLabels,
   bangumiSubjectTypes,
+  defaultBangumiCategories,
   defaultBangumiRankTiers,
   getMessages,
   type Paginated,
   type SiteStats,
   t,
+  visibleBangumiSubjectTypes,
 } from '@myon/shared';
 import BangumiRankingBoard from '../components/BangumiRankingBoard.astro';
 import SiteLayout from '../layouts/SiteLayout.astro';
@@ -197,14 +200,19 @@ const page =
   Number.isFinite(rawPage) && rawPage >= 1 ? Math.min(rawPage, 10000) : 1;
 const offset = (page - 1) * PAGE_SIZE;
 
+const categoryConfig =
+  Astro.locals.site?.bangumiCategories ?? defaultBangumiCategories;
+const visibleTypes = visibleBangumiSubjectTypes(categoryConfig);
+const visibleTypeSet = new Set<BangumiSubjectType>(visibleTypes);
+const hasHiddenTypes = visibleTypes.length < bangumiSubjectTypes.length;
+
 const viewParam = Astro.url.searchParams.get('view');
 const isRankingView = viewParam === 'ranking';
 const typeParam = Astro.url.searchParams.get('type');
-const activeType = (bangumiSubjectTypes as readonly string[]).includes(
-  typeParam ?? '',
-)
-  ? (typeParam as BangumiSubjectType)
-  : null;
+const activeType =
+  typeParam && visibleTypeSet.has(typeParam as BangumiSubjectType)
+    ? (typeParam as BangumiSubjectType)
+    : null;
 const isOverview = activeType === null;
 
 async function readStats(): Promise<SiteStats | null> {
@@ -350,13 +358,18 @@ const [
 
 const byType = stats?.bangumi.byType;
 const byStatus = stats?.bangumi.byStatus;
-const total = stats?.bangumi.total ?? 0;
-const watchingTotal = stats?.bangumi.watching ?? 0;
-const totalRanked = bangumiSubjectTypes.reduce(
+const total = hasHiddenTypes
+  ? visibleTypes.reduce((sum, type) => sum + (byType?.[type].total ?? 0), 0)
+  : (stats?.bangumi.total ?? 0);
+const watchingTotal = hasHiddenTypes
+  ? visibleTypes.reduce((sum, type) => sum + (byType?.[type].watching ?? 0), 0)
+  : (stats?.bangumi.watching ?? 0);
+const totalRanked = visibleTypes.reduce(
   (sum, type) =>
     sum +
     (rankingData.byType[type] ?? []).reduce(
-      (catSum, group) => catSum + group.items.length,
+      (catSum, group) =>
+        catSum + group.items.length + (group.boundaryItems?.length ?? 0),
       0,
     ),
   0,
@@ -371,9 +384,14 @@ const featuredShows = activeType
   ? page === 1
     ? (featuredData.byType[activeType] ?? [])
     : []
-  : (featuredData.overview ?? []);
+  : (featuredData.overview ?? []).filter((show) =>
+      visibleTypeSet.has(show.subjectType),
+    );
+const overviewItems = hasHiddenTypes
+  ? overviewRecent.items.filter((show) => visibleTypeSet.has(show.subjectType))
+  : overviewRecent.items;
 const itemTotal = activeType ? categoryPage.total : overviewRecent.total;
-const items = activeType ? categoryPage.items : overviewRecent.items;
+const items = activeType ? categoryPage.items : overviewItems;
 const totalPages = Math.max(1, Math.ceil(itemTotal / PAGE_SIZE));
 const hasNext = activeType ? offset + items.length < itemTotal : false;
 const recordsViewLabel = activeType
@@ -430,7 +448,7 @@ for (const show of scheduleItems) {
 const weekShowCount = week.reduce((sum, day) => sum + day.shows.length, 0);
 const weekRange = `${week[0].label} — ${week[6].label}`;
 
-const typeCounts = bangumiSubjectTypes.map((type) => ({
+const typeCounts = visibleTypes.map((type) => ({
   type,
   label: bangumiSubjectTypeLabels[type],
   total: byType?.[type].total ?? 0,
@@ -657,6 +675,7 @@ const recordsContainerProps = isOverview
                       <span class="record-score">{t('common.bangumi.myScore', { score: record.rating })}</span>
                     </span>
                     <b class="record-title">{record.show.title}</b>
+                    <span class="record-meta record-orig">{bangumiOriginalTitle(record.show)}</span>
                     <span class="record-meta">
                       {record.progress.label} · {t('site.bangumi.updatedAt', { date: record.updated })}
                     </span>
@@ -723,6 +742,7 @@ const recordsContainerProps = isOverview
                         <span class="record-score">{t('common.bangumi.myScore', { score: record.rating })}</span>
                       </span>
                       <b class="record-title">{record.show.title}</b>
+                      <span class="record-meta record-orig">{bangumiOriginalTitle(record.show)}</span>
                       <span class="record-meta">
                         {record.progress.label} · {t('site.bangumi.updatedAt', { date: record.updated })}
                       </span>
@@ -846,6 +866,7 @@ const recordsContainerProps = isOverview
         <section class="sec sec--ranking-top" aria-labelledby="rankingTitle">
           <BangumiRankingBoard
             ranking={rankingData}
+            categories={visibleTypes}
             initialType={activeType ?? undefined}
             headingId="rankingTitle"
           />

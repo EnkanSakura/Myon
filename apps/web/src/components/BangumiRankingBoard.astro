@@ -10,6 +10,7 @@ import {
   type BangumiShow,
   type BangumiSubjectType,
   bangumiCoverWidth,
+  bangumiOriginalTitle,
   bangumiRankCardScatter,
   bangumiSubjectTypeLabels,
   bangumiSubjectTypes,
@@ -19,15 +20,25 @@ import { mediaUrl } from '../lib/media';
 
 interface Props {
   ranking: BangumiRankingResponse;
+  categories?: readonly BangumiSubjectType[];
   initialType?: BangumiSubjectType;
   compact?: boolean;
   headingId?: string;
 }
 
-const { ranking, initialType, compact = false, headingId } = Astro.props;
+const {
+  ranking,
+  categories,
+  initialType,
+  compact = false,
+  headingId,
+} = Astro.props;
+
+const visibleCategories: readonly BangumiSubjectType[] =
+  categories && categories.length > 0 ? categories : bangumiSubjectTypes;
 
 const countsByType = Object.fromEntries(
-  bangumiSubjectTypes.map((type) => [
+  visibleCategories.map((type) => [
     type,
     (ranking.byType[type] ?? []).reduce(
       (sum, group) =>
@@ -37,10 +48,15 @@ const countsByType = Object.fromEntries(
   ]),
 ) as Record<BangumiSubjectType, number>;
 
-// 未指定初始类别时优先展示第一个已排榜的类别，全部为空时回落到动画。
+// 未指定初始类别时优先展示第一个已排榜的可见类别，全部为空时回落到首个可见类别。
 const firstRankedType =
-  bangumiSubjectTypes.find((type) => countsByType[type] > 0) ?? 'anime';
-const activeType: BangumiSubjectType = initialType ?? firstRankedType;
+  visibleCategories.find((type) => (countsByType[type] ?? 0) > 0) ??
+  visibleCategories[0] ??
+  'anime';
+const activeType: BangumiSubjectType =
+  initialType && visibleCategories.includes(initialType)
+    ? initialType
+    : firstRankedType;
 
 const coverUrlFor = (show: BangumiShow): string | null => {
   const source = show.coverSource?.trim();
@@ -50,10 +66,48 @@ const coverUrlFor = (show: BangumiShow): string | null => {
   return mediaUrl(show.coverKey);
 };
 
-const totalRanked = bangumiSubjectTypes.reduce(
-  (sum, type) => sum + countsByType[type],
+const totalRanked = visibleCategories.reduce(
+  (sum, type) => sum + (countsByType[type] ?? 0),
   0,
 );
+
+/** 供前端点击卡片弹出详情对话框读取的作品字典（不放在面板文本流内）。 */
+interface RankDetailEntry {
+  id: string;
+  subjectType: BangumiSubjectType;
+  typeLabel: string;
+  title: string;
+  originalTitle: string;
+  nameCn: string | null;
+  aliases: string[];
+  author: string | null;
+  publisher: string | null;
+  studio: string | null;
+  cover: string | null;
+}
+const detailMap: Record<string, RankDetailEntry> = {};
+for (const type of visibleCategories) {
+  for (const group of ranking.byType[type] ?? []) {
+    const allShows = [...group.items, ...(group.boundaryItems ?? [])];
+    for (const show of allShows) {
+      if (detailMap[show.id]) continue;
+      detailMap[show.id] = {
+        id: show.id,
+        subjectType: show.subjectType,
+        typeLabel: bangumiSubjectTypeLabels[show.subjectType],
+        title: show.title,
+        originalTitle: bangumiOriginalTitle(show),
+        nameCn: show.nameCn?.trim() || null,
+        aliases: Array.isArray(show.aliases) ? show.aliases : [],
+        author: show.author?.trim() || null,
+        publisher: show.publisher?.trim() || null,
+        studio: show.studio?.trim() || null,
+        cover: coverUrlFor(show),
+      };
+    }
+  }
+}
+const detailMapJson = JSON.stringify(detailMap).replace(/</g, '\\u003c');
 
 /** 档位色阶：映射到 0..4 五级纸墨粉对比梯度，兼容任意自定义档位数量。 */
 const tierTone = (index: number, total: number): string => {
@@ -76,6 +130,16 @@ const cardVarsFor = (showId: string, zIndex: number): string => {
   class:list={['rank-section', { 'rank-section--compact': compact }]}
   data-ranking-board
   data-active-type={activeType}
+  data-lbl-dialog={t('site.bangumi.rankingDetailAria')}
+  data-lbl-close={t('site.bangumi.rankingDetailCloseAria')}
+  data-lbl-hint={t('site.bangumi.rankingDetailHint')}
+  data-lbl-nocover={t('common.media.noCover')}
+  data-lbl-original={t('site.bangumi.rankingFieldOriginal')}
+  data-lbl-cn={t('site.bangumi.rankingFieldCn')}
+  data-lbl-aliases={t('site.bangumi.rankingFieldAliases')}
+  data-lbl-author={t('site.bangumi.rankingFieldAuthor')}
+  data-lbl-publisher={t('site.bangumi.rankingFieldPublisher')}
+  data-lbl-studio={t('site.bangumi.rankingFieldStudio')}
 >
   <div class="rank-head">
     <div class="rank-title-wrap">
@@ -87,7 +151,7 @@ const cardVarsFor = (showId: string, zIndex: number): string => {
       <span class="sticker">TIER LIST</span>
     </div>
     <div class="rank-tabs" role="tablist" aria-label={t('site.bangumi.rankingTabsAria')}>
-      {bangumiSubjectTypes.map((type) => {
+      {visibleCategories.map((type) => {
         const isCurrent = type === activeType;
         return (
           <button
@@ -105,7 +169,7 @@ const cardVarsFor = (showId: string, zIndex: number): string => {
     </div>
   </div>
 
-  {bangumiSubjectTypes.map((type) => {
+  {visibleCategories.map((type) => {
     const groups = ranking.byType[type] ?? [];
     const isCurrent = type === activeType;
     const catCount = countsByType[type];
@@ -136,24 +200,27 @@ const cardVarsFor = (showId: string, zIndex: number): string => {
                     {group.items.length > 0 ? (
                       group.items.map((show) => {
                         const cover = coverUrlFor(show);
+                        const origTitle = bangumiOriginalTitle(show);
                         return (
                           <figure
                             class="rank-item"
                             data-show-id={show.id}
-                            data-title={show.title}
+                            data-title={origTitle}
+                            role="button"
                             tabindex="0"
-                            aria-label={show.title}
+                            aria-haspopup="dialog"
+                            aria-label={origTitle}
                             style={cardVarsFor(show.id, tierZ)}
                           >
                             <span
                               class="rank-cover"
-                              data-title={show.title}
+                              data-title={origTitle}
                               data-missing-label={t('common.media.noCover')}
                             >
                               {cover ? (
                                 <img
                                   src={cover}
-                                  alt={show.title}
+                                  alt={origTitle}
                                   width={compact ? 60 : 76}
                                   height={compact ? 80 : 102}
                                   loading="lazy"
@@ -173,24 +240,27 @@ const cardVarsFor = (showId: string, zIndex: number): string => {
                     <div class="rank-boundary" data-rank-boundary={group.tier.id}>
                       {boundaryItems.map((show) => {
                         const cover = coverUrlFor(show);
+                        const origTitle = bangumiOriginalTitle(show);
                         return (
                           <figure
                             class="rank-item rank-item--boundary"
                             data-show-id={show.id}
-                            data-title={show.title}
+                            data-title={origTitle}
+                            role="button"
                             tabindex="0"
-                            aria-label={show.title}
+                            aria-haspopup="dialog"
+                            aria-label={origTitle}
                             style={cardVarsFor(show.id, boundaryZ)}
                           >
                             <span
                               class="rank-cover"
-                              data-title={show.title}
+                              data-title={origTitle}
                               data-missing-label={t('common.media.noCover')}
                             >
                               {cover ? (
                                 <img
                                   src={cover}
-                                  alt={show.title}
+                                  alt={origTitle}
                                   width={compact ? 60 : 76}
                                   height={compact ? 80 : 102}
                                   loading="lazy"
@@ -223,4 +293,5 @@ const cardVarsFor = (showId: string, zIndex: number): string => {
       </div>
     );
   })}
+  <script type="application/json" data-rank-shows set:html={detailMapJson} />
 </div>
