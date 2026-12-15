@@ -99,6 +99,24 @@ test.describe('追番推荐条目与作品排行', () => {
     const pickBook1 = bookShows[0];
 
     try {
+      // 先重置为全部 5 类可见，避免受本地 KV 既有隐藏配置影响；finally 会完整还原 origCategories
+      const resetCatRes = await request.put(
+        '/api/v1/admin/bangumi/categories',
+        {
+          headers: auth,
+          data: {
+            categories: [
+              { type: 'anime', visible: true },
+              { type: 'book', visible: true },
+              { type: 'music', visible: true },
+              { type: 'game', visible: true },
+              { type: 'real', visible: true },
+            ],
+          },
+        },
+      );
+      expect(resetCatRes.status()).toBe(200);
+
       await page.addInitScript((token) => {
         localStorage.setItem('myon-admin-token', token);
       }, ADMIN_TOKEN);
