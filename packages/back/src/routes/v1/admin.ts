@@ -27,6 +27,7 @@ import { Hono } from 'hono';
 import { requireAdmin } from '../../auth';
 import {
   BangumiCurationError,
+  type BangumiSyncPhase,
   saveBangumiFeatured,
   saveBangumiRanking,
   syncBangumi,
@@ -515,9 +516,36 @@ admin.delete('/gallery/:id', async (c) => {
 
 // 后台追番条目本体由 Bangumi 同步维护（只读）；站内可配置推荐条目与作品排行。
 
-/** 手动触发一次 Bangumi 同步；未配置令牌时返回 skipped。 */
+/**
+ * 手动触发 Bangumi 同步；未配置令牌时返回 not_configured。
+ * 支持分阶段调用：?phase=collections（拉收藏）→ 循环 ?phase=metadata&cursor=…&limit=15（分批全量补全详情）；
+ * 不传 phase 时保持原有 full 行为（拉收藏 + 增量补全一批）。
+ */
 admin.post('/bangumi/sync', async (c) => {
-  const result = await syncBangumi(c.env);
+  const rawPhase = c.req.query('phase')?.trim();
+  let phase: BangumiSyncPhase = 'full';
+  if (rawPhase) {
+    if (
+      rawPhase !== 'full' &&
+      rawPhase !== 'collections' &&
+      rawPhase !== 'metadata'
+    ) {
+      return c.json({ error: 'invalid_sync_phase' }, 400);
+    }
+    phase = rawPhase;
+  }
+  const cursor = c.req.query('cursor')?.trim() || undefined;
+  const rawLimit = c.req.query('limit');
+  let limit: number | undefined;
+  if (rawLimit !== undefined && rawLimit !== '') {
+    const parsed = Number.parseInt(rawLimit, 10);
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > 20) {
+      return c.json({ error: 'invalid_sync_limit' }, 400);
+    }
+    limit = parsed;
+  }
+
+  const result = await syncBangumi(c.env, { phase, cursor, limit });
   return c.json(result, result.ok ? 200 : 502);
 });
 

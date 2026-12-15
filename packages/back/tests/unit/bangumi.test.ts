@@ -5,6 +5,7 @@ import {
   mapBangumiCollections,
   nextAirAtForWeekday,
   parseBangumiSubjectMetadata,
+  parseBangumiSubjectStudio,
   syncBangumi,
 } from '../../src/bangumi';
 import type { AppBindings } from '../../src/types';
@@ -401,7 +402,16 @@ describe('syncBangumi', () => {
 });
 
 describe('parseBangumiSubjectMetadata & enrichBangumiMetadata', () => {
-  it('extracts aliases, author, studio for anime and publisher for book', () => {
+  it('extracts studio strictly from /persons 动画制作 and infobox metadata for book/anime', () => {
+    expect(
+      parseBangumiSubjectStudio([
+        { relation: '原作', name: '仲谷鳰' },
+        { relation: '动画制作', name: 'TROYCA' },
+        { relation: '动画制作', name: 'TROYCA' },
+        { relation: '动画制作', name: 'A-1 Pictures' },
+      ]),
+    ).toBe('TROYCA / A-1 Pictures');
+
     const animeMeta = parseBangumiSubjectMetadata(
       {
         id: 400602,
@@ -417,10 +427,15 @@ describe('parseBangumiSubjectMetadata & enrichBangumiMetadata', () => {
             ],
           },
           { key: '原作', value: '山田钟人 / 阿部司' },
-          { key: '动画制作', value: 'MADHOUSE' },
+          // infobox 里的 动画制作 不再作为 studio 来源，统一由 /persons 提供
+          { key: '动画制作', value: 'INFOBOX_IGNORED' },
         ],
       },
       'anime',
+      [
+        { relation: '导演', name: '斋藤圭一郎' },
+        { relation: '动画制作', name: 'MADHOUSE' },
+      ],
     );
     expect(animeMeta).toEqual({
       originalTitle: '葬送のフリーレン',
@@ -443,6 +458,7 @@ describe('parseBangumiSubjectMetadata & enrichBangumiMetadata', () => {
         ],
       },
       'book',
+      [{ relation: '动画制作', name: 'SHOULD_BE_NULL_FOR_BOOK' }],
     );
     expect(bookMeta).toEqual({
       originalTitle: 'よつばと!',
@@ -454,7 +470,7 @@ describe('parseBangumiSubjectMetadata & enrichBangumiMetadata', () => {
     });
   });
 
-  it('incrementally enriches missing metadata rows and stops on 429', async () => {
+  it('fetches /persons for anime studio and stops cleanly on 429', async () => {
     const updates: Array<{ sql: string; params: unknown[] }> = [];
     const pendingRows = [
       ['bg_1', 101, 'anime', null, null],
@@ -504,9 +520,17 @@ describe('parseBangumiSubjectMetadata & enrichBangumiMetadata', () => {
             infobox: [
               { key: '别名', value: [{ v: 'Alias A' }] },
               { key: '原作', value: '某原作' },
-              { key: '动画制作', value: '京都动画' },
             ],
           }),
+          { headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/101/persons')) {
+        return new Response(
+          JSON.stringify([
+            { relation: '导演', name: '某监督' },
+            { relation: '动画制作', name: 'TROYCA' },
+          ]),
           { headers: { 'content-type': 'application/json' } },
         );
       }
@@ -519,8 +543,171 @@ describe('parseBangumiSubjectMetadata & enrichBangumiMetadata', () => {
 
     try {
       const res = await enrichBangumiMetadata(env, 'token', 10);
-      expect(res).toEqual({ enriched: 2, remaining: 1 });
+      expect(res).toEqual({
+        enriched: 2,
+        processed: 2,
+        remaining: 1,
+        nextCursor: null,
+        rateLimited: true,
+      });
       expect(updates).toHaveLength(2);
+      expect(updates[0]?.params).toContain('TROYCA');
+      // 书籍条目不会多请求 /persons
+      expect(
+        fetchMock.mock.calls.some((call) =>
+          String(call[0]).includes('/102/persons'),
+        ),
+      ).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('supports phased sync: collections phase + cursor-paginated metadata refresh', async () => {
+    const allRows = [
+      ['bg_10', 10, 'anime', 'Orig 10', '动画 10'],
+      ['bg_20', 20, 'book', 'Orig 20', '书籍 20'],
+      ['bg_30', 30, 'anime', 'Orig 30', '动画 30'],
+    ];
+    const updatedIds: string[] = [];
+
+    const env = {
+      DB: {
+        prepare: (sql: string) => {
+          let params: unknown[] = [];
+          const normalized = sql.toLowerCase();
+          const stmt = {
+            bind: (...args: unknown[]) => {
+              params = args;
+              return stmt;
+            },
+            raw: async () => {
+              if (normalized.includes('count(*)')) {
+                const cursor =
+                  normalized.includes('"bangumi_shows"."id" >') &&
+                  typeof params[0] === 'string'
+                    ? params[0]
+                    : null;
+                const matched = cursor
+                  ? allRows.filter((r) => String(r[0]) > cursor)
+                  : allRows;
+                return [[matched.length]];
+              }
+              if (normalized.includes('from "bangumi_shows"')) {
+                const cursor =
+                  normalized.includes('"bangumi_shows"."id" >') &&
+                  typeof params[0] === 'string'
+                    ? params[0]
+                    : null;
+                const limit = Number(params[params.length - 1]) || 20;
+                const matched = cursor
+                  ? allRows.filter((r) => String(r[0]) > cursor)
+                  : allRows;
+                return matched.slice(0, limit);
+              }
+              return [];
+            },
+            run: async () => {
+              if (normalized.startsWith('update "bangumi_shows"')) {
+                updatedIds.push(String(params[params.length - 1]));
+              }
+              return { success: true, meta: {} };
+            },
+          };
+          return stmt;
+        },
+      },
+      BANGUMI_ACCESS_TOKEN: 'token',
+      BANGUMI_USERNAME: 'myon',
+    } as unknown as AppBindings;
+
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/calendar')) {
+        return new Response(JSON.stringify([]), {
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/collections')) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                subject_id: 10,
+                subject_type: 2,
+                subject: { name: 'Orig 10' },
+                type: 2,
+              },
+              {
+                subject_id: 20,
+                subject_type: 1,
+                subject: { name: 'Orig 20' },
+                type: 2,
+              },
+              {
+                subject_id: 30,
+                subject_type: 2,
+                subject: { name: 'Orig 30' },
+                type: 2,
+              },
+            ],
+            total: 3,
+            limit: 100,
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/persons')) {
+        return new Response(
+          JSON.stringify([{ relation: '动画制作', name: 'ROLL2' }]),
+          { headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          name: 'Orig',
+          name_cn: '中文',
+          infobox: [{ key: '作者', value: '某作者' }],
+        }),
+        { headers: { 'content-type': 'application/json' } },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      const colRes = await syncBangumi(env, { phase: 'collections' });
+      expect(colRes).toMatchObject({
+        ok: true,
+        synced: 3,
+        metadataTotal: 3,
+        metadataRemaining: 3,
+      });
+
+      const batch1 = await syncBangumi(env, { phase: 'metadata', limit: 2 });
+      expect(batch1).toEqual({
+        ok: true,
+        synced: 0,
+        metadataEnriched: 2,
+        metadataProcessed: 2,
+        metadataRemaining: 1,
+        nextCursor: 'bg_20',
+      });
+
+      const batch2 = await syncBangumi(env, {
+        phase: 'metadata',
+        cursor: batch1.nextCursor ?? undefined,
+        limit: 2,
+      });
+      expect(batch2).toEqual({
+        ok: true,
+        synced: 0,
+        metadataEnriched: 1,
+        metadataProcessed: 1,
+        metadataRemaining: 0,
+        nextCursor: null,
+      });
+
+      expect(updatedIds).toEqual(['bg_10', 'bg_20', 'bg_30']);
     } finally {
       vi.unstubAllGlobals();
     }

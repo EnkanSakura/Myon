@@ -261,13 +261,17 @@ test.describe('追番推荐条目与作品排行', () => {
       await anime1PoolCard.scrollIntoViewIfNeeded();
       await anime1PoolCard.click();
       await expect(page.locator('#rankPickPopover')).toBeVisible();
-      await page
+      const firstTray = page
         .locator('#rankBoard .bg-rt-row')
         .first()
-        .locator('.bg-rt-tray')
-        .click({
-          position: { x: 240, y: 70 },
-        });
+        .locator('.bg-rt-tray');
+      const firstTrayBox = await firstTray.boundingBox();
+      await firstTray.click({
+        position: {
+          x: Math.max(24, Math.floor((firstTrayBox?.width ?? 400) - 24)),
+          y: 70,
+        },
+      });
       const rankedAnime1 = page
         .locator(`#rankBoard .bg-rt-row`)
         .first()
@@ -317,13 +321,17 @@ test.describe('追番推荐条目与作品排行', () => {
       );
       await book1PoolCard.scrollIntoViewIfNeeded();
       await book1PoolCard.click();
-      await page
+      const lastTray = page
         .locator('#rankBoard .bg-rt-row')
         .last()
-        .locator('.bg-rt-tray')
-        .click({
-          position: { x: 200, y: 70 },
-        });
+        .locator('.bg-rt-tray');
+      const lastTrayBox = await lastTray.boundingBox();
+      await lastTray.click({
+        position: {
+          x: Math.max(24, Math.floor((lastTrayBox?.width ?? 400) - 24)),
+          y: 70,
+        },
+      });
       await expect(
         page
           .locator('#rankBoard .bg-rt-row')
@@ -546,5 +554,97 @@ test.describe('追番推荐条目与作品排行', () => {
         },
       });
     }
+  });
+
+  test('后台手动同步按 phase=collections → 多批 phase=metadata 游标拉完所有作品数据', async ({
+    page,
+  }) => {
+    await page.addInitScript((token) => {
+      localStorage.setItem('myon-admin-token', token);
+    }, ADMIN_TOKEN);
+
+    await page.route('**/api/v1/bangumi/cover*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: PIXEL_PNG,
+      });
+    });
+
+    const syncCalls: string[] = [];
+    await page.route('**/api/v1/admin/bangumi/sync*', async (route) => {
+      const url = new URL(route.request().url());
+      const phase = url.searchParams.get('phase') ?? '';
+      const cursor = url.searchParams.get('cursor') ?? '';
+      syncCalls.push(`${phase}:${cursor}`);
+
+      if (phase === 'collections') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            synced: 32,
+            metadataTotal: 32,
+            metadataRemaining: 32,
+          }),
+        });
+        return;
+      }
+      if (phase === 'metadata' && !cursor) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            synced: 0,
+            metadataEnriched: 15,
+            metadataProcessed: 15,
+            metadataRemaining: 17,
+            nextCursor: 'bg_015',
+          }),
+        });
+        return;
+      }
+      if (phase === 'metadata' && cursor === 'bg_015') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            synced: 0,
+            metadataEnriched: 15,
+            metadataProcessed: 15,
+            metadataRemaining: 2,
+            nextCursor: 'bg_030',
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          synced: 0,
+          metadataEnriched: 2,
+          metadataProcessed: 2,
+          metadataRemaining: 0,
+          nextCursor: null,
+        }),
+      });
+    });
+
+    await page.goto('/admin/bangumi');
+    await expect(page.locator('#syncMain')).toBeVisible();
+    await page.locator('#syncMain').click();
+
+    await expect(page.locator('#toast')).toContainText('补全详情 32 条');
+    expect(syncCalls).toEqual([
+      'collections:',
+      'metadata:',
+      'metadata:bg_015',
+      'metadata:bg_030',
+    ]);
   });
 });

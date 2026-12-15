@@ -19,6 +19,7 @@ import {
   asc,
   desc,
   eq,
+  gt,
   inArray,
   isNotNull,
   isNull,
@@ -129,6 +130,12 @@ export interface BangumiSubjectDetail {
   name?: string;
   name_cn?: string;
   infobox?: BangumiSubjectInfoboxItem[];
+}
+
+/** Bangumi v0 条目关联人物（GET /v0/subjects/{id}/persons）里本站关心的字段。 */
+export interface BangumiSubjectPerson {
+  name?: string;
+  relation?: string;
 }
 
 export interface ParsedBangumiMetadata {
@@ -307,9 +314,36 @@ const AUTHOR_KEYS_BY_TYPE: Record<BangumiSubjectType, readonly string[]> = {
  * 从 Bangumi `/v0/subjects/{id}` 响应中解析别名、作者、出版社与动画制作公司；
  * 纯函数，便于单测。
  */
+/**
+ * 从 Bangumi `/v0/subjects/{id}/persons` 提取 `relation === "动画制作"` 的制作公司名；
+ * 纯函数，便于单测。
+ */
+export function parseBangumiSubjectStudio(
+  persons: readonly BangumiSubjectPerson[],
+): string | null {
+  const studios: string[] = [];
+  const seen = new Set<string>();
+  for (const person of persons) {
+    if (typeof person?.relation !== 'string') continue;
+    if (person.relation.trim() !== '动画制作') continue;
+    const name = typeof person.name === 'string' ? person.name.trim() : '';
+    if (!name) continue;
+    const lower = name.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    studios.push(name);
+  }
+  return studios.length > 0 ? studios.join(' / ').slice(0, 240) : null;
+}
+
+/**
+ * 从 Bangumi `/v0/subjects/{id}`（与动画的 `/v0/subjects/{id}/persons`）解析别名、作者、出版社与动画制作公司；
+ * 动画制作公司统一从 `/persons` 中 `relation === "动画制作"` 提取，不再读 infobox。
+ */
 export function parseBangumiSubjectMetadata(
   detail: BangumiSubjectDetail,
   subjectType: BangumiSubjectType,
+  persons: readonly BangumiSubjectPerson[] = [],
 ): ParsedBangumiMetadata {
   const originalTitle =
     typeof detail.name === 'string' && detail.name.trim() !== ''
@@ -365,9 +399,7 @@ export function parseBangumiSubjectMetadata(
       ? pickInfoboxField(byKey, ['出版社', '连载杂志'])
       : null;
   const studio =
-    subjectType === 'anime'
-      ? pickInfoboxField(byKey, ['动画制作', '制作'])
-      : null;
+    subjectType === 'anime' ? parseBangumiSubjectStudio(persons) : null;
 
   return {
     originalTitle,
@@ -379,16 +411,35 @@ export function parseBangumiSubjectMetadata(
   };
 }
 
+export type BangumiSyncPhase = 'full' | 'collections' | 'metadata';
+
+export interface SyncBangumiOptions {
+  /** full=默认（收藏+增量详情）；collections=仅拉收藏；metadata=按游标分批全量刷新详情。 */
+  phase?: BangumiSyncPhase;
+  /** phase='metadata' 时的分页游标（上一批最后一条已处理作品的 id）。 */
+  cursor?: string;
+  /** phase='metadata' 时的单批上限（1..20，默认 15）。 */
+  limit?: number;
+}
+
 export interface SyncResult {
   ok: boolean;
   synced: number;
   reason?: string;
-  /** 本次每类同步到的条数（配置缺失时没有这一项）。 */
+  /** 本次每类同步到的条数（配置缺失或仅刷详情阶段没有这一项）。 */
   byType?: Record<BangumiSubjectType, number>;
-  /** 本次增量补全条目详情（infobox）的数量。 */
+  /** 待补全详情的总条目数（phase='collections' 时返回，供前端展示总进度）。 */
+  metadataTotal?: number;
+  /** 本次成功补全/刷新详情（infobox / persons）的条目数。 */
   metadataEnriched?: number;
-  /** 仍待补全详情的条目数（供下次同步或定时任务继续补齐）。 */
+  /** 本批推进处理的条目数（phase='metadata' 时返回）。 */
+  metadataProcessed?: number;
+  /** 仍待补全详情的条目数。 */
   metadataRemaining?: number;
+  /** phase='metadata' 时的下一页游标；全部完成时为 null。 */
+  nextCursor?: string | null;
+  /** 本批是否触发上游 429 限流（前端可退避后继续）。 */
+  rateLimited?: boolean;
 }
 
 /** Bangumi 单页上限 100；多数账号一次请求就能拿到全部收藏。 */
@@ -563,12 +614,23 @@ async function fetchAiringWeekdays(): Promise<Map<number, number> | null> {
   }
 }
 
-/** 每次同步最多增量补全的条目详情数量，避免触发 Workers 子请求上限与超时。 */
-const META_ENRICH_BATCH_SIZE = 30;
-const META_ENRICH_CONCURRENCY = 5;
+/**
+ * 单批补全条目详情的默认上限：动画每条会发 /subjects/{id} 与 /persons 两次子请求，
+ * 控制在 20 条内（全动画 ≤ 40 次子请求），确保低于 Cloudflare Workers 免费版 50 次子请求上限。
+ */
+const META_ENRICH_BATCH_SIZE = 20;
+const META_MANUAL_BATCH_SIZE = 15;
+const META_ENRICH_MAX_BATCH = 20;
+const META_ENRICH_CONCURRENCY = 4;
 
 type FetchSubjectDetailResult =
   | { kind: 'ok'; detail: BangumiSubjectDetail }
+  | { kind: 'not_found' }
+  | { kind: 'rate_limited' }
+  | { kind: 'failed' };
+
+type FetchSubjectPersonsResult =
+  | { kind: 'ok'; persons: BangumiSubjectPerson[] }
   | { kind: 'not_found' }
   | { kind: 'rate_limited' }
   | { kind: 'failed' };
@@ -600,20 +662,89 @@ async function fetchSubjectDetail(
   }
 }
 
+async function fetchSubjectPersons(
+  bangumiId: number,
+  token: string,
+): Promise<FetchSubjectPersonsResult> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(
+      `https://api.bgm.tv/v0/subjects/${bangumiId}/persons`,
+      {
+        headers: {
+          accept: 'application/json',
+          authorization: `Bearer ${token}`,
+          'user-agent': 'myon-blog/1.0 (https://myon.top)',
+        },
+        signal: controller.signal,
+      },
+    );
+    if (res.status === 404) return { kind: 'not_found' };
+    if (res.status === 429) return { kind: 'rate_limited' };
+    if (!res.ok) return { kind: 'failed' };
+    const payload = (await res.json()) as unknown;
+    return {
+      kind: 'ok',
+      persons: Array.isArray(payload)
+        ? (payload as BangumiSubjectPerson[])
+        : [],
+    };
+  } catch {
+    return { kind: 'failed' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export interface EnrichBangumiMetadataOptions {
+  batchSize?: number;
+  /** true 时按 id 游标全量刷新全部条目（供手动同步分批执行）；false 仅补 metaSyncedAt IS NULL。 */
+  refreshAll?: boolean;
+  /** refreshAll=true 时的上一批尾游标（id > cursor）。 */
+  cursor?: string;
+}
+
+export interface EnrichBangumiMetadataResult {
+  enriched: number;
+  processed: number;
+  remaining: number;
+  nextCursor: string | null;
+  rateLimited: boolean;
+}
+
 /**
- * 增量补全尚未拉取过 infobox 的追番条目详情（别名、作者、出版社、动画制作公司）。
- * 每次最多处理 META_ENRICH_BATCH_SIZE 条，按最近更新优先；遇 429 立即中止。
+ * 补全或按游标全量刷新追番条目详情（别名、作者、出版社来自 /subjects/{id}，
+ * 动画制作公司 studio 来自 /subjects/{id}/persons 的「动画制作」）；遇 429 立即中止。
  */
 export async function enrichBangumiMetadata(
   env: AppBindings,
   token: string,
-  batchSize = META_ENRICH_BATCH_SIZE,
-): Promise<{ enriched: number; remaining: number }> {
-  const db = getDb(env.DB);
-  const missingCond = and(
-    isNotNull(bangumiShows.bangumiId),
-    isNull(bangumiShows.metaSyncedAt),
+  optionsOrBatchSize:
+    | number
+    | EnrichBangumiMetadataOptions = META_ENRICH_BATCH_SIZE,
+): Promise<EnrichBangumiMetadataResult> {
+  const options: EnrichBangumiMetadataOptions =
+    typeof optionsOrBatchSize === 'number'
+      ? { batchSize: optionsOrBatchSize }
+      : optionsOrBatchSize;
+  const batchSize = Math.max(
+    1,
+    Math.min(
+      META_ENRICH_MAX_BATCH,
+      Math.floor(options.batchSize ?? META_ENRICH_BATCH_SIZE),
+    ),
   );
+  const refreshAll = Boolean(options.refreshAll);
+  const cursor = options.cursor?.trim() || undefined;
+
+  const db = getDb(env.DB);
+  const queryCond = refreshAll
+    ? cursor
+      ? and(isNotNull(bangumiShows.bangumiId), gt(bangumiShows.id, cursor))
+      : isNotNull(bangumiShows.bangumiId)
+    : and(isNotNull(bangumiShows.bangumiId), isNull(bangumiShows.metaSyncedAt));
+
   const pendingRows = await db
     .select({
       id: bangumiShows.id,
@@ -623,38 +754,66 @@ export async function enrichBangumiMetadata(
       nameCn: bangumiShows.nameCn,
     })
     .from(bangumiShows)
-    .where(missingCond)
-    .orderBy(desc(bangumiShows.updatedAt), asc(bangumiShows.id))
+    .where(queryCond)
+    .orderBy(
+      ...(refreshAll
+        ? [asc(bangumiShows.id)]
+        : [desc(bangumiShows.updatedAt), asc(bangumiShows.id)]),
+    )
     .limit(batchSize + 1);
 
   if (pendingRows.length === 0) {
-    return { enriched: 0, remaining: 0 };
+    return {
+      enriched: 0,
+      processed: 0,
+      remaining: 0,
+      nextCursor: null,
+      rateLimited: false,
+    };
   }
 
   const hasMore = pendingRows.length > batchSize;
   const batch = pendingRows.slice(0, batchSize);
   let enriched = 0;
+  let processed = 0;
   let rateLimited = false;
+  let lastCompletedId: string | null = cursor ?? null;
 
   for (let i = 0; i < batch.length; i += META_ENRICH_CONCURRENCY) {
     if (rateLimited) break;
     const slice = batch.slice(i, i + META_ENRICH_CONCURRENCY);
     const results = await Promise.all(
       slice.map(async (row) => {
-        if (typeof row.bangumiId !== 'number') return { row, res: null };
-        const res = await fetchSubjectDetail(row.bangumiId, token);
-        return { row, res };
+        if (typeof row.bangumiId !== 'number') {
+          return { row, detailRes: null, personsRes: null };
+        }
+        const isAnime = row.subjectType === 'anime';
+        const [detailRes, personsRes] = await Promise.all([
+          fetchSubjectDetail(row.bangumiId, token),
+          isAnime
+            ? fetchSubjectPersons(row.bangumiId, token)
+            : Promise.resolve<FetchSubjectPersonsResult | null>(null),
+        ]);
+        return { row, detailRes, personsRes };
       }),
     );
 
     const now = new Date().toISOString();
-    for (const { row, res } of results) {
-      if (!res) continue;
-      if (res.kind === 'rate_limited') {
+    for (const { row, detailRes, personsRes } of results) {
+      if (!detailRes) continue;
+      if (
+        detailRes.kind === 'rate_limited' ||
+        personsRes?.kind === 'rate_limited'
+      ) {
         rateLimited = true;
-        continue;
+        // 遇到 429 时立即停止推进游标，避免跳过限流条目
+        break;
       }
-      if (res.kind === 'not_found') {
+
+      processed += 1;
+      lastCompletedId = row.id;
+
+      if (detailRes.kind === 'not_found') {
         await db
           .update(bangumiShows)
           .set({ metaSyncedAt: now })
@@ -662,14 +821,29 @@ export async function enrichBangumiMetadata(
         enriched += 1;
         continue;
       }
-      if (res.kind !== 'ok') continue;
+      if (detailRes.kind !== 'ok') continue;
 
       const subjectType: BangumiSubjectType = isBangumiSubjectType(
         row.subjectType,
       )
         ? row.subjectType
         : 'anime';
-      const meta = parseBangumiSubjectMetadata(res.detail, subjectType);
+      const personsKnown =
+        subjectType !== 'anime' ||
+        personsRes?.kind === 'ok' ||
+        personsRes?.kind === 'not_found';
+      // 增量模式下动画的 /persons 临时失败时暂不标记 metaSyncedAt，留待下次重试
+      if (!refreshAll && subjectType === 'anime' && !personsKnown) {
+        continue;
+      }
+
+      const persons =
+        personsRes && personsRes.kind === 'ok' ? personsRes.persons : [];
+      const meta = parseBangumiSubjectMetadata(
+        detailRes.detail,
+        subjectType,
+        persons,
+      );
       await db
         .update(bangumiShows)
         .set({
@@ -679,7 +853,7 @@ export async function enrichBangumiMetadata(
             meta.aliases.length > 0 ? JSON.stringify(meta.aliases) : null,
           author: meta.author,
           publisher: meta.publisher,
-          studio: meta.studio,
+          ...(personsKnown ? { studio: meta.studio } : {}),
           metaSyncedAt: now,
         })
         .where(eq(bangumiShows.id, row.id));
@@ -687,28 +861,74 @@ export async function enrichBangumiMetadata(
     }
   }
 
-  let remaining = Math.max(0, batch.length - enriched);
-  if (hasMore) {
-    const countRows = await db
-      .select({ total: sql<number>`count(*)` })
-      .from(bangumiShows)
-      .where(missingCond);
-    remaining = Number(countRows[0]?.total) || remaining;
+  let nextCursor: string | null = null;
+  let remaining = 0;
+
+  if (refreshAll) {
+    const moreAfterBatch = hasMore || processed < batch.length;
+    nextCursor = moreAfterBatch ? lastCompletedId : null;
+    if (moreAfterBatch) {
+      const remCond = lastCompletedId
+        ? and(
+            isNotNull(bangumiShows.bangumiId),
+            gt(bangumiShows.id, lastCompletedId),
+          )
+        : isNotNull(bangumiShows.bangumiId);
+      const countRows = await db
+        .select({ total: sql<number>`count(*)` })
+        .from(bangumiShows)
+        .where(remCond);
+      remaining =
+        Number(countRows[0]?.total) || Math.max(1, batch.length - processed);
+    }
+  } else {
+    remaining = Math.max(0, batch.length - enriched);
+    if (hasMore) {
+      const countRows = await db
+        .select({ total: sql<number>`count(*)` })
+        .from(bangumiShows)
+        .where(queryCond);
+      remaining = Number(countRows[0]?.total) || remaining;
+    }
   }
 
-  return { enriched, remaining };
+  return { enriched, processed, remaining, nextCursor, rateLimited };
 }
 
 /**
- * 一次请求拉取全部收藏（超过 100 条才分页），按响应里的 subject_type 分类后写入 D1，
- * 并增量补全一批尚未拉取过 infobox 的条目详情（别名、作者、出版社、动画制作公司）。
- * 只保存元数据与封面源 URL；封面本身由站内 `/api/v1/bangumi/cover` 代理 + 边缘缓存提供。
+ * 同步 Bangumi 收藏与条目详情：
+ * - phase='full'（默认，供 Cron 与兼容旧调用）：拉全量收藏 + 增量补全一批未同步过详情的条目；
+ * - phase='collections'（手动同步第 1 阶段）：仅拉全量收藏并统计需补全详情的总条目数；
+ * - phase='metadata'（手动同步第 2..N 阶段）：按 id 游标分批全量刷新所有条目的 infobox 与动画 /persons。
  */
-export async function syncBangumi(env: AppBindings): Promise<SyncResult> {
+export async function syncBangumi(
+  env: AppBindings,
+  options: SyncBangumiOptions = {},
+): Promise<SyncResult> {
   const token = env.BANGUMI_ACCESS_TOKEN;
   const username = env.BANGUMI_USERNAME;
   if (!token || !username) {
     return { ok: true, synced: 0, reason: 'not_configured' };
+  }
+
+  const phase: BangumiSyncPhase = options.phase ?? 'full';
+
+  if (phase === 'metadata') {
+    const batchSize = options.limit ?? META_MANUAL_BATCH_SIZE;
+    const metaResult = await enrichBangumiMetadata(env, token, {
+      batchSize,
+      refreshAll: true,
+      cursor: options.cursor,
+    });
+    return {
+      ok: true,
+      synced: 0,
+      metadataEnriched: metaResult.enriched,
+      metadataProcessed: metaResult.processed,
+      metadataRemaining: metaResult.remaining,
+      nextCursor: metaResult.nextCursor,
+      ...(metaResult.rateLimited ? { rateLimited: true } : {}),
+    };
   }
 
   const [fetched, airWeekdays] = await Promise.all([
@@ -724,6 +944,30 @@ export async function syncBangumi(env: AppBindings): Promise<SyncResult> {
   });
   await upsertBangumiRows(env, rows);
 
+  const byType: Record<BangumiSubjectType, number> = {
+    anime: 0,
+    book: 0,
+    music: 0,
+    game: 0,
+    real: 0,
+  };
+  for (const row of rows) byType[row.subjectType] += 1;
+
+  if (phase === 'collections') {
+    const countRows = await getDb(env.DB)
+      .select({ total: sql<number>`count(*)` })
+      .from(bangumiShows)
+      .where(isNotNull(bangumiShows.bangumiId));
+    const metadataTotal = Number(countRows[0]?.total) || rows.length;
+    return {
+      ok: true,
+      synced: rows.length,
+      byType,
+      metadataTotal,
+      metadataRemaining: metadataTotal,
+    };
+  }
+
   let metadataEnriched = 0;
   let metadataRemaining = 0;
   try {
@@ -734,14 +978,6 @@ export async function syncBangumi(env: AppBindings): Promise<SyncResult> {
     console.error('[bangumi] 增量补全条目详情失败', error);
   }
 
-  const byType: Record<BangumiSubjectType, number> = {
-    anime: 0,
-    book: 0,
-    music: 0,
-    game: 0,
-    real: 0,
-  };
-  for (const row of rows) byType[row.subjectType] += 1;
   return {
     ok: true,
     synced: rows.length,

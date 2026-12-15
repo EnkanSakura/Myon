@@ -506,6 +506,7 @@
     "summaryUpdated": "最近更新",
     "actSync": "同步",
     "actSyncing": "同步中…",
+    "actSyncProgress": "同步 {done}/{total}",
     "actExport": "导出",
     "metricsAria": "追番统计",
     "mWatched": "看过 / WATCHED",

@@ -515,4 +515,34 @@ describe('GET /api/v1/bangumi/categories & PUT /api/v1/admin/bangumi/categories'
     expect(reloaded.status).toBe(200);
     expect(await reloaded.json()).toEqual({ categories: custom });
   });
+
+  it('validates phase and limit query params on POST /api/v1/admin/bangumi/sync', async () => {
+    const env = createCurationEnv([]);
+
+    const badPhase = await app.request(
+      '/api/v1/admin/bangumi/sync?phase=unknown',
+      { method: 'POST', headers: authHeaders },
+      env,
+    );
+    expect(badPhase.status).toBe(400);
+
+    const badLimit = await app.request(
+      '/api/v1/admin/bangumi/sync?phase=metadata&limit=99',
+      { method: 'POST', headers: authHeaders },
+      env,
+    );
+    expect(badLimit.status).toBe(400);
+
+    const okNotConfigured = await app.request(
+      '/api/v1/admin/bangumi/sync?phase=collections',
+      { method: 'POST', headers: authHeaders },
+      env,
+    );
+    expect(okNotConfigured.status).toBe(200);
+    expect(await okNotConfigured.json()).toEqual({
+      ok: true,
+      synced: 0,
+      reason: 'not_configured',
+    });
+  });
 });

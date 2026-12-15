@@ -2284,53 +2284,148 @@
 
     var headers = { accept: "application/json" };
     if (token) headers["x-admin-token"] = token;
-    fetch(syncApi, {
-      method: "POST",
-      headers: headers,
-      credentials: "same-origin"
-    })
-      .then(function (response) {
-        return readJson(response).then(function (body) { return { response: response, body: body }; });
-      })
-      .then(function (result) {
-        if (result.response.status === 401) {
-          toast(T("admin.bangumi.syncAuthFail"));
-          return;
-        }
-        if (result.response.status === 503) {
-          toast(T("admin.bangumi.syncReadOnly"));
-          return;
-        }
-        if (!result.response.ok || !result.body.ok) {
-          toast(
-            result.body.reason
-              ? T("admin.bangumi.syncReason", { reason: result.body.reason })
-              : T("admin.bangumi.syncFailed")
-          );
-          return;
-        }
-        var syncedCount = result.body.synced || 0;
-        var enrichedCount = result.body.metadataEnriched || 0;
-        var remainingCount = result.body.metadataRemaining || 0;
-        if (enrichedCount > 0 && remainingCount > 0) {
-          toast(
-            T("admin.bangumi.syncDoneWithMetaMore", {
-              count: syncedCount,
-              enriched: enrichedCount,
-              remaining: remainingCount
-            })
-          );
-        } else if (enrichedCount > 0) {
-          toast(
-            T("admin.bangumi.syncDoneWithMeta", {
-              count: syncedCount,
-              enriched: enrichedCount
-            })
-          );
-        } else {
+
+    function buildSyncUrl(params) {
+      var sep = syncApi.indexOf("?") === -1 ? "?" : "&";
+      var query = Object.keys(params)
+        .filter(function (key) { return params[key] !== undefined && params[key] !== null && params[key] !== ""; })
+        .map(function (key) { return encodeURIComponent(key) + "=" + encodeURIComponent(String(params[key])); })
+        .join("&");
+      return query ? syncApi + sep + query : syncApi;
+    }
+
+    function postSync(params) {
+      return fetch(buildSyncUrl(params), {
+        method: "POST",
+        headers: headers,
+        credentials: "same-origin"
+      }).then(function (response) {
+        return readJson(response).then(function (body) {
+          return { response: response, body: body };
+        });
+      });
+    }
+
+    function checkSyncResult(result) {
+      if (result.response.status === 401) {
+        toast(T("admin.bangumi.syncAuthFail"));
+        return false;
+      }
+      if (result.response.status === 503) {
+        toast(T("admin.bangumi.syncReadOnly"));
+        return false;
+      }
+      if (!result.response.ok || !result.body.ok) {
+        toast(
+          result.body.reason
+            ? T("admin.bangumi.syncReason", { reason: result.body.reason })
+            : T("admin.bangumi.syncFailed")
+        );
+        return false;
+      }
+      return true;
+    }
+
+    function delay(ms) {
+      return new Promise(function (resolve) { setTimeout(resolve, ms); });
+    }
+
+    var BATCH_LIMIT = 15;
+    var MAX_RATE_LIMIT_RETRIES = 2;
+
+    postSync({ phase: "collections" })
+      .then(function (first) {
+        if (!checkSyncResult(first)) return;
+        var syncedCount = first.body.synced || 0;
+        var metadataTotal = first.body.metadataTotal || 0;
+        if (first.body.reason === "not_configured" || metadataTotal <= 0) {
           toast(T("admin.bangumi.syncDone", { count: syncedCount }));
+          return loadItems();
         }
-        return loadItems();
+
+        var cursor = null;
+        var totalEnriched = 0;
+        var totalProcessed = 0;
+        var remainingCount = metadataTotal;
+        var rateLimitRetries = 0;
+        var batchSteps = 0;
+        var maxBatches = Math.max(20, Math.ceil(metadataTotal / 8) + 10);
+
+        if (syncLabel) {
+          syncLabel.textContent = T("admin.bangumi.actSyncProgress", {
+            done: 0,
+            total: metadataTotal
+          });
+        }
+
+        function runNextBatch() {
+          if (batchSteps >= maxBatches) {
+            return Promise.resolve(true);
+          }
+          batchSteps += 1;
+          return postSync({
+            phase: "metadata",
+            cursor: cursor || undefined,
+            limit: BATCH_LIMIT
+          }).then(function (step) {
+            if (!checkSyncResult(step)) return false;
+            var body = step.body || {};
+            totalEnriched += body.metadataEnriched || 0;
+            totalProcessed += body.metadataProcessed || 0;
+            remainingCount =
+              typeof body.metadataRemaining === "number"
+                ? body.metadataRemaining
+                : Math.max(0, metadataTotal - totalProcessed);
+
+            if (syncLabel) {
+              syncLabel.textContent = T("admin.bangumi.actSyncProgress", {
+                done: Math.min(totalProcessed, metadataTotal),
+                total: metadataTotal
+              });
+            }
+
+            var nextCursor = body.nextCursor || null;
+            if (body.rateLimited) {
+              cursor = nextCursor;
+              if (rateLimitRetries >= MAX_RATE_LIMIT_RETRIES || remainingCount <= 0) {
+                return true;
+              }
+              rateLimitRetries += 1;
+              return delay(1500).then(runNextBatch);
+            }
+            rateLimitRetries = 0;
+
+            if (!nextCursor || remainingCount <= 0 || nextCursor === cursor) {
+              remainingCount = Math.max(0, remainingCount);
+              return true;
+            }
+            cursor = nextCursor;
+            return runNextBatch();
+          });
+        }
+
+        return runNextBatch().then(function (completed) {
+          if (!completed) return;
+          if (remainingCount > 0) {
+            toast(
+              T("admin.bangumi.syncDoneWithMetaMore", {
+                count: syncedCount,
+                enriched: totalEnriched,
+                remaining: remainingCount
+              })
+            );
+          } else if (totalEnriched > 0) {
+            toast(
+              T("admin.bangumi.syncDoneWithMeta", {
+                count: syncedCount,
+                enriched: totalEnriched
+              })
+            );
+          } else {
+            toast(T("admin.bangumi.syncDone", { count: syncedCount }));
+          }
+          return loadItems();
+        });
       })
       .catch(function (error) {
         console.error("[admin-bangumi] 同步失败", error);
