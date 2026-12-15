@@ -26,6 +26,12 @@
     "afterwordSign": "—— Myon，于 10 月的某个凌晨",
     "afterwordNext": "NEXT ISSUE · ？",
     "aboutSiteFallback": "站点",
+    "untitled": "未命名",
     "aboutMarkdown": "# 关于 {name}\n\n你好，我是 {author}。这里是我自己写、自己排的一本二次元同人志：写字、看番、存图，也做点小工具。\n\n## 最近在做什么\n\n- 把博客从 Pages + Workers + D1 + R2 重新搭了一遍，首页改成七页翻页。\n- 追《葬送的芙莉莲》第二季，顺手重写了追番页。\n- 在整理展柜里的根付，慢慢补拍摄图。\n\n## 这个站怎么来的\n\n原本只是用笔记软件记点东西，后来想要一个能自己排版的角落。现在它有文章、动态、展柜、追番、工具和后台，一共七页。\n\n> 如果哪一件你也喜欢，留言或者写邮件都行。\n\n## 技术栈\n\n`Cloudflare Pages` · `Workers` · `D1` · `R2`。前台静态页，后台是一个单人控制台。"
+  },
+  "maintenance": {
+    "title": "维护中 · {name}",
+    "heading": "维护中",
+    "body": "{name} 正在整理中，请稍后再来。"
   }
 }

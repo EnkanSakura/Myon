@@ -45,10 +45,10 @@ const REQUEST_TIMEOUT_MS = 20000;
 /** Bangumi 收藏类型 → 本站状态（与 packages/back/src/bangumi.ts 保持一致）。 */
 const STATUS_BY_TYPE = {
   1: 'wish',
-  2: 'watched',
-  3: 'watching',
-  4: 'paused',
-  5: 'paused',
+  2: 'collect',
+  3: 'do',
+  4: 'on_hold',
+  5: 'dropped',
 };
 
 /* -------------------------------------------------------------------------- */
@@ -554,7 +554,7 @@ function runSelfTest() {
       subjectType: 'anime',
       bangumiId: 101,
       title: '火影忍者',
-      status: 'watching',
+      status: 'do',
       totalEps: 220,
       watchedEps: 50,
       score: 8,
@@ -565,7 +565,7 @@ function runSelfTest() {
     'name_cn 优先 / 在看 / 评分取整前',
   );
   is(rows[1].title, 'Mushishi', '缺少 name_cn 时用 name');
-  is(rows[1].status, 'watched', 'type=2 → watched');
+  is(rows[1].status, 'collect', 'type=2 → collect');
   is(rows[1].watchedEps, 26, 'ep_status 超过总集数时钳制');
   is(rows[1].score, null, 'rate=0 → null');
   ok(
@@ -573,7 +573,7 @@ function runSelfTest() {
     '缺少 updated_at 时补当前时间',
   );
   is(rows[2].title, 'Mono', 'name_cn 为空串时回退 name');
-  is(rows[2].status, 'paused', 'type=5 → paused');
+  is(rows[2].status, 'dropped', 'type=5 → dropped');
   is(rows[2].totalEps, 0, 'eps<=0 → 0');
   is(rows[2].watchedEps, 3, '总集数未知时不钳制');
   is(rows[3].status, 'wish', '未知 type → wish');

@@ -675,7 +675,7 @@ v1.get('/bangumi', async (c) => {
     c.req.query('sort') === 'recent'
       ? [desc(bangumiShows.updatedAt), asc(bangumiShows.title)]
       : [
-          sql`case when status = 'watching' then 0 else 1 end`,
+          sql`case when status = 'do' then 0 else 1 end`,
           asc(bangumiShows.nextAirAt),
         ];
 
@@ -784,21 +784,22 @@ v1.get('/stats', async (c) => {
     ]),
   ) as Record<BangumiSubjectType, { total: number; watching: number }>;
   const bangumiByStatus: Record<BangumiStatus, number> = {
-    watching: 0,
-    watched: 0,
     wish: 0,
-    paused: 0,
+    collect: 0,
+    do: 0,
+    on_hold: 0,
+    dropped: 0,
   };
   let bangumiTotal = 0;
   let bangumiWatching = 0;
   for (const row of bangumiAgg) {
     const count = Number(row.count) || 0;
     bangumiTotal += count;
-    if (row.status === 'watching') bangumiWatching += count;
+    if (row.status === 'do') bangumiWatching += count;
     const typeSummary = bangumiByType[row.subjectType as BangumiSubjectType];
     if (typeSummary) {
       typeSummary.total += count;
-      if (row.status === 'watching') typeSummary.watching += count;
+      if (row.status === 'do') typeSummary.watching += count;
     }
     if (row.status in bangumiByStatus) {
       bangumiByStatus[row.status as BangumiStatus] += count;

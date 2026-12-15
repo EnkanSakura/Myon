@@ -28,7 +28,7 @@ function createCurationEnv(shows: ShowStub[], adminToken = 'secret-token') {
     null,
     null,
     null,
-    'watched',
+    'collect',
     12,
     12,
     9,

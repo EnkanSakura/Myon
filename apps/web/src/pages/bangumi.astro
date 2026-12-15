@@ -36,10 +36,11 @@ const TZ = 'Asia/Shanghai';
 const WEEKDAYS_MON = getMessages().common.weekdays;
 const weekdayLabel = (dow: number) => WEEKDAYS_MON[(dow + 6) % 7] ?? '';
 const STATUS_LABEL: Record<BangumiStatus, string> = {
-  watching: t('common.bangumi.status.watching'),
-  watched: t('common.bangumi.status.watched'),
   wish: t('common.bangumi.status.wish'),
-  paused: t('common.bangumi.status.paused'),
+  collect: t('common.bangumi.status.collect'),
+  do: t('common.bangumi.status.do'),
+  on_hold: t('common.bangumi.status.on_hold'),
+  dropped: t('common.bangumi.status.dropped'),
 };
 const TYPE_STATUS: Record<BangumiSubjectType, string> = {
   anime: t('site.bangumi.typeStatus.anime'),
@@ -164,7 +165,7 @@ function progressOf(show: BangumiShow) {
     label,
     short: total > 0 ? `${watched}/${total}` : `${watched}`,
     meta: t('site.bangumi.progress.meta', {
-      status: TYPE_STATUS[show.subjectType] ?? STATUS_LABEL.watching,
+      status: TYPE_STATUS[show.subjectType] ?? STATUS_LABEL.do,
       label,
       score: scoreLabel(show.score),
     }),
@@ -302,7 +303,7 @@ async function readPage(
 
 /**
  * 读取全部「在追」动画供本周放送表使用。
- * 不带 sort=recent 时接口默认把 status='watching' 排在最前，只要页尾仍是 watching 就继续翻页，
+ * 不带 sort=recent 时接口默认把 status='do' 排在最前，只要页尾仍是 do 就继续翻页，
  * 避免总动画数超过 100 时丢掉最近未更新的在追番。
  */
 async function readWatchingAnime(): Promise<BangumiShow[]> {
@@ -316,7 +317,7 @@ async function readWatchingAnime(): Promise<BangumiShow[]> {
       `?type=anime&limit=${BATCH_SIZE}&offset=${batchOffset}`,
     );
     for (const show of batch.items) {
-      if (show.subjectType === 'anime' && show.status === 'watching') {
+      if (show.subjectType === 'anime' && show.status === 'do') {
         collected.push(show);
       }
     }
@@ -325,7 +326,7 @@ async function readWatchingAnime(): Promise<BangumiShow[]> {
       batch.items.length < BATCH_SIZE ||
       batchOffset + batch.items.length >= batch.total ||
       !last ||
-      last.status !== 'watching'
+      last.status !== 'do'
     ) {
       break;
     }
@@ -455,7 +456,7 @@ const typeCounts = visibleTypes.map((type) => ({
   watching: byType?.[type].watching ?? 0,
 }));
 const statusBuckets = (
-  ['watching', 'watched', 'wish', 'paused'] as BangumiStatus[]
+  ['do', 'collect', 'wish', 'on_hold', 'dropped'] as BangumiStatus[]
 )
   .map((status) => ({
     status,

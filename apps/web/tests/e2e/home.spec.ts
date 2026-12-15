@@ -211,7 +211,7 @@ test('第 2–6 页展示 D1 真实数据，图位不复用封面图', async ({
       updatedAt: string;
     }[];
   };
-  const watching = bangumi.items.filter((item) => item.status === 'watching');
+  const watching = bangumi.items.filter((item) => item.status === 'do');
 
   // 首页 7 个面板同属一次 SSR 文档，无需反复 reload /?p=2..5。
   await page.goto('/');

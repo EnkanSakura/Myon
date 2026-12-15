@@ -6,6 +6,7 @@ import {
   type SiteSettings,
   siteSettingKeys,
   siteSettingsKvKey,
+  t,
 } from '@myon/shared';
 import sanitizeHtml from 'sanitize-html';
 
@@ -230,13 +231,21 @@ export function renderMaintenancePage(
   settings: Pick<PublicSiteSettings, 'name' | 'author' | 'themeColor'>,
 ): string {
   // 站点名 / 作者取设置；设置缺失时用共享默认值，不在维护页里写死一份。
-  const name = escapeHtml(settings.name || defaultSiteSettings.site_name);
+  const rawName = settings.name || defaultSiteSettings.site_name;
   const author = escapeHtml(
     settings.author || settings.name || defaultSiteSettings.site_author,
   );
   const accent = /^#[0-9a-fA-F]{6}$/.test(settings.themeColor)
     ? settings.themeColor
     : defaultThemeColor;
+
+  const maintenanceTitle = escapeHtml(
+    t('home.maintenance.title', { name: rawName }),
+  );
+  const maintenanceHeading = escapeHtml(t('home.maintenance.heading'));
+  const maintenanceBody = escapeHtml(
+    t('home.maintenance.body', { name: rawName }),
+  );
 
   return `<!doctype html>
 <html lang="zh-CN">
@@ -246,7 +255,7 @@ export function renderMaintenancePage(
 <meta name="robots" content="noindex">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico" sizes="any">
-<title>维护中 · ${name}</title>
+<title>${maintenanceTitle}</title>
 <style>
   :root { --accent: ${accent}; }
   * { box-sizing: border-box; }
@@ -278,8 +287,8 @@ export function renderMaintenancePage(
   <main class="card">
     <div class="bar"></div>
     <p class="label">MAINTENANCE</p>
-    <h1>维护中</h1>
-    <p>${name} 正在整理中，请稍后再来。</p>
+    <h1>${maintenanceHeading}</h1>
+    <p>${maintenanceBody}</p>
     <p class="author">${author}</p>
   </main>
 </body>

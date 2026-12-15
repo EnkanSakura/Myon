@@ -12,6 +12,7 @@ import {
   bangumiFeaturedMaxCount,
   bangumiSubjectTypes,
   defaultBangumiRankTiers,
+  t,
 } from '@myon/shared';
 import {
   and,
@@ -66,10 +67,10 @@ export interface BangumiCollectionEntry {
 
 const STATUS_BY_TYPE: Record<number, BangumiStatus> = {
   1: 'wish',
-  2: 'watched',
-  3: 'watching',
-  4: 'paused',
-  5: 'paused',
+  2: 'collect',
+  3: 'do',
+  4: 'on_hold',
+  5: 'dropped',
 };
 
 /** Bangumi API 的 subject_type → 本站枚举：1 书籍 / 2 动画 / 3 音乐 / 4 游戏 / 6 三次元。 */
@@ -220,7 +221,7 @@ export function mapBangumiCollections(
     if (subjectType === 'anime' && airWeekdays) {
       const weekday = airWeekdays.get(entry.subject_id);
       nextAirAt =
-        status === 'watching' && weekday !== undefined
+        status === 'do' && weekday !== undefined
           ? nextAirAtForWeekday(weekday, now)
           : null;
     }
@@ -236,7 +237,7 @@ export function mapBangumiCollections(
       id: `bg_${entry.subject_id}`,
       subjectType,
       bangumiId: entry.subject_id,
-      title: nameCn || originalTitle || '未命名',
+      title: nameCn || originalTitle || t('home.defaults.untitled'),
       originalTitle,
       nameCn,
       status,

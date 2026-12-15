@@ -22,10 +22,11 @@
   ];
 
   var STATUS = {
-    watching: T("common.bangumi.status.watching"),
-    watched: T("common.bangumi.status.watched"),
     wish: T("common.bangumi.status.wish"),
-    paused: T("common.bangumi.status.paused")
+    collect: T("common.bangumi.status.collect"),
+    do: T("common.bangumi.status.do"),
+    on_hold: T("common.bangumi.status.on_hold"),
+    dropped: T("common.bangumi.status.dropped")
   };
   var SUBJECT_TYPE = {
     anime: T("common.bangumi.types.anime"),
@@ -998,16 +999,16 @@
     var visibleItems = state.items.filter(function (item) {
       return isTypeVisible(item.subjectType || "anime");
     });
-    var counts = { watched: 0, watching: 0, wish: 0, paused: 0 };
+    var counts = { collect: 0, do: 0, wish: 0, on_hold: 0, dropped: 0 };
     visibleItems.forEach(function (item) {
       if (counts[item.status] === undefined) counts[item.status] = 0;
       counts[item.status] += 1;
     });
-    setText("mWatched", String(counts.watched));
-    setText("mWatching", String(counts.watching));
+    setText("mWatched", String(counts.collect));
+    setText("mWatching", String(counts.do));
     setText("mWish", String(counts.wish));
-    setText("mWatchedNote", counts.watched > 0 ? T("admin.bangumi.noteWatched") : T("common.bangumi.none"));
-    setText("mWatchingNote", counts.watching > 0 ? T("admin.bangumi.noteWatching") : T("common.bangumi.none"));
+    setText("mWatchedNote", counts.collect > 0 ? T("admin.bangumi.noteWatched") : T("common.bangumi.none"));
+    setText("mWatchingNote", counts.do > 0 ? T("admin.bangumi.noteWatching") : T("common.bangumi.none"));
     setText("mWishNote", counts.wish > 0 ? T("admin.bangumi.noteWish") : T("common.bangumi.none"));
     setText("pTotal", String(visibleItems.length));
     setText("fbCount", T("admin.bangumi.shownCount", { count: visibleItems.length }));
@@ -1519,7 +1520,9 @@
         el(
           "span",
           "bg-rt-pool-score",
-          typeof item.score === "number" && isFinite(item.score) ? "★" + Number(item.score).toFixed(0) : "未评"
+          typeof item.score === "number" && isFinite(item.score)
+            ? "★" + Number(item.score).toFixed(0)
+            : T("admin.bangumi.rankingScoreUnrated")
         )
       );
       card.appendChild(meta);
@@ -1678,7 +1681,7 @@
       } else {
         var nameBtn = el("button", "bg-rt-name-btn", (tier.name || "").trim() || "—");
         nameBtn.type = "button";
-        nameBtn.setAttribute("aria-label", "编辑等级 " + tier.name);
+        nameBtn.setAttribute("aria-label", T("admin.bangumi.rankingTierEditAria", { name: tier.name }));
         nameBtn.addEventListener("click", function () {
           if (state.rankPreview) return;
           state.rankEditingTierId = tier.id;
@@ -1690,7 +1693,7 @@
       var ops = el("div", "bg-rt-ops");
       var dragBtn = el("button", "bg-rt-op bg-rt-op--drag", "⋮⋮");
       dragBtn.type = "button";
-      dragBtn.setAttribute("aria-label", "拖动调整等级 " + tier.name + " 的顺序");
+      dragBtn.setAttribute("aria-label", T("admin.bangumi.rankingTierDragAria", { name: tier.name }));
       dragBtn.disabled = tiers.length <= 1;
       dragBtn.addEventListener("pointerdown", function (event) {
         startRankTierReorder(event, tierIdx, tier);
@@ -1699,14 +1702,14 @@
 
       var insBtn = el("button", "bg-rt-op", "＋");
       insBtn.type = "button";
-      insBtn.setAttribute("aria-label", "在 " + tier.name + " 下方插入等级");
+      insBtn.setAttribute("aria-label", T("admin.bangumi.rankingTierInsertAria", { name: tier.name }));
       insBtn.disabled = tiers.length >= tierMax;
       insBtn.addEventListener("click", function () { insertRankTierAfter(tierIdx); });
       ops.appendChild(insBtn);
 
       var delBtn = el("button", "bg-rt-op", "×");
       delBtn.type = "button";
-      delBtn.setAttribute("aria-label", "删除等级 " + tier.name);
+      delBtn.setAttribute("aria-label", T("admin.bangumi.rankingTierDeleteAria", { name: tier.name }));
       delBtn.disabled = tiers.length <= tierMin;
       delBtn.addEventListener("click", function () { deleteRankTier(tier.id); });
       ops.appendChild(delBtn);
@@ -1773,13 +1776,18 @@
     if (rankTierAddBtn) rankTierAddBtn.disabled = tiers.length >= tierMax;
     if (rankBoardSummary) {
       rankBoardSummary.textContent =
-        typeLabel(cat) +
-        " · " +
-        tiers.length +
-        " 档 · " +
-        totalRanked +
-        " 部入榜" +
-        (boundaryTotal > 0 ? "（含 " + boundaryTotal + " 骑线）" : "");
+        boundaryTotal > 0
+          ? T("admin.bangumi.rankingBoardSummaryBoundary", {
+              type: typeLabel(cat),
+              tiers: tiers.length,
+              ranked: totalRanked,
+              boundary: boundaryTotal
+            })
+          : T("admin.bangumi.rankingBoardSummary", {
+              type: typeLabel(cat),
+              tiers: tiers.length,
+              ranked: totalRanked
+            });
     }
 
     // 渲染底部未入榜作品池
@@ -2421,7 +2429,9 @@
       }
       if (paneRankingEl) paneRankingEl.classList.toggle("is-preview", state.rankPreview);
       rankPreviewBtn.setAttribute("aria-pressed", state.rankPreview ? "true" : "false");
-      rankPreviewBtn.textContent = state.rankPreview ? "退出预览" : "纯净预览";
+      rankPreviewBtn.textContent = state.rankPreview
+        ? T("admin.bangumi.rankingPreviewExit")
+        : T("admin.bangumi.rankingPreviewEnter");
       renderRankingPane();
     });
   }
@@ -2465,7 +2475,9 @@
     rankPoolCollapseBtn.addEventListener("click", function () {
       state.rankPoolCollapsed = !state.rankPoolCollapsed;
       rankPoolDock.classList.toggle("is-collapsed", state.rankPoolCollapsed);
-      rankPoolCollapseBtn.textContent = state.rankPoolCollapsed ? "展开" : "收起";
+      rankPoolCollapseBtn.textContent = state.rankPoolCollapsed
+        ? T("admin.bangumi.rankingPoolExpand")
+        : T("admin.bangumi.rankingPoolCollapse");
       rankPoolCollapseBtn.setAttribute("aria-expanded", state.rankPoolCollapsed ? "false" : "true");
     });
   }

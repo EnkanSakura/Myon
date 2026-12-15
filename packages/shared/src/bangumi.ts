@@ -20,7 +20,14 @@ export const bangumiSubjectTypeLabels: Record<BangumiSubjectType, string> = {
   real: bangumiMessages.types.real,
 };
 
-export type BangumiStatus = 'watching' | 'watched' | 'wish' | 'paused';
+export const bangumiStatuses = [
+  'wish',
+  'collect',
+  'do',
+  'on_hold',
+  'dropped',
+] as const;
+export type BangumiStatus = (typeof bangumiStatuses)[number];
 
 export interface BangumiShow {
   id: string;

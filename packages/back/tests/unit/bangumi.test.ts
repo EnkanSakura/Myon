@@ -53,7 +53,7 @@ describe('mapBangumiCollections', () => {
       title: '葬送的芙莉莲 第二季',
       originalTitle: 'Sousou no Frieren 2nd Season',
       nameCn: '葬送的芙莉莲 第二季',
-      status: 'watching',
+      status: 'do',
       totalEps: 12,
       watchedEps: 7,
       score: 9,
@@ -167,9 +167,26 @@ describe('mapBangumiCollections', () => {
     ]);
 
     expect(rows[0]?.title).toBe('Mushishi');
-    expect(rows[0]?.status).toBe('watched');
+    expect(rows[0]?.status).toBe('collect');
     expect(rows[0]?.totalEps).toBe(0);
     expect(rows[0]?.score).toBeNull();
+  });
+
+  it('maps all five bangumi collection types to distinct statuses', () => {
+    const rows = mapBangumiCollections([
+      { subject_id: 1, type: 1 },
+      { subject_id: 2, type: 2 },
+      { subject_id: 3, type: 3 },
+      { subject_id: 4, type: 4 },
+      { subject_id: 5, type: 5 },
+    ]);
+    expect(rows.map((row) => row.status)).toEqual([
+      'wish',
+      'collect',
+      'do',
+      'on_hold',
+      'dropped',
+    ]);
   });
 
   it('maps unknown collection types to wish', () => {

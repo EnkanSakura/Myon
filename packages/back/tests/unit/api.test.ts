@@ -398,7 +398,7 @@ describe('content categories', () => {
           '某出版社',
           null,
           '2026-10-01T00:00:00.000Z',
-          'watching',
+          'do',
           10,
           2,
           null,
@@ -448,7 +448,7 @@ describe('content categories', () => {
           game: { total: 0, watching: 0 },
           real: { total: 0, watching: 0 },
         },
-        byStatus: { watching: 0, watched: 0, wish: 0, paused: 0 },
+        byStatus: { wish: 0, collect: 0, do: 0, on_hold: 0, dropped: 0 },
       },
       media: { total: 0 },
       tools: { total: 0, enabled: 0 },
@@ -459,10 +459,11 @@ describe('content categories', () => {
   it('aggregates bangumi stats across every subject type and status', async () => {
     const statsEnv = createEnv('test', undefined, {
       bangumiGroups: [
-        ['anime', 'watching', 2],
-        ['anime', 'watched', 1],
-        ['book', 'watching', 1],
-        ['music', 'paused', 1],
+        ['anime', 'do', 2],
+        ['anime', 'collect', 1],
+        ['book', 'do', 1],
+        ['music', 'on_hold', 1],
+        ['game', 'dropped', 1],
       ],
     });
     const res = await app.request('/api/v1/stats', {}, statsEnv);
@@ -476,18 +477,19 @@ describe('content categories', () => {
         byStatus: Record<string, number>;
       };
     };
-    expect(body.bangumi.total).toBe(5);
+    expect(body.bangumi.total).toBe(6);
     expect(body.bangumi.watching).toBe(3);
     expect(body.bangumi.byType.anime).toEqual({ total: 3, watching: 2 });
     expect(body.bangumi.byType.book).toEqual({ total: 1, watching: 1 });
     expect(body.bangumi.byType.music).toEqual({ total: 1, watching: 0 });
-    expect(body.bangumi.byType.game).toEqual({ total: 0, watching: 0 });
+    expect(body.bangumi.byType.game).toEqual({ total: 1, watching: 0 });
     expect(body.bangumi.byType.real).toEqual({ total: 0, watching: 0 });
     expect(body.bangumi.byStatus).toEqual({
-      watching: 3,
-      watched: 1,
       wish: 0,
-      paused: 1,
+      collect: 1,
+      do: 3,
+      on_hold: 1,
+      dropped: 1,
     });
   });
 });

@@ -87,7 +87,9 @@ export const bangumiShows = sqliteTable('bangumi_shows', {
   studio: text('studio'),
   /** 条目详情（infobox）上次同步时间（ISO）。 */
   metaSyncedAt: text('meta_synced_at'),
-  status: text('status', { enum: ['watching', 'watched', 'wish', 'paused'] })
+  status: text('status', {
+    enum: ['wish', 'collect', 'do', 'on_hold', 'dropped'],
+  })
     .notNull()
     .default('wish'),
   totalEps: integer('total_eps').notNull().default(0),

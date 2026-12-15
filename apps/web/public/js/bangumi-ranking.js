@@ -6,6 +6,10 @@
      首页 .p5 与前台 /bangumi?view=ranking 共用，不依赖其他脚本。
      ========================================================================== */
 
+  function T(key) {
+    return window.MyonI18n ? window.MyonI18n.t(key) : "";
+  }
+
   function each(list, fn) {
     Array.prototype.forEach.call(list, fn);
   }
@@ -126,16 +130,16 @@
   function openDetailDialog(board, triggerItem, detail) {
     var dlg = ensureDialog();
     var labels = {
-      dialog: board.getAttribute("data-lbl-dialog") || "作品详情",
-      close: board.getAttribute("data-lbl-close") || "关闭",
-      hint: board.getAttribute("data-lbl-hint") || "ESC 关闭",
-      noCover: board.getAttribute("data-lbl-nocover") || "无封面",
-      original: board.getAttribute("data-lbl-original") || "作品名",
-      cn: board.getAttribute("data-lbl-cn") || "中文名",
-      aliases: board.getAttribute("data-lbl-aliases") || "别名",
-      author: board.getAttribute("data-lbl-author") || "作者",
-      publisher: board.getAttribute("data-lbl-publisher") || "出版社",
-      studio: board.getAttribute("data-lbl-studio") || "动画制作公司"
+      dialog: board.getAttribute("data-lbl-dialog") || T("site.bangumi.rankingDetailAria"),
+      close: board.getAttribute("data-lbl-close") || T("site.bangumi.rankingDetailCloseAria"),
+      hint: board.getAttribute("data-lbl-hint") || T("site.bangumi.rankingDetailHint"),
+      noCover: board.getAttribute("data-lbl-nocover") || T("common.media.noCover"),
+      original: board.getAttribute("data-lbl-original") || T("site.bangumi.rankingFieldOriginal"),
+      cn: board.getAttribute("data-lbl-cn") || T("site.bangumi.rankingFieldCn"),
+      aliases: board.getAttribute("data-lbl-aliases") || T("site.bangumi.rankingFieldAliases"),
+      author: board.getAttribute("data-lbl-author") || T("site.bangumi.rankingFieldAuthor"),
+      publisher: board.getAttribute("data-lbl-publisher") || T("site.bangumi.rankingFieldPublisher"),
+      studio: board.getAttribute("data-lbl-studio") || T("site.bangumi.rankingFieldStudio")
     };
 
     dlg.setAttribute("aria-label", labels.dialog);

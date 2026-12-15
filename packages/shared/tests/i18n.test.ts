@@ -76,5 +76,14 @@ describe('i18n', () => {
     expect(defaultSiteSettings.site_description).toBe(
       messages.home.defaults.siteDescription,
     );
+    expect(messages.common.bangumi.status).toEqual({
+      wish: '想看',
+      collect: '看过',
+      do: '在看',
+      on_hold: '搁置',
+      dropped: '抛弃',
+    });
+    expect(t('home.maintenance.title', { name: 'Myon' })).toBe('维护中 · Myon');
+    expect(t('home.defaults.untitled')).toBe('未命名');
   });
 });

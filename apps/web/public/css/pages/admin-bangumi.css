@@ -21,7 +21,7 @@
 
 .mini-frame{position:relative;width:56px;aspect-ratio:3/4;border:2px solid var(--pp-62);
   box-shadow:3px 3px 0 var(--ppk-deep);overflow:hidden;background:var(--panel-2)}
-.wrow[data-status="watched"] .mini-frame{border-color:var(--ppk-soft)}
+.wrow[data-status="collect"] .mini-frame{border-color:var(--ppk-soft)}
 .mini-frame img{width:100%;height:100%;object-fit:cover}
 .mini-empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:2px;
   z-index:1;font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--pp-62)}
@@ -33,12 +33,12 @@
   letter-spacing:.08em;color:var(--ppk-soft);border:2px solid color-mix(in srgb, var(--pink) 45%, transparent);padding:0 6px 1px;line-height:1.6;white-space:nowrap}
 .w-state .sq{background:var(--ppk)}
 .w-bgm{font-family:var(--mono);font-size:11px;letter-spacing:.04em;color:var(--pp-55);white-space:nowrap}
-.wrow[data-status="watched"] .w-state{background:var(--ppk);color:var(--ink);border-color:var(--ink)}
-.wrow[data-status="watched"] .w-state .sq{background:var(--ink)}
-.wrow[data-status="watched"] .w-title{color:var(--pp-80)}
-.wrow[data-status="paused"] .w-state{color:var(--pp-62);border-color:var(--pp-55)}
-.wrow[data-status="paused"] .w-state .sq{background:var(--pp-off)}
-.wrow[data-status="paused"] .w-title{color:var(--pp-70)}
+.wrow[data-status="collect"] .w-state{background:var(--ppk);color:var(--ink);border-color:var(--ink)}
+.wrow[data-status="collect"] .w-state .sq{background:var(--ink)}
+.wrow[data-status="collect"] .w-title{color:var(--pp-80)}
+.wrow[data-status="on_hold"] .w-state,.wrow[data-status="dropped"] .w-state{color:var(--pp-62);border-color:var(--pp-55)}
+.wrow[data-status="on_hold"] .w-state .sq,.wrow[data-status="dropped"] .w-state .sq{background:var(--pp-off)}
+.wrow[data-status="on_hold"] .w-title,.wrow[data-status="dropped"] .w-title{color:var(--pp-70)}
 .wrow[data-status="wish"] .w-state{color:var(--pp-62);border-color:var(--pp-55)}
 .wrow[data-status="wish"] .w-state .sq{background:transparent;border:2px solid var(--pp-55)}
 

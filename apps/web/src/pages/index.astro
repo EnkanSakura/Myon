@@ -198,7 +198,7 @@ const galleryOtherCount = galleryCategories
 
 // 第 5 页：动画在追。nextAirAt 只有同步数据带回来时才显示放送信息，不自行推算。
 const animeShows = (bangumiData?.items ?? []).filter(
-  (item) => item.status === 'watching',
+  (item) => item.status === 'do',
 );
 const animeWatchingCount =
   siteStats?.bangumi.byType.anime.watching ?? animeShows.length;

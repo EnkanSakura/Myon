@@ -68,9 +68,9 @@ INSERT OR REPLACE INTO gallery_items (id, no, name, category, era, note, media_k
   ('d_031', 'D-031', '江户风俗 · 册页', '纸品', '江户', '', 'gallery/k6-print.jpg', NULL, 1, 9, '2025-12-12T00:00:00.000Z');
 
 INSERT OR REPLACE INTO bangumi_shows (id, bangumi_id, title, status, total_eps, watched_eps, score, next_air_at, cover_key, updated_at) VALUES
-  ('bg_frieren_s2', 400602, '葬送的芙莉莲 第二季', 'watching', 12, 7, 9, '2026-10-23T15:00:00.000Z', 'gallery/k7-demon.jpg', '2026-10-20T19:02:00.000Z'),
-  ('bg_dandadan_s2', 463733, '胆大党 第二季', 'watching', 12, 3, 8, '2026-10-20T17:00:00.000Z', 'gallery/m7-laugh.jpg', '2026-10-20T19:02:00.000Z'),
-  ('bg_mushishi', 1050, '虫师', 'watching', 26, 12, 9, NULL, 'gallery/k6-print.jpg', '2026-10-20T19:02:00.000Z');
+  ('bg_frieren_s2', 400602, '葬送的芙莉莲 第二季', 'do', 12, 7, 9, '2026-10-23T15:00:00.000Z', 'gallery/k7-demon.jpg', '2026-10-20T19:02:00.000Z'),
+  ('bg_dandadan_s2', 463733, '胆大党 第二季', 'do', 12, 3, 8, '2026-10-20T17:00:00.000Z', 'gallery/m7-laugh.jpg', '2026-10-20T19:02:00.000Z'),
+  ('bg_mushishi', 1050, '虫师', 'do', 26, 12, 9, NULL, 'gallery/k6-print.jpg', '2026-10-20T19:02:00.000Z');
 
 -- 工具表与 migration 0021 保持一致：旧站（Rin）移植的三个工具。
 -- 本地把漫画下载（comic-downloader）也设为启用，供 e2e 与本地调试；生产迁移里它是停用的。

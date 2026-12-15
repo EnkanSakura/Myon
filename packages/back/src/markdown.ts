@@ -1,7 +1,9 @@
 import {
   defaultMediaImageSize,
+  getMessages,
   mediaImageQuality,
   type TocEntry,
+  t,
 } from '@myon/shared';
 import katex from 'katex';
 import { marked } from 'marked';
@@ -90,13 +92,8 @@ const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
 
 export type { TocEntry };
 
-const ALERT_LABELS: Record<string, string> = {
-  NOTE: '注意',
-  TIP: '提示',
-  IMPORTANT: '重要',
-  WARNING: '警告',
-  CAUTION: '谨慎',
-};
+const ALERT_LABELS: Record<string, string> =
+  getMessages().common.markdown.alerts;
 
 /**
  * 扩展语法的占位标记：先用私有区字符代替，sanitize 之后再换成真正的组件 HTML。
@@ -536,7 +533,7 @@ function sanitizeInline(markdown: string): string {
 
 function renderAlert(alert: AlertBlock): string {
   const body = renderBody(alert.markdown);
-  const label = ALERT_LABELS[alert.type] ?? '注意';
+  const label = ALERT_LABELS[alert.type] ?? ALERT_LABELS.NOTE;
   return [
     `<div class="alert alert--${alert.type.toLowerCase()}">`,
     `<div class="alert-head"><span class="alert-kind">${alert.type}</span><span class="alert-label">${label}</span></div>`,
@@ -572,7 +569,7 @@ function renderGithubCard(repo: string): string {
     '<span class="repo-card-stat"><span aria-hidden="true">★</span><b data-repo-stat="stars">—</b></span>',
     '<span class="repo-card-stat"><span aria-hidden="true">⑂</span><b data-repo-stat="forks">—</b></span>',
     '</span>',
-    '<span class="repo-card-go">打开 →</span>',
+    `<span class="repo-card-go">${escapeHtml(t('common.actions.openArrow'))}</span>`,
     '</a>',
   ].join('');
 }
@@ -591,7 +588,7 @@ function renderSiteCard(href: string): string {
     '<span class="site-card-globe" data-link-globe>↗</span>',
     '</span>',
     '<span class="site-card-main">',
-    `<span class="site-card-top"><span class="site-card-site" data-link-site>${escapeHtml(host)}</span><span class="site-card-go">打开 →</span></span>`,
+    `<span class="site-card-top"><span class="site-card-site" data-link-site>${escapeHtml(host)}</span><span class="site-card-go">${escapeHtml(t('common.actions.openArrow'))}</span></span>`,
     `<b class="site-card-title" data-link-title>${escapeHtml(href)}</b>`,
     '<span class="site-card-desc" data-link-desc hidden></span>',
     `<span class="site-card-domain" data-link-domain>${escapeHtml(host)}</span>`,
@@ -639,7 +636,7 @@ function resolveTokens(html: string, store: MarkdownStore): string {
       (_match, index: string) => {
         const inner = store.spoilers[Number(index)];
         if (inner === undefined) return '';
-        return `<span class="spoiler" tabindex="0" role="button" aria-label="剧透内容，悬停或点击展开">${sanitizeInline(inner)}</span>`;
+        return `<span class="spoiler" tabindex="0" role="button" aria-label="${escapeHtml(t('common.markdown.spoilerAria'))}">${sanitizeInline(inner)}</span>`;
       },
     );
   }

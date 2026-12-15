@@ -266,7 +266,7 @@ const initialVisibleTypes = visibleBangumiSubjectTypes(initialCategories);
           <p class="bg-pane-desc">{t('admin.bangumi.rankingDesc')}</p>
         </div>
         <div class="bg-pane-acts">
-          <button class="w-btn" type="button" id="rankPreviewBtn" aria-pressed="false">纯净预览</button>
+          <button class="w-btn" type="button" id="rankPreviewBtn" aria-pressed="false">{t('admin.bangumi.rankingPreviewEnter')}</button>
           <span class="bg-state-pill" id="rankState" aria-live="polite">{t('admin.bangumi.stateClean')}</span>
           <button class="btn btn--pink" type="button" id="rankSaveBtn">{t('common.actions.save')}</button>
         </div>
@@ -292,7 +292,7 @@ const initialVisibleTypes = visibleBangumiSubjectTypes(initialCategories);
       <section class="bg-rt-board-wrap" aria-label={t('admin.bangumi.rankingBoardTitle')}>
         <div class="bg-rt-board" id="rankBoard"></div>
         <div class="bg-rt-add-row">
-          <button class="bg-rt-add-btn" type="button" id="rankTierAddBtn">＋ {t('admin.bangumi.rankingTierAdd')}等级</button>
+          <button class="bg-rt-add-btn" type="button" id="rankTierAddBtn">{t('admin.bangumi.rankingTierAdd')}</button>
         </div>
       </section>
 
@@ -302,25 +302,27 @@ const initialVisibleTypes = visibleBangumiSubjectTypes(initialCategories);
           id="rankPoolResizer"
           role="separator"
           aria-orientation="horizontal"
-          aria-label="调整作品池高度"
+          aria-label={t('admin.bangumi.rankingPoolResizeAria')}
         ></div>
         <div class="bg-rt-pool-head">
           <div class="bg-rt-pool-head-l">
             <h3 class="bg-panel-title" id="rankPoolHeading">{t('admin.bangumi.rankingPoolTitle', { count: 0 })}</h3>
-            <span class="bg-rt-pool-drop-msg" id="rankPoolDropMsg">松手退回作品池</span>
+            <span class="bg-rt-pool-drop-msg" id="rankPoolDropMsg">{t('admin.bangumi.rankingPoolDropHint')}</span>
           </div>
           <div class="bg-rt-pool-filters">
-            <div class="bg-rt-status-group" id="rankStatusFilters" role="group" aria-label="按观看状态筛选">
+            <div class="bg-rt-status-group" id="rankStatusFilters" role="group" aria-label={t('admin.bangumi.rankingFilterStatusAria')}>
               <button class="bg-rt-chip is-on" type="button" data-rank-status="all" aria-pressed="true">{t('common.actions.all')}</button>
-              <button class="bg-rt-chip" type="button" data-rank-status="watched" aria-pressed="false">{t('common.bangumi.status.watched')}</button>
-              <button class="bg-rt-chip" type="button" data-rank-status="watching" aria-pressed="false">{t('common.bangumi.status.watching')}</button>
+              <button class="bg-rt-chip" type="button" data-rank-status="collect" aria-pressed="false">{t('common.bangumi.status.collect')}</button>
+              <button class="bg-rt-chip" type="button" data-rank-status="do" aria-pressed="false">{t('common.bangumi.status.do')}</button>
               <button class="bg-rt-chip" type="button" data-rank-status="wish" aria-pressed="false">{t('common.bangumi.status.wish')}</button>
+              <button class="bg-rt-chip" type="button" data-rank-status="on_hold" aria-pressed="false">{t('common.bangumi.status.on_hold')}</button>
+              <button class="bg-rt-chip" type="button" data-rank-status="dropped" aria-pressed="false">{t('common.bangumi.status.dropped')}</button>
             </div>
-            <select class="bg-rt-select" id="rankScoreFilter" aria-label="按评分筛选">
-              <option value="all">全部评分</option>
-              <option value="9">9 分及以上</option>
-              <option value="8">8 分及以上</option>
-              <option value="sort-desc">按评分从高到低</option>
+            <select class="bg-rt-select" id="rankScoreFilter" aria-label={t('admin.bangumi.rankingFilterScoreAria')}>
+              <option value="all">{t('admin.bangumi.rankingScoreAll')}</option>
+              <option value="9">{t('admin.bangumi.rankingScore9Plus')}</option>
+              <option value="8">{t('admin.bangumi.rankingScore8Plus')}</option>
+              <option value="sort-desc">{t('admin.bangumi.rankingScoreSortDesc')}</option>
             </select>
             <input
               class="bg-search bg-rt-search"
@@ -329,7 +331,7 @@ const initialVisibleTypes = visibleBangumiSubjectTypes(initialCategories);
               placeholder={t('admin.bangumi.rankingSearch')}
               aria-label={t('admin.bangumi.rankingSearch')}
             />
-            <button class="bg-mini-btn" type="button" id="rankPoolCollapseBtn" aria-expanded="true">收起池</button>
+            <button class="bg-mini-btn" type="button" id="rankPoolCollapseBtn" aria-expanded="true">{t('admin.bangumi.rankingPoolCollapse')}</button>
           </div>
         </div>
         <div class="bg-rt-pool-wrap" id="rankPoolWrap">
@@ -340,8 +342,8 @@ const initialVisibleTypes = visibleBangumiSubjectTypes(initialCategories);
 
   </div>
 
-<div class="bg-rt-popover" id="rankPickPopover" role="toolbar" aria-label="作品快捷操作" hidden>
-  <span class="bg-rt-popover-hint" id="rankPickHint" hidden>点击目标行或分界线放入</span>
+<div class="bg-rt-popover" id="rankPickPopover" role="toolbar" aria-label={t('admin.bangumi.rankingQuickActionsAria')} hidden>
+  <span class="bg-rt-popover-hint" id="rankPickHint" hidden>{t('admin.bangumi.rankingPickHint')}</span>
   <button class="bg-mini-btn" type="button" id="rankPickLeft" aria-label={t('admin.bangumi.rankingMoveLeft')}>←</button>
   <button class="bg-mini-btn" type="button" id="rankPickRight" aria-label={t('admin.bangumi.rankingMoveRight')}>→</button>
   <button class="bg-mini-btn" type="button" id="rankPickRemove" aria-label={t('admin.bangumi.rankingRemove')}>↓</button>

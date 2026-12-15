@@ -67,7 +67,7 @@
   "bangumi": {
     "records": "作品记录",
     "overview": "总览",
-    "featured": "作品严选",
+    "featured": "严选作品",
     "ranking": "个人野榜",
     "none": "暂无",
     "unrated": "未评分",
@@ -80,10 +80,11 @@
       "real": "三次元"
     },
     "status": {
-      "watching": "进行中",
-      "watched": "已完成",
       "wish": "想看",
-      "paused": "暂缓"
+      "collect": "看过",
+      "do": "在看",
+      "on_hold": "搁置",
+      "dropped": "抛弃"
     },
     "progress": {
       "bookWithTotal": "第 {watched} 卷 / 共 {total} 卷",
