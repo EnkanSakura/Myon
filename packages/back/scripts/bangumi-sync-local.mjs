@@ -7,10 +7,10 @@
  *   node:http 发 CONNECT 建隧道 → node:tls 包装 socket 发 HTTPS 请求。
  *
  * 用法：
- *   pnpm bangumi:sync:local                 # 走默认代理，拉取并写本地 D1
- *   pnpm bangumi:sync:local --dry-run       # 只拉取并打印映射/ SQL，不写库
+ *   pnpm bangumi:sync:local                 # 走默认代理，拉取收藏与详情并写本地 D1
+ *   pnpm bangumi:sync:local --dry-run       # 只拉取并打印映射 / SQL，不写库
  *   pnpm bangumi:sync:local --self-test     # 内置 fixture 跑映射断言，不联网
- *   pnpm bangumi:sync:local --limit 100     # 最多拉取 100 条（默认 500）
+ *   pnpm bangumi:sync:local --limit 100     # 最多拉取 100 条（默认 1000）
  *
  * 凭据：环境变量 BANGUMI_ACCESS_TOKEN / BANGUMI_USERNAME 优先，
  *       否则读 apps/web/.dev.vars（该文件已被 git 忽略）。
@@ -41,6 +41,9 @@ const DEFAULT_PROXY = 'http://127.0.0.1:7890';
 const USER_AGENT = 'myon-blog/1.0 (https://myon.top)';
 const CONNECT_TIMEOUT_MS = 15000;
 const REQUEST_TIMEOUT_MS = 20000;
+const META_ENRICH_CONCURRENCY = 3;
+const RATE_LIMIT_RETRY_MS = 1500;
+const RATE_LIMIT_MAX_RETRIES = 2;
 
 /** Bangumi 收藏类型 → 本站状态（与 packages/back/src/bangumi.ts 保持一致）。 */
 const STATUS_BY_TYPE = {
@@ -64,7 +67,7 @@ function printUsage() {
 选项：
   --dry-run     只拉取并打印映射结果 / SQL，不写本地 D1
   --self-test   用内置 fixture 跑映射与 SQL 断言，不联网、不读写 D1
-  --limit N     最多拉取 N 条（1–500，默认 500）
+  --limit N     最多拉取 N 条（1–1000，默认 1000）
   -h, --help    显示本帮助
 
 凭据（二选一）：
@@ -344,9 +347,17 @@ function requestOnTlsSocket(socket, requestPath, token) {
   });
 }
 
-async function requestJson(requestPath, token, proxy) {
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function requestApi(requestPath, token, proxy) {
   const socket = proxy ? await openProxyTunnel(proxy) : await openDirectTls();
-  const response = await requestOnTlsSocket(socket, requestPath, token);
+  return requestOnTlsSocket(socket, requestPath, token);
+}
+
+async function requestJson(requestPath, token, proxy) {
+  const response = await requestApi(requestPath, token, proxy);
   if (response.status !== 200) {
     const detail = response.body.replace(/\s+/g, ' ').slice(0, 300);
     throw new Error(
@@ -358,6 +369,50 @@ async function requestJson(requestPath, token, proxy) {
   } catch {
     throw new Error('api.bgm.tv 返回的不是合法 JSON');
   }
+}
+
+async function fetchSubjectDetail(bangumiId, token, proxy) {
+  try {
+    const response = await requestApi(
+      `/v0/subjects/${bangumiId}`,
+      token,
+      proxy,
+    );
+    if (response.status === 404) return { kind: 'not_found' };
+    if (response.status === 429) return { kind: 'rate_limited' };
+    if (response.status !== 200) return { kind: 'failed' };
+    return { kind: 'ok', detail: JSON.parse(response.body) };
+  } catch {
+    return { kind: 'failed' };
+  }
+}
+
+async function fetchSubjectPersons(bangumiId, token, proxy) {
+  try {
+    const response = await requestApi(
+      `/v0/subjects/${bangumiId}/persons`,
+      token,
+      proxy,
+    );
+    if (response.status === 404) return { kind: 'not_found' };
+    if (response.status === 429) return { kind: 'rate_limited' };
+    if (response.status !== 200) return { kind: 'failed' };
+    const payload = JSON.parse(response.body);
+    return { kind: 'ok', persons: Array.isArray(payload) ? payload : [] };
+  } catch {
+    return { kind: 'failed' };
+  }
+}
+
+async function fetchWithRateLimitRetry(fn) {
+  for (let attempt = 0; attempt <= RATE_LIMIT_MAX_RETRIES; attempt += 1) {
+    const result = await fn();
+    if (result.kind !== 'rate_limited' || attempt === RATE_LIMIT_MAX_RETRIES) {
+      return result;
+    }
+    await sleep(RATE_LIMIT_RETRY_MS * (attempt + 1));
+  }
+  return { kind: 'rate_limited' };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -393,6 +448,14 @@ const SUBJECT_TYPE_BY_ID = {
   6: 'real',
 };
 
+const AUTHOR_KEYS_BY_TYPE = {
+  book: ['作者', '原作', '作画', '脚本', '插图'],
+  anime: ['原作', '作者', '导演', '监督'],
+  music: ['艺术家', '作曲', '编曲', '作词', '演唱', '演奏'],
+  game: ['开发', '发行', '剧本', '原画', '作者'],
+  real: ['导演', '编剧', '原作', '主演', '作者'],
+};
+
 /** 与 packages/back/src/bangumi.ts 的 mapBangumiCollections 保持一致。 */
 function mapCollections(entries) {
   const rows = [];
@@ -412,11 +475,26 @@ function mapCollections(entries) {
         ? entry.vol_status
         : entry.ep_status;
     const watched = typeof progress === 'number' ? Math.max(0, progress) : 0;
+    const originalTitle =
+      typeof subject.name === 'string' && subject.name.trim() !== ''
+        ? subject.name.trim().slice(0, 200)
+        : null;
+    const nameCn =
+      typeof subject.name_cn === 'string' && subject.name_cn.trim() !== ''
+        ? subject.name_cn.trim().slice(0, 200)
+        : null;
     rows.push({
       id: `bg_${entry.subject_id}`,
       subjectType,
       bangumiId: entry.subject_id,
-      title: (subject.name_cn || subject.name || '未命名').slice(0, 200),
+      title: nameCn || originalTitle || '未命名',
+      originalTitle,
+      nameCn,
+      aliases: null,
+      author: null,
+      publisher: null,
+      studio: null,
+      metaSyncedAt: null,
       status: STATUS_BY_TYPE[entry.type ?? 0] ?? 'wish',
       totalEps,
       watchedEps: totalEps > 0 ? Math.min(watched, totalEps) : watched,
@@ -439,8 +517,219 @@ function mapCollections(entries) {
   return rows;
 }
 
+/** 提取单个 infobox 项的所有非空字符串值（与 packages/back/src/bangumi.ts 一致）。 */
+function extractInfoboxValues(item) {
+  if (typeof item?.value === 'string') {
+    const trimmed = item.value.trim();
+    return trimmed ? [trimmed] : [];
+  }
+  if (!Array.isArray(item?.value)) return [];
+  const out = [];
+  for (const entry of item.value) {
+    if (entry && typeof entry.v === 'string') {
+      const trimmed = entry.v.trim();
+      if (trimmed) out.push(trimmed);
+    }
+  }
+  return out;
+}
+
+/** 按候选 key 优先级从 infobox 中提取字段并拼接为紧凑文本。 */
+function pickInfoboxField(byKey, keys, maxLength = 240) {
+  for (const key of keys) {
+    const values = byKey.get(key);
+    if (!values || values.length === 0) continue;
+    const unique = [...new Set(values)];
+    if (unique.length > 0) return unique.join(' / ').slice(0, maxLength);
+  }
+  return null;
+}
+
+/** 从 /v0/subjects/{id}/persons 提取 relation === "动画制作" 的制作公司名。 */
+function parseSubjectStudio(persons) {
+  const studios = [];
+  const seen = new Set();
+  for (const person of persons ?? []) {
+    if (typeof person?.relation !== 'string') continue;
+    if (person.relation.trim() !== '动画制作') continue;
+    const name = typeof person.name === 'string' ? person.name.trim() : '';
+    if (!name) continue;
+    const lower = name.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    studios.push(name);
+  }
+  return studios.length > 0 ? studios.join(' / ').slice(0, 240) : null;
+}
+
+/**
+ * 从 /v0/subjects/{id}（与动画的 /v0/subjects/{id}/persons）解析元数据；
+ * 与 packages/back/src/bangumi.ts 的 parseBangumiSubjectMetadata 保持一致。
+ */
+function parseSubjectMetadata(detail, subjectType, persons = []) {
+  const originalTitle =
+    typeof detail?.name === 'string' && detail.name.trim() !== ''
+      ? detail.name.trim().slice(0, 200)
+      : null;
+  const nameCn =
+    typeof detail?.name_cn === 'string' && detail.name_cn.trim() !== ''
+      ? detail.name_cn.trim().slice(0, 200)
+      : null;
+
+  const byKey = new Map();
+  for (const item of detail?.infobox ?? []) {
+    const key = typeof item?.key === 'string' ? item.key.trim() : '';
+    if (!key) continue;
+    const values = extractInfoboxValues(item);
+    if (values.length === 0) continue;
+    const existing = byKey.get(key);
+    if (existing) existing.push(...values);
+    else byKey.set(key, [...values]);
+  }
+
+  const excludedTitles = new Set(
+    [originalTitle, nameCn].filter(Boolean).map((v) => v.toLowerCase()),
+  );
+  const aliasSet = new Set();
+  const aliases = [];
+  for (const raw of byKey.get('别名') ?? []) {
+    const cleaned = raw.trim().slice(0, 120);
+    if (!cleaned) continue;
+    const lower = cleaned.toLowerCase();
+    if (excludedTitles.has(lower) || aliasSet.has(lower)) continue;
+    aliasSet.add(lower);
+    aliases.push(cleaned);
+    if (aliases.length >= 20) break;
+  }
+
+  const authorKeys =
+    AUTHOR_KEYS_BY_TYPE[subjectType] ?? AUTHOR_KEYS_BY_TYPE.anime;
+  let author = pickInfoboxField(byKey, authorKeys);
+  if (subjectType === 'book' && !byKey.has('作者')) {
+    const combined = [
+      ...(byKey.get('原作') ?? []),
+      ...(byKey.get('作画') ?? []),
+    ];
+    if (combined.length > 0) {
+      author = [...new Set(combined)].join(' / ').slice(0, 240);
+    }
+  }
+
+  const publisher =
+    subjectType === 'book'
+      ? pickInfoboxField(byKey, ['出版社', '连载杂志'])
+      : null;
+  const studio = subjectType === 'anime' ? parseSubjectStudio(persons) : null;
+
+  return {
+    originalTitle,
+    nameCn,
+    aliases,
+    author,
+    publisher,
+    studio,
+  };
+}
+
+/**
+ * 分批补全条目详情（/v0/subjects/{id}）与动画制作公司（/v0/subjects/{id}/persons）。
+ * 遇 429 先退避重试；仍限流时提前结束详情拉取，已补全条目正常写入，未拉取条目保留库中原值。
+ */
+async function enrichRowsMetadata(rows, { token, proxy }) {
+  let enriched = 0;
+  let failed = 0;
+  let animePersonsFetched = 0;
+  let rateLimited = false;
+
+  for (let i = 0; i < rows.length; i += META_ENRICH_CONCURRENCY) {
+    if (rateLimited) break;
+    const slice = rows.slice(i, i + META_ENRICH_CONCURRENCY);
+    const results = await Promise.all(
+      slice.map(async (row) => {
+        if (!Number.isFinite(row.bangumiId)) {
+          return { row, detailRes: null, personsRes: null };
+        }
+        const isAnime = row.subjectType === 'anime';
+        const [detailRes, personsRes] = await Promise.all([
+          fetchWithRateLimitRetry(() =>
+            fetchSubjectDetail(row.bangumiId, token, proxy),
+          ),
+          isAnime
+            ? fetchWithRateLimitRetry(() =>
+                fetchSubjectPersons(row.bangumiId, token, proxy),
+              )
+            : Promise.resolve(null),
+        ]);
+        return { row, detailRes, personsRes };
+      }),
+    );
+
+    const now = new Date().toISOString();
+    for (const { row, detailRes, personsRes } of results) {
+      if (!detailRes) continue;
+      if (
+        detailRes.kind === 'rate_limited' ||
+        personsRes?.kind === 'rate_limited'
+      ) {
+        rateLimited = true;
+        break;
+      }
+      if (detailRes.kind === 'not_found') {
+        row.metaSyncedAt = now;
+        enriched += 1;
+        continue;
+      }
+      if (detailRes.kind !== 'ok') {
+        failed += 1;
+        continue;
+      }
+
+      const isAnime = row.subjectType === 'anime';
+      const personsKnown =
+        !isAnime ||
+        personsRes?.kind === 'ok' ||
+        personsRes?.kind === 'not_found';
+      if (isAnime && !personsKnown) {
+        failed += 1;
+        continue;
+      }
+      if (isAnime && personsRes?.kind === 'ok') {
+        animePersonsFetched += 1;
+      }
+
+      const persons = personsRes?.kind === 'ok' ? personsRes.persons : [];
+      const meta = parseSubjectMetadata(
+        detailRes.detail,
+        row.subjectType,
+        persons,
+      );
+      row.originalTitle = row.originalTitle || meta.originalTitle;
+      row.nameCn = row.nameCn || meta.nameCn;
+      row.aliases = meta.aliases.length > 0 ? meta.aliases : null;
+      row.author = meta.author;
+      row.publisher = meta.publisher;
+      row.studio = meta.studio;
+      row.metaSyncedAt = now;
+      enriched += 1;
+    }
+
+    const done = Math.min(i + slice.length, rows.length);
+    if (done === rows.length || done % 15 === 0 || rateLimited) {
+      console.log(
+        `  详情进度：${done}/${rows.length}（已补全 ${enriched} 条）`,
+      );
+    }
+  }
+
+  return { enriched, failed, animePersonsFetched, rateLimited };
+}
+
 function sqlString(value) {
   return `'${String(value).replace(/'/g, "''")}'`;
+}
+
+function sqlNullableString(value) {
+  return value ? sqlString(value) : 'NULL';
 }
 
 function sqlNumber(value) {
@@ -448,24 +737,37 @@ function sqlNumber(value) {
 }
 
 /**
- * 生成 upsert SQL：next_air_at / cover_key 只参与 INSERT（新行为 NULL），
- * ON CONFLICT 不更新它们，保留本地人工维护的值。
+ * 生成 upsert SQL：
+ * - next_air_at / cover_key 只参与 INSERT（新行为 NULL），ON CONFLICT 不更新，保留本地值；
+ * - aliases / author / publisher / studio 仅在本次拉取了详情（excluded.meta_synced_at 非空）时覆盖，
+ *   避免单条详情失败或被限流时抹掉库里已有的元数据。
  */
 function buildSql(rows) {
   const tuples = rows.map((row) => {
+    const aliasesJson =
+      Array.isArray(row.aliases) && row.aliases.length > 0
+        ? JSON.stringify(row.aliases)
+        : null;
     const values = [
       sqlString(row.id),
       sqlString(row.subjectType),
       sqlNumber(row.bangumiId),
       sqlString(row.title),
+      sqlNullableString(row.originalTitle),
+      sqlNullableString(row.nameCn),
+      sqlNullableString(aliasesJson),
+      sqlNullableString(row.author),
+      sqlNullableString(row.publisher),
+      sqlNullableString(row.studio),
+      sqlNullableString(row.metaSyncedAt),
       sqlString(row.status),
       sqlNumber(row.totalEps),
       sqlNumber(row.watchedEps),
       row.score === null || row.score === undefined
         ? 'NULL'
         : sqlNumber(row.score),
-      row.comment ? sqlString(row.comment) : 'NULL',
-      row.coverSource ? sqlString(row.coverSource) : 'NULL',
+      sqlNullableString(row.comment),
+      sqlNullableString(row.coverSource),
       'NULL',
       'NULL',
       sqlString(row.updatedAt),
@@ -474,9 +776,9 @@ function buildSql(rows) {
   });
 
   return [
-    'INSERT INTO bangumi_shows (id, subject_type, bangumi_id, title, status, total_eps, watched_eps, score, comment, cover_source, next_air_at, cover_key, updated_at) VALUES',
+    'INSERT INTO bangumi_shows (id, subject_type, bangumi_id, title, original_title, name_cn, aliases, author, publisher, studio, meta_synced_at, status, total_eps, watched_eps, score, comment, cover_source, next_air_at, cover_key, updated_at) VALUES',
     `  ${tuples.join(',\n  ')}`,
-    'ON CONFLICT(id) DO UPDATE SET subject_type = excluded.subject_type, title = excluded.title, status = excluded.status, total_eps = excluded.total_eps, watched_eps = excluded.watched_eps, score = excluded.score, comment = excluded.comment, cover_source = excluded.cover_source, updated_at = excluded.updated_at;',
+    'ON CONFLICT(id) DO UPDATE SET subject_type = excluded.subject_type, title = excluded.title, original_title = excluded.original_title, name_cn = excluded.name_cn, aliases = CASE WHEN excluded.meta_synced_at IS NOT NULL THEN excluded.aliases ELSE bangumi_shows.aliases END, author = CASE WHEN excluded.meta_synced_at IS NOT NULL THEN excluded.author ELSE bangumi_shows.author END, publisher = CASE WHEN excluded.meta_synced_at IS NOT NULL THEN excluded.publisher ELSE bangumi_shows.publisher END, studio = CASE WHEN excluded.meta_synced_at IS NOT NULL THEN excluded.studio ELSE bangumi_shows.studio END, meta_synced_at = COALESCE(excluded.meta_synced_at, bangumi_shows.meta_synced_at), status = excluded.status, total_eps = excluded.total_eps, watched_eps = excluded.watched_eps, score = excluded.score, comment = excluded.comment, cover_source = excluded.cover_source, updated_at = excluded.updated_at;',
     '',
   ].join('\n');
 }
@@ -554,6 +856,13 @@ function runSelfTest() {
       subjectType: 'anime',
       bangumiId: 101,
       title: '火影忍者',
+      originalTitle: 'Naruto',
+      nameCn: '火影忍者',
+      aliases: null,
+      author: null,
+      publisher: null,
+      studio: null,
+      metaSyncedAt: null,
       status: 'do',
       totalEps: 220,
       watchedEps: 50,
@@ -562,9 +871,11 @@ function runSelfTest() {
       coverSource: null,
       updatedAt: '2026-01-02T03:04:05.000Z',
     },
-    'name_cn 优先 / 在看 / 评分取整前',
+    'name_cn 优先 / 原名与中文名 / 在看 / 评分取整前',
   );
   is(rows[1].title, 'Mushishi', '缺少 name_cn 时用 name');
+  is(rows[1].originalTitle, 'Mushishi', '缺少 name_cn 时保留 originalTitle');
+  is(rows[1].nameCn, null, '缺少 name_cn 时 nameCn 为 null');
   is(rows[1].status, 'collect', 'type=2 → collect');
   is(rows[1].watchedEps, 26, 'ep_status 超过总集数时钳制');
   is(rows[1].score, null, 'rate=0 → null');
@@ -573,6 +884,7 @@ function runSelfTest() {
     '缺少 updated_at 时补当前时间',
   );
   is(rows[2].title, 'Mono', 'name_cn 为空串时回退 name');
+  is(rows[2].nameCn, null, 'name_cn 为空串时 nameCn 为 null');
   is(rows[2].status, 'dropped', 'type=5 → dropped');
   is(rows[2].totalEps, 0, 'eps<=0 → 0');
   is(rows[2].watchedEps, 3, '总集数未知时不钳制');
@@ -581,22 +893,114 @@ function runSelfTest() {
   is(rows[4].title, "测试'引号", '带单引号的标题保留');
   is(rows[4].watchedEps, 0, '负 ep_status → 0');
   is(rows[5].title, '未命名', '没有 subject 时用未命名');
+  is(rows[5].originalTitle, null, '没有 subject 时 originalTitle 为 null');
   is(rows[5].score, 10, 'rate=9.9 → round 10');
   is(rows[5].watchedEps, 5, '总集数 0 时保留已看数');
 
+  is(
+    parseSubjectStudio([
+      { relation: '导演', name: '山田尚子' },
+      { relation: '动画制作', name: '京都アニメーション' },
+      { relation: ' 动画制作 ', name: '京都アニメーション' },
+      { relation: '动画制作', name: 'Science SARU' },
+    ]),
+    '京都アニメーション / Science SARU',
+    '/persons 提取并去重动画制作公司',
+  );
+  is(
+    parseSubjectStudio([{ relation: '原作', name: '岸本齐史' }]),
+    null,
+    '/persons 无动画制作条目时返回 null',
+  );
+
+  const animeMeta = parseSubjectMetadata(
+    {
+      name: 'Naruto',
+      name_cn: '火影忍者',
+      infobox: [
+        {
+          key: '别名',
+          value: [
+            { v: '火影' },
+            { v: 'Naruto' },
+            { v: '火影忍者' },
+            { v: "Narut'o" },
+          ],
+        },
+        { key: '原作', value: '岸本斉史' },
+        { key: '动画制作', value: 'ShouldBeIgnored' },
+      ],
+    },
+    'anime',
+    [{ relation: '动画制作', name: 'studioぴえろ' }],
+  );
+  is(
+    animeMeta,
+    {
+      originalTitle: 'Naruto',
+      nameCn: '火影忍者',
+      aliases: ['火影', "Narut'o"],
+      author: '岸本斉史',
+      publisher: null,
+      studio: 'studioぴえろ',
+    },
+    '动画元数据：studio 仅取 /persons，别名去重排除原名与中文名',
+  );
+
+  const bookMeta = parseSubjectMetadata(
+    {
+      name: 'Death Note',
+      name_cn: '死亡笔记',
+      infobox: [
+        { key: '原作', value: '大場つぐみ' },
+        { key: '作画', value: '小畑健' },
+        { key: '出版社', value: '集英社' },
+      ],
+    },
+    'book',
+    [{ relation: '动画制作', name: 'MADHOUSE' }],
+  );
+  is(
+    bookMeta,
+    {
+      originalTitle: 'Death Note',
+      nameCn: '死亡笔记',
+      aliases: [],
+      author: '大場つぐみ / 小畑健',
+      publisher: '集英社',
+      studio: null,
+    },
+    '书籍元数据：合并原作与作画、提取出版社、studio 恒为 null',
+  );
+
+  rows[0].aliases = animeMeta.aliases;
+  rows[0].author = animeMeta.author;
+  rows[0].studio = animeMeta.studio;
+  rows[0].metaSyncedAt = '2026-01-02T04:00:00.000Z';
+
   const sql = buildSql(rows);
   ok(
-    sql.startsWith('INSERT INTO bangumi_shows (id, subject_type, bangumi_id'),
-    'SQL 表头',
+    sql.startsWith(
+      'INSERT INTO bangumi_shows (id, subject_type, bangumi_id, title, original_title, name_cn, aliases, author, publisher, studio, meta_synced_at,',
+    ),
+    'SQL 表头包含全部元数据列',
   );
   ok(sql.includes("'测试''引号'"), 'SQL 单引号转义');
+  ok(sql.includes('\'["火影","Narut\'\'o"]\''), 'SQL 别名 JSON 与单引号转义');
+  ok(sql.includes("'studioぴえろ'"), 'SQL 写入 studio');
   ok(sql.includes("'未命名'"), 'SQL 中文标题');
   ok(sql.includes("'bg_101', 'anime', 101"), 'SQL 写入类型');
   ok(
     sql.includes(
-      'ON CONFLICT(id) DO UPDATE SET subject_type = excluded.subject_type',
+      'ON CONFLICT(id) DO UPDATE SET subject_type = excluded.subject_type, title = excluded.title, original_title = excluded.original_title, name_cn = excluded.name_cn,',
     ),
-    'upsert 冲突更新',
+    'upsert 冲突更新包含原名与中文名',
+  );
+  ok(
+    sql.includes(
+      'studio = CASE WHEN excluded.meta_synced_at IS NOT NULL THEN excluded.studio ELSE bangumi_shows.studio END',
+    ),
+    'upsert 仅在 meta_synced_at 非空时更新详情字段',
   );
   ok(
     !sql.includes('next_air_at = excluded.next_air_at') &&
@@ -605,7 +1009,7 @@ function runSelfTest() {
   );
 
   console.log(
-    `✓ self-test 通过：${checks} 项断言（映射 / 集数钳制 / 评分取整 / 状态映射 / SQL 转义 / upsert）`,
+    `✓ self-test 通过：${checks} 项断言（映射 / 原名与元数据 / /persons studio / SQL 转义 / upsert）`,
   );
 }
 
@@ -699,6 +1103,19 @@ async function main() {
   if (rows.length === 0) {
     console.log('  写入：没有记录，跳过本地 D1');
     return;
+  }
+
+  const metaStats = await enrichRowsMetadata(rows, {
+    token: credentials.token,
+    proxy,
+  });
+  console.log(
+    `  详情：补全 ${metaStats.enriched}/${rows.length} 条（动画 /persons ${metaStats.animePersonsFetched} 条，失败/跳过 ${metaStats.failed} 条）`,
+  );
+  if (metaStats.rateLimited) {
+    console.warn(
+      '  ⚠ 触发 api.bgm.tv 限流（429），已保留已拉取的详情，其余条目将保留库中原值',
+    );
   }
 
   if (options.dryRun) {
