@@ -1,9 +1,14 @@
 import { getMessages, toPublicSiteSettings } from '@myon/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  buildDownstreamDocumentResponse,
   buildEdgeCacheKey,
+  buildWorkerCacheResponse,
   bumpHtmlCacheEpoch,
   HTML_CACHE_EPOCH_KV_KEY,
+  HTML_DOWNSTREAM_CACHE_CONTROL,
+  HTML_DOWNSTREAM_CDN_CACHE_CONTROL,
+  HTML_WORKER_CACHE_CONTROL,
   isAdminMutationRequest,
   isEdgeCacheablePageRequest,
   isEdgeCacheableResponse,
@@ -391,5 +396,86 @@ describe('public edge HTML cache helpers', () => {
         '/api/v1/tools/x/resolve',
       ),
     ).toBe(false);
+  });
+
+  it('keeps public HTML cached only in Worker caches.default while preventing outer CDN caching', () => {
+    const req = new Request('https://www.myon.top/bangumi?view=ranking');
+    const ssrHtml = new Response('<html></html>', {
+      status: 200,
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+    });
+
+    // 写入 Worker 内部 caches.default 时携带 s-maxage=300 且不含下游禁存头
+    const workerEntry = buildWorkerCacheResponse(
+      req,
+      '/bangumi',
+      ssrHtml.clone(),
+    );
+    expect(workerEntry.headers.get('cache-control')).toBe(
+      HTML_WORKER_CACHE_CONTROL,
+    );
+    expect(workerEntry.headers.get('cdn-cache-control')).toBeNull();
+    expect(workerEntry.headers.get('x-myon-cache')).toBeNull();
+
+    // 生产环境对外返回（MISS 与 HIT）均禁用外层 CDN 缓存，避免同步后继续吐出旧 HTML
+    const prodMiss = buildDownstreamDocumentResponse(
+      req,
+      '/bangumi',
+      ssrHtml.clone(),
+      { isDev: false, cacheStatus: 'MISS' },
+    );
+    expect(prodMiss.headers.get('cache-control')).toBe(
+      HTML_DOWNSTREAM_CACHE_CONTROL,
+    );
+    expect(prodMiss.headers.get('cdn-cache-control')).toBe(
+      HTML_DOWNSTREAM_CDN_CACHE_CONTROL,
+    );
+    expect(prodMiss.headers.get('x-myon-cache')).toBe('MISS');
+
+    const prodHit = buildDownstreamDocumentResponse(
+      req,
+      '/bangumi',
+      workerEntry,
+      { isDev: false, cacheStatus: 'HIT' },
+    );
+    expect(prodHit.headers.get('cache-control')).toBe(
+      HTML_DOWNSTREAM_CACHE_CONTROL,
+    );
+    expect(prodHit.headers.get('cdn-cache-control')).toBe(
+      HTML_DOWNSTREAM_CDN_CACHE_CONTROL,
+    );
+    expect(prodHit.headers.get('x-myon-cache')).toBe('HIT');
+
+    // 本地 dev 保持 no-store 且无 cdn-cache-control / x-myon-cache
+    const devRes = buildDownstreamDocumentResponse(
+      req,
+      '/bangumi',
+      ssrHtml.clone(),
+      { isDev: true },
+    );
+    expect(devRes.headers.get('cache-control')).toBe('no-store');
+    expect(devRes.headers.get('cdn-cache-control')).toBeNull();
+    expect(devRes.headers.get('x-myon-cache')).toBeNull();
+
+    // RSS 等非 HTML 文档保留原有 Cache-Control
+    const rssReq = new Request('https://www.myon.top/rss.xml');
+    const rssRes = new Response('<rss/>', {
+      status: 200,
+      headers: {
+        'content-type': 'application/rss+xml; charset=utf-8',
+        'cache-control': 'public, max-age=1800',
+      },
+    });
+    const rssDownstream = buildDownstreamDocumentResponse(
+      rssReq,
+      '/rss.xml',
+      rssRes,
+      { isDev: false, cacheStatus: 'MISS' },
+    );
+    expect(rssDownstream.headers.get('cache-control')).toBe(
+      'public, max-age=1800',
+    );
+    expect(rssDownstream.headers.get('cdn-cache-control')).toBeNull();
+    expect(rssDownstream.headers.get('x-myon-cache')).toBe('MISS');
   });
 });

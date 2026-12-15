@@ -1,7 +1,9 @@
 import { handle } from '@astrojs/cloudflare/handler';
 import { syncBangumi } from '@myon/back/bangumi';
 import {
+  buildDownstreamDocumentResponse,
   buildEdgeCacheKey,
+  buildWorkerCacheResponse,
   bumpHtmlCacheEpoch,
   isAdminMutationRequest,
   isEdgeCacheablePageRequest,
@@ -74,43 +76,6 @@ function getDefaultEdgeCache(): Cache | null {
   if (typeof caches === 'undefined') return null;
   const storage = caches as unknown as { default?: Cache };
   return storage.default ?? null;
-}
-
-/** 公开 HTML 允许边缘缓存并在过期后后台刷新；配合 KV 缓存版本号实现后台写入秒级失效。 */
-function withHtmlCacheHeader(
-  request: Request,
-  pathname: string,
-  response: Response,
-  cacheStatus?: 'HIT' | 'MISS',
-): Response {
-  const contentType = response.headers.get('content-type') ?? '';
-  const isHtml =
-    request.method === 'GET' &&
-    response.status === 200 &&
-    contentType.includes('text/html') &&
-    !isAdminPath(pathname) &&
-    !pathname.startsWith('/api/') &&
-    !response.headers.has('set-cookie');
-
-  if (!isHtml && !cacheStatus) return response;
-
-  const headers = new Headers(response.headers);
-  if (isHtml) {
-    headers.set(
-      'cache-control',
-      import.meta.env.DEV
-        ? 'no-store'
-        : 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600',
-    );
-  }
-  if (cacheStatus) {
-    headers.set('x-myon-cache', cacheStatus);
-  }
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
 }
 
 /**
@@ -191,12 +156,9 @@ export default {
               }),
             );
           }
-          const headers = new Headers(cached.headers);
-          headers.set('x-myon-cache', 'HIT');
-          return new Response(cached.body, {
-            status: cached.status,
-            statusText: cached.statusText,
-            headers,
+          return buildDownstreamDocumentResponse(request, pathname, cached, {
+            isDev: Boolean(import.meta.env.DEV),
+            cacheStatus: 'HIT',
           });
         }
       }
@@ -217,22 +179,25 @@ export default {
       );
     }
 
-    const finalResponse = withHtmlCacheHeader(
-      request,
-      pathname,
-      response,
-      cacheKey ? 'MISS' : undefined,
-    );
-
-    if (edgeCache && cacheKey && isEdgeCacheableResponse(finalResponse)) {
+    // 先按原始响应判断是否入 Worker 内部 caches.default（带 s-maxage=300，由 KV 版本号控制失效），
+    // 再给下游外层 CDN 与浏览器下发 no-cache + CDN-Cache-Control: no-store，避免外层吐出同步前旧 HTML。
+    if (edgeCache && cacheKey && isEdgeCacheableResponse(response)) {
+      const cacheEntry = buildWorkerCacheResponse(
+        request,
+        pathname,
+        response.clone(),
+      );
       ctx.waitUntil(
-        edgeCache.put(cacheKey, finalResponse.clone()).catch((error) => {
+        edgeCache.put(cacheKey, cacheEntry).catch((error) => {
           console.error('edge html cache put failed', error);
         }),
       );
     }
 
-    return finalResponse;
+    return buildDownstreamDocumentResponse(request, pathname, response, {
+      isDev: Boolean(import.meta.env.DEV),
+      cacheStatus: cacheKey ? 'MISS' : undefined,
+    });
   },
   async scheduled(
     _controller: { cron?: string },
@@ -244,7 +209,10 @@ export default {
         syncBangumi(env as unknown as AppBindings)
           .then(async (result) => {
             console.log('bangumi sync', JSON.stringify(result));
-            if (result.ok && result.synced > 0) {
+            if (
+              result.ok &&
+              (result.synced > 0 || (result.metadataEnriched ?? 0) > 0)
+            ) {
               await bumpHtmlCacheEpoch(env.SETTINGS);
             }
           })

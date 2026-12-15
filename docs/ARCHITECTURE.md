@@ -90,7 +90,7 @@
 1. **维护模式**：对前台 HTML GET 请求检查 KV 中的 `maintenance_enabled`，开启时返回 503 维护页（`Cache-Control: no-store`、`Retry-After: 600`），放行 `/admin`、`/api`、静态资源与 `/rss.xml`。
 2. **页面渲染与统计**：交由 Astro `handle` 渲染；对符合条件的前台 200 请求异步写入 `page_views`。
 3. **缓存头**：
-   - **公开 HTML**：对非后台、非 `/api/*` 且无 `Set-Cookie` 的 200 HTML 响应追加 `Cache-Control: public, max-age=0, s-maxage=60, stale-while-revalidate=300`。
+   - **公开 HTML**：写入 Worker 内部 `caches.default` 时使用 `Cache-Control: public, max-age=0, s-maxage=300`（键含 KV `html-cache-epoch:v1`，后台写入或定时同步后秒级失效）；对外层第三方边缘 CDN 与浏览器统一返回 `Cache-Control: no-cache` 与 `CDN-Cache-Control: no-store`（本地 dev 为 `no-store`），避免外层 CDN 不感知 KV 版本号而继续返回旧 HTML。
    - **静态资源**：`apps/web/public/_headers` 为 `/assets/*`（`myon-assets`，1 年 `immutable`）、`/css/*`（`myon-css`，1 小时）、`/js/*`（`myon-js`，1 小时）配置缓存与 `Cache-Tag`，为 `/favicon.svg` 配置 1 天缓存；`/_astro/*` 由适配器自动注入 `immutable`。
    - **媒体图片**：`/media/<key>` 仅从 R2 读取；携带 `?size=&q=` 时经 `IMAGES` 绑定转 WebP，转换失败或体积更大时自动回退原图。不使用 `/cdn-cgi/image/`（整站路由归 Worker 接管会触发 9524）。
    - **站点设置**：在 Astro middleware 中每次请求读取一次并注入 `Astro.locals.site`，各页面直接复用。

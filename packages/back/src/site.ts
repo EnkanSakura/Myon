@@ -119,6 +119,85 @@ export function isEdgeCacheableResponse(response: Response): boolean {
   );
 }
 
+/**
+ * 公开 HTML 写入 Worker 内部 caches.default 时使用的缓存头：
+ * 由 KV 缓存版本号（html-cache-epoch:v1）控制秒级失效，仅在 Worker 内部保存 300 秒。
+ */
+export const HTML_WORKER_CACHE_CONTROL = 'public, max-age=0, s-maxage=300';
+
+/**
+ * 公开 HTML 返回给下游（外层第三方边缘 CDN 与浏览器）的缓存头：
+ * 禁止外层 CDN 缓存旧 HTML（外层不感知 KV 版本号），同时用 no-cache 而非 no-store 保留浏览器 bfcache。
+ */
+export const HTML_DOWNSTREAM_CACHE_CONTROL = 'no-cache';
+export const HTML_DOWNSTREAM_CDN_CACHE_CONTROL = 'no-store';
+
+/** 判断是否为公开 HTML 文档响应（非后台、非 /api/*、200、text/html 且无 Set-Cookie）。 */
+export function isPublicHtmlResponse(
+  request: Request,
+  pathname: string,
+  response: Response,
+): boolean {
+  const contentType = response.headers.get('content-type') ?? '';
+  return (
+    request.method === 'GET' &&
+    response.status === 200 &&
+    contentType.includes('text/html') &&
+    !ADMIN_PATH_PATTERN.test(pathname) &&
+    !pathname.startsWith('/api/') &&
+    !response.headers.has('set-cookie')
+  );
+}
+
+/** 为写入 Worker 内部 caches.default 构造响应：公开 HTML 附带 s-maxage=300 并剥离下游禁存头。 */
+export function buildWorkerCacheResponse(
+  request: Request,
+  pathname: string,
+  response: Response,
+): Response {
+  const headers = new Headers(response.headers);
+  headers.delete('cdn-cache-control');
+  headers.delete('x-myon-cache');
+  if (isPublicHtmlResponse(request, pathname, response)) {
+    headers.set('cache-control', HTML_WORKER_CACHE_CONTROL);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+/** 为返回给外层 CDN 与浏览器的文档响应设置缓存头与 Worker 命中标记。 */
+export function buildDownstreamDocumentResponse(
+  request: Request,
+  pathname: string,
+  response: Response,
+  options: { isDev: boolean; cacheStatus?: 'HIT' | 'MISS' },
+): Response {
+  const isHtml = isPublicHtmlResponse(request, pathname, response);
+  if (!isHtml && !options.cacheStatus) return response;
+
+  const headers = new Headers(response.headers);
+  if (isHtml) {
+    if (options.isDev) {
+      headers.set('cache-control', 'no-store');
+      headers.delete('cdn-cache-control');
+    } else {
+      headers.set('cache-control', HTML_DOWNSTREAM_CACHE_CONTROL);
+      headers.set('cdn-cache-control', HTML_DOWNSTREAM_CDN_CACHE_CONTROL);
+    }
+  }
+  if (options.cacheStatus) {
+    headers.set('x-myon-cache', options.cacheStatus);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 /** 判断是否为后台写操作：成功后需推进缓存版本号，让前台改动立刻生效。 */
 export function isAdminMutationRequest(
   request: Request,
