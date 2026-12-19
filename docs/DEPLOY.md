@@ -264,20 +264,22 @@ pnpm exec wrangler kv key put site-settings:v1 --path /tmp/myon-settings-kv.json
 | 应用 | 保护路径 | 说明 |
 | --- | --- | --- |
 | 后台 | `/admin*` | 访问后台页面时触发邮箱 / SSO 登录 |
+| 后台（同应用扩展，可选） | `/api/v1/admin/*` | 需要 Service Token（如 HarmonyOS / 脚本客户端）直调写接口时，在**同一个** Self-hosted 应用内新增该 Destination，共用同一 `ACCESS_AUD` |
 
 配置步骤（`Cloudflare Zero Trust → Access → Applications → Self-hosted`）：
 
-1. 新建应用：域名填写后台访问域名，路径填写 `/admin*`，配置允许策略。
-2. 复制应用的 **Audience Tag**（`ACCESS_AUD`）与团队域名（`ACCESS_TEAM_DOMAIN`，如 `<team>.cloudflareaccess.com`）。
-3. 将两者配入 GitHub Repository Secrets 并重新运行 `Deploy`（必须成对配置，缺一项将回退到 `ADMIN_TOKEN` 模式）。
-4. 鉴权机制：
-   - `/admin*` 由 Access 注入 `Cf-Access-Jwt-Assertion` 请求头；
-   - `/api/v1/admin/*` 不单独创建 Access 应用，由 Worker 校验同源请求带回的 `CF_Authorization` cookie（复用同一 `ACCESS_AUD`）；
-   - Worker 仅接受 `type: "app"` 令牌，拒绝未登录即可拿到的 `meta` 跳转令牌；所有后台接口响应均带 `Cache-Control: no-store`。
+1. 新建应用：域名填写后台访问域名（不要填 `www` 规范域名，后台只走直连 apex），路径填写 `/admin*`，配置允许策略（Action：`Allow`）。
+2. 若需移动端 / 脚本（非浏览器客户端）访问后台 API，可在**同一个应用**里追加 Destination `/api/v1/admin/*`，再在 `Service credentials → Service Tokens` 创建 Service Token，并在该应用新增一条 Action 为 **`Service Auth`** 的策略（Include → Service Token）。`Service Auth` 会先于 `Allow` 评估；建议保持 `401 Response` 默认关闭，以免影响未登录浏览器访问 `/admin` 自动跳转登录页。
+3. 复制应用的 **Audience Tag**（`ACCESS_AUD`）与团队域名（`ACCESS_TEAM_DOMAIN`，如 `<team>.cloudflareaccess.com`）。
+4. 将两者配入 GitHub Repository Secrets 并重新运行 `Deploy`（必须成对配置，缺一项将回退到 `ADMIN_TOKEN` 模式）。
+5. 鉴权机制：
+   - `/admin*` 与带 Service Token 的 `/api/v1/admin/*`（命中同一应用时）由 Access 注入 `Cf-Access-Jwt-Assertion` 请求头；
+   - 浏览器同源访问 `/api/v1/admin/*` 若未覆盖该路径，则由 Worker 校验登录时写入的 `CF_Authorization` cookie（复用同一 `ACCESS_AUD`）；
+   - Worker 仅接受 `type: "app"` 令牌，拒绝未登录即可拿到的 `meta` 跳转令牌；身份字段按 `sub` / `email` / `common_name` 顺序取第一个非空值（Service Token 的 `sub` 为空串，身份在 `common_name`）；所有后台接口响应均带 `Cache-Control: no-store`。
 
 > **不要为 `/api/v1/admin/*` 单独新建第二个 Access 应用**：同一域名下两个应用拥有不同 AUD 却共用 `CF_Authorization` cookie，会导致后台 `fetch` 被 302 到登录域并触发浏览器 CORS 拦截。
 
-验证方法：无痕窗口访问 `https://<后台域名>/admin` 应跳转 Access 登录；登录后 `/api/v1/admin/settings` 返回 200；不带凭证直接 `curl /api/v1/admin/settings` 应由 Worker 返回 401。
+验证方法：无痕窗口访问 `https://<后台域名>/admin` 应跳转 Access 登录；登录后 `/api/v1/admin/settings` 返回 200；不带凭证直接 `curl /api/v1/admin/settings`：仅保护 `/admin*` 时由 Worker 返回 401，同时扩展了 `/api/v1/admin/*` 时由 Access 边缘拦截（通常 302/401）；带有效 `CF-Access-Client-Id` 与 `CF-Access-Client-Secret` 请求 `https://<后台域名>/api/v1/admin/settings` 应返回 200。
 
 ---
 

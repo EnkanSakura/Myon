@@ -69,11 +69,11 @@
 | 分组 | 路径前缀 | 鉴权 | 主要端点 |
 | --- | --- | --- | --- |
 | 健康检查 | `/api/health` | 无 | `GET /api/health` |
-| 公开只读 | `/api/v1` | 无 | `GET /posts`、`/posts/:slug`、`/about`、`/site`、`/icons`、`/tools`、`/link-preview`、`/moments`、`/categories`、`/gallery`、`/bangumi`、`/bangumi/cover`、`/stats` |
+| 公开只读 | `/api/v1` | 无 | `GET /posts`、`/posts/:slug`、`/about`、`/site`、`/icons`、`/tools`、`/link-preview`、`/moments`、`/categories`、`/gallery`、`/bangumi`、`/bangumi/cover`、`/bangumi/featured`、`/bangumi/ranking`、`/bangumi/categories`、`/stats` |
 | 工具工作台 | `/api/v1/tools` | 无（域名白名单） | `GET /x/media`、`/x/proxy`、`GET /comics/platforms`、`POST /comics/:platform/resolve`、`/comics/:platform/pages`、`GET /comics/:platform/image`（流式中转，不写 D1/R2） |
-| 统计与后台 | `/api/v1/admin/*` 与 `/api/v1/traffic` | `requireAdmin` | `GET /traffic`、`GET/PUT /settings`、`PUT /about`、`/posts`（列表/详情/增/改/删）、`/moments`（增/改/删/查）、`/gallery`（增/改/删/查）、`POST /bangumi/sync`、`/tools`（增/改/删/查）、`/media`（查/上传/改分类别名/删）、`/media/categories`（增/改/删/查）、`POST /media/gif-webp` |
+| 统计与后台 | `/api/v1/admin/*` 与 `/api/v1/traffic` | `requireAdmin` | `GET /traffic`、`GET/PUT /settings`、`PUT /about`、`/posts`（列表/详情/增/改/删）、`/moments`（增/改/删/查）、`/gallery`（增/改/删/查）、`POST /bangumi/sync`、`PUT /bangumi/featured`、`PUT /bangumi/ranking`、`PUT /bangumi/categories`、`/tools`（增/改/删/查）、`/media`（查/上传/改分类别名/删）、`/media/categories`（增/改/删/查）、`POST /media/gif-webp` |
 
-> 追番条目仅由定时任务或 `POST /api/v1/admin/bangumi/sync` 同步维护，不提供手工 CRUD 接口。
+> 追番条目本体仅由定时任务或 `POST /api/v1/admin/bangumi/sync` 同步维护，不提供手工 CRUD 接口；推荐条目、作品排行与类别排序/可见性可通过对应 `PUT /api/v1/admin/bangumi/*` 端点配置。
 
 ## 5. 页面与渲染分层
 

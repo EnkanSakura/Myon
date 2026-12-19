@@ -103,9 +103,12 @@ export async function verifyAccessJwt(
   const iss = payload.iss;
   if (typeof iss !== 'string' || !iss.includes(options.domain)) return false;
 
-  // 应用令牌一定带身份（交互登录是 sub/email，服务令牌是 common_name）。
-  const identity = payload.sub ?? payload.email ?? payload.common_name;
-  if (typeof identity !== 'string' || identity.length === 0) return false;
+  // 应用令牌一定带身份（交互登录是 sub/email，服务令牌 sub 为空串、身份在 common_name）。
+  const identity = [payload.sub, payload.email, payload.common_name].find(
+    (value): value is string =>
+      typeof value === 'string' && value.trim().length > 0,
+  );
+  if (!identity) return false;
 
   const keys = await loadJwks(options.domain);
   const kid = typeof header.kid === 'string' ? header.kid : undefined;

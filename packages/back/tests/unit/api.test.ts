@@ -1147,6 +1147,85 @@ describe('admin access mode', () => {
     }
   });
 
+  it('accepts a Cloudflare Access service token JWT with empty sub and common_name', async () => {
+    const teamDomain = 'service-token.example.com';
+    const aud = 'service-token-aud';
+    const { token, jwks } = await createAccessToken({
+      teamDomain,
+      aud,
+      claims: {
+        sub: '',
+        email: undefined,
+        common_name: '0123456789abcdef.access',
+      },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify(jwks), {
+            headers: { 'content-type': 'application/json' },
+          }),
+      ),
+    );
+    try {
+      const env = {
+        ...createEnv('test'),
+        ACCESS_TEAM_DOMAIN: teamDomain,
+        ACCESS_AUD: aud,
+      } as unknown as AppBindings;
+
+      const ok = await app.request(
+        '/api/v1/admin/settings',
+        { headers: { 'cf-access-jwt-assertion': token } },
+        env,
+      );
+      expect(ok.status).toBe(200);
+      expect(await ok.json()).toHaveProperty('settings');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('rejects an app token when sub, email, and common_name are all empty', async () => {
+    const teamDomain = 'empty-identity.example.com';
+    const aud = 'empty-identity-aud';
+    const { token, jwks } = await createAccessToken({
+      teamDomain,
+      aud,
+      claims: {
+        sub: '',
+        email: undefined,
+        common_name: '   ',
+      },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify(jwks), {
+            headers: { 'content-type': 'application/json' },
+          }),
+      ),
+    );
+    try {
+      const env = {
+        ...createEnv('test'),
+        ACCESS_TEAM_DOMAIN: teamDomain,
+        ACCESS_AUD: aud,
+      } as unknown as AppBindings;
+
+      const res = await app.request(
+        '/api/v1/admin/settings',
+        { headers: { 'cf-access-jwt-assertion': token } },
+        env,
+      );
+      expect(res.status).toBe(401);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('rejects the meta token from the Access login redirect', async () => {
     const teamDomain = 'meta-token.example.com';
     const aud = 'meta-token-aud';
