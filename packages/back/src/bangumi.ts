@@ -445,7 +445,7 @@ export interface SyncResult {
 /** Bangumi 单页上限 100；多数账号一次请求就能拿到全部收藏。 */
 const PAGE_SIZE = 100;
 const MAX_PAGES = 10;
-const FETCH_TIMEOUT_MS = 8000;
+const FETCH_TIMEOUT_MS = 15000;
 
 type FetchCollectionsResult =
   | { ok: true; entries: BangumiCollectionEntry[] }
@@ -481,13 +481,25 @@ async function fetchCollections(
         },
         signal: controller.signal,
       });
-    } catch {
+    } catch (error) {
+      const isAbort = error instanceof Error && error.name === 'AbortError';
+      console.error('[bangumi] fetchCollections failed', {
+        username,
+        offset,
+        isAbort,
+        error,
+      });
       // 本地直连 api.bgm.tv 常常不通（需代理）；这里如实返回失败，不抛 500
-      return { ok: false, reason: 'fetch_failed' };
+      return { ok: false, reason: isAbort ? 'fetch_timeout' : 'fetch_failed' };
     } finally {
       clearTimeout(timer);
     }
     if (!res.ok) {
+      console.error('[bangumi] fetchCollections upstream error', {
+        username,
+        offset,
+        status: res.status,
+      });
       return { ok: false, reason: `bgm_${res.status}` };
     }
 
