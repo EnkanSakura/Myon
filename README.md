@@ -12,7 +12,7 @@
 ![Hono 4](https://img.shields.io/badge/Hono-4-e36002)
 ![TypeScript 6](https://img.shields.io/badge/TypeScript-6-3178c6)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-f38020)
-![License](https://img.shields.io/badge/License-MIT-EC88C2)
+[![License](https://img.shields.io/badge/License-MITNC--1.0-EC88C2)](LICENSE)
 
 </div>
 
@@ -151,4 +151,4 @@ pnpm dev
 
 ## 📄 License
 
-基于 [MIT License](LICENSE.txt) 开源。
+基于 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) 开源。
